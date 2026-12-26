@@ -205,6 +205,10 @@ static void bch_stands(const Site *s, int ns) {
             if (g_w->nposts < MAX_POSTS - 4) add_post(v3(p.x, p.y + 0.2f, p.z), -g_bf.ca, -g_bf.sa, POST_CUSTOMER, 1, 0);
             g_w->ice_p[g_w->nice] = bch_at(-3.2f, 0);
             if (plat_getenv("BRW_SITES")) LOG("ice cream stand %d: buy at %.1f %.1f %.1f, faces %.2f %.2f", g_w->nice, g_w->ice_p[g_w->nice].x, g_w->ice_p[g_w->nice].y, g_w->ice_p[g_w->nice].z, -g_bf.ca, -g_bf.sa);
+            if (g_w->ncustom < MAX_CUSTOM) {
+                __typeof__(g_w->custom[0]) *cu = &g_w->custom[g_w->ncustom++];
+                cu->kind = CUST_ICE, cu->front = cu->door = bch_at(-8.0f, 0), cu->in = bch_at(-3.4f, 1.6f), cu->till = p;
+            }
             g_w->nice++, done = 1;
         }
         k += len;

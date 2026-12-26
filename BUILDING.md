@@ -62,7 +62,7 @@ Build everything (`build/` without `BRW_DEV`, Wii, 3DS, New 3DS, Android), run `
 
 ```sh
 python -I tools/make_release.py       # dist/<version>/: the Windows zip, the APK, the single files and the signed update.txt
-python -I tools/publish_release.py    # GitHub: the release, then update.txt in the repository's root; older releases are deleted (both with `--pc`: only the PC, the older stay)
+python -I tools/publish_release.py    # GitHub: the release, then update.txt in the repository's root; older releases are deleted (both with `--pc` or `--android`: only that system, the older stay)
 ```
 
 `Redbeard Racers.exe` (`win/launcher.c`) runs `tools/setup.py` on the first start: it makes `pack.bin` from the player's own disc in

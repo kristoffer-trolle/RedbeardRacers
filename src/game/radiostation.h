@@ -7,6 +7,8 @@
 
 #include "play.h"
 
+void radiost_lights(const World *w, Vec3 eye, f32 night, double now); /* the bulbs round the big sign (they run), light on the front */
+
 #define RS_BACK 600.0f /* seconds off the air before the studio is back */
 
 void radiost_init(World *w, Arena *a);          /* (at load: the static noise, the barricade hidden) */

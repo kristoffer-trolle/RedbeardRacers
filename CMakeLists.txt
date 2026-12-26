@@ -52,7 +52,7 @@ set(BRW_SOURCES
   src/game/trophies.c
   src/game/raids.c
   src/game/shadow.c
-  src/game/brine.c src/game/radiostation.c src/game/burger.c src/game/armor.c src/game/mathclass.c src/game/ambulance.c src/game/army.c src/game/plate.c src/game/toilet.c src/game/gym.c src/game/bossarrow.c src/game/chief.c src/game/mutant.c src/game/goblin.c src/game/race.c src/game/gunn.c src/game/tornado.c src/game/zombie.c src/game/taco.c src/game/safe.c
+  src/game/brine.c src/game/radiostation.c src/game/burger.c src/game/armor.c src/game/mathclass.c src/game/ambulance.c src/game/army.c src/game/plate.c src/game/toilet.c src/game/gym.c src/game/bossarrow.c src/game/chief.c src/game/mutant.c src/game/goblin.c src/game/race.c src/game/gunn.c src/game/tornado.c src/game/zombie.c src/game/taco.c src/game/shopping.c src/game/safe.c
     src/game/statue.c
     src/game/weather.c
     src/game/governor.c src/game/military.c src/game/outbreak.c
@@ -133,7 +133,8 @@ endif()
 if(WIN32)
   # the Windows icon (win/brw.ico, made from our own pixel art): SDL takes the window's icon from the exe's first icon too
   enable_language(RC)
-  target_sources(brw PRIVATE win/brw.rc)
+  target_sources(brw PRIVATE win/brw.rc win/steam.rc src/platform/steam_pc.c)
+  target_compile_definitions(brw PRIVATE BRW_STEAM) # our pictures in the player's Steam library
   target_include_directories(brw PRIVATE "$<$<COMPILE_LANGUAGE:C>:${SDL2_ROOT}/include>") # (not for windres: its preprocessor breaks on the spaces in the path)
   target_link_directories(brw PRIVATE "${SDL2_ROOT}/lib")
   # (the compiler's own libraries built in: a PC without it does not have their DLLs - only SDL2.dll goes along)

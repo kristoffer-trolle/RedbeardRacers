@@ -103,11 +103,12 @@ static int cannon_target(const Peds *ps, const World *w, int k) {
 
 int builds_near(const World *w, Vec3 p) {
     int best = -1;
-    f32 bd = 6.5f * 6.5f;
+    f32 bd = 1e9f;
     for (int k = 0; k < w->nbuilds; k++) {
         Vec3 d = v3_sub(w->builds[k].pos, p);
         f32 dd = d.x * d.x + d.z * d.z;
-        if (!w->builds[k].bought && dd < bd && fabsf(d.y) < 5.0f) { bd = dd; best = k; }
+        f32 r = w->builds[k].type == BUILD_MINIGUN ? BUILD_REACH_GUN : 6.5f; /* (the minigun: from the foot of its plank) */
+        if (!w->builds[k].bought && dd < r * r && dd < bd && fabsf(d.y) < 5.0f) { bd = dd; best = k; }
     }
     return best;
 }

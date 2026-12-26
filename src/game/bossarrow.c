@@ -3,7 +3,11 @@
 #include "brine.h"
 #include "army.h"
 #include "chief.h"
+#include "shadow.h"
 #include "peds.h"
+#include "speech.h"
+#include "../audio/audio.h"
+#include "../platform/platform.h"
 #include "../render/render.h"
 #include <math.h>
 
@@ -47,4 +51,46 @@ void bossarrow_hud(const Play *p, int sw, int sh, f32 sc) {
     if (si >= 0 && p->peds->p[si].active && p->peds->p[si].hp > 0) point_at(p, p->peds->p[si].a.pos, sw, sh, sc, 0xff2020);
     if (army_song(&at)) point_at(p, at, sw, sh, sc, 0x3080ff);
     if (chief_where(&at)) point_at(p, at, sw, sh, sc, 0xffd820); /* (19-12: the islanders' chief - yellow) */
+}
+
+#define WAIT_R 60.0f     /* a boss this near is waiting for him */
+#define WAIT_FIRST 2.5f  /* the first line this long after he got there (or Redbeard went in) ... */
+#define WAIT_EVERY 30.0f /* ... and then again */
+void bosswait_update(Play *p, f32 dt) {
+    static f32 left = WAIT_FIRST;
+    static int last;
+    Peds *ps = p->peds;
+    Sfx *x = p->sfx;
+    int who = -1;
+    f32 bd = WAIT_R;
+    if (peds_hero_inside() && !p->pl->in_car && p->cmb->dead_t <= 0)
+        for (int i = 0; i < MAX_PEDS; i++) { /* the nearest of them (the army: its king, else any knight) */
+            const Ped *o = &ps->p[i];
+            if (!o->active || o->state != PED_WALK || o->hp <= 0 || o->pal || !(o->shadow || o->army)) continue;
+            f32 d = v3_dist_xz(o->a.pos, p->me);
+            if (d < bd && fabsf(o->a.pos.y - p->me.y) < 25.0f) bd = d, who = i;
+        }
+    if (who < 0) { left = WAIT_FIRST, last = 0; return; }
+    const Ped *o = &ps->p[who];
+    int kind = o->shadow ? o->shadow : 9;
+    if (kind != last) last = kind, left = MIN(left, WAIT_FIRST);
+    if ((left -= dt) > 0) return;
+    left = WAIT_EVERY;
+    Vec3 at = o->a.pos;
+    f32 vol = 3.0f * MAX(0.45f, 1.0f - bd / WAIT_R);
+    int said = 0;
+    if (kind == 2) said = brine_say_waiting(p, at, vol);
+    else if (kind == 1) {
+        int n = x->ncr_n + x->ncr_p, k = (int)play_rnd(0.0f, (f32)n - 0.01f);
+        if (n) said = snd_play(k < x->ncr_n ? x->cr_n[k] : x->cr_p[k - x->ncr_n], vol, SHADOW_PITCH, play_pan_of(p, at), 0) >= 0;
+    } else {
+        int ang, vg = peds_voice(ps, who, &ang);
+        if (!x->nvo[vg][ang]) ang = !ang;
+        const Sound *s = x->nvo[vg][ang] ? vb_pick(x->vo[vg][ang], (u32)(p->now * 977.0)) : NULL;
+        if (s) speech_say(x, s, vol, 0.85f, play_pan_of(p, at), who, 1), said = 1;
+        else if (x->nvo[vg][ang]) vb_urgent(x->vo[vg][ang]);
+        else said = 1; /* (no voice at all) */
+    }
+    if (!said) left = 0.4f; /* (the line is being read in: in a moment) */
+    if (said && TESTENV("BRW_LOGWAIT")) LOG("boss waits outside: ped %d (kind %d) says a line, %.0f away", who, kind, bd);
 }

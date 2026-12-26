@@ -135,7 +135,10 @@ typedef struct {
     f32 zlook_t, zbite_t;
     Vec3 zgoal; u8 zgoal_on; /* somewhere to go when there is nobody (zombie.c: a car standing still) */
     f32 taco_t, fart_t; /* taco.c: a spicy taco in him - this long yet, the next flame */
-    u8 tq;      /* taco.c: in the queue at the taco stand: walks to `goal`, faces goal_yaw */
+    u8 tq;      /* taco.c, shopping.c: a customer: walks to `goal`, faces goal_yaw */
+    u8 buy;     /* shopping.c: what he bought (BUY_*) and still feels ... */
+    f32 buy_t, buy_k, buy_pace; /* ... this long yet; how much of it shows (0-1); his own pace */
+    u8 hothead; /* bought a gun: HOTHEAD_K times as quick to pick a fight and to shoot */
     u8 burn_npc; /* set on fire by somebody else than Redbeard */
     u8 charge;  /* 17-12: Basil-Brine is charging his fire ring (brine.c sets it): stands still, arms up, shaking */
     f32 lazy_dt; /* 18-12 (speed): time not yet updated - far-off walkers are updated every 2nd / 4th frame with the time saved */
@@ -245,7 +248,7 @@ void peds_eject(Peds *ps, Vec3 p, Vec3 dir, const char *driver); /* driver: race
 /* round 62: Redbeard's own soldiers, designed at the barracks (designer.c): hat/helmet, face, body, legs, weapon */
 enum { DES_HAT, DES_FACE, DES_BODY, DES_LEGS, DES_WPN, DES_MOD, DES_ROWS };
 /* round 66: the MODS row */
-enum { MOD_NONE, MOD_SMALLHEAD, MOD_BIG, MOD_FAST, MOD_MINI, MOD_COUNT };
+enum { MOD_NONE, MOD_SMALLHEAD, MOD_BIG, MOD_FAST, MOD_MINI, MOD_FAT, MOD_COUNT }; /* FAT: as Redbeard full of burgers */
 #define MINI_H 0.6f /* a mini fig: 60 % as tall, 80 % as wide/deep, a high voice */
 #define MINI_W 0.8f
 #define MINI_PITCH 1.55f
@@ -269,7 +272,12 @@ void peds_outfit_default(u8 sel[OUT_ROWS]);          /* his own hat, coat and pe
 Actor *peds_outfit_preview(const u8 sel[OUT_ROWS]);  /* a copy of him dressed like this (rebuilt when the choice changed) */
 void peds_outfit_wear(Actor *hero, const u8 sel[OUT_ROWS]); /* dresses him (his looks, and who takes him for one of them) */
 /* disguises: hat, top and trousers of one gang = that gang leaves him alone (Ped.pal) until he hurts one of them */
-enum { FAC_ADMIRAL, FAC_ISLANDER, FAC_BASIL, FAC_BLACKTRON, FAC_KNIGHT, FAC_PYRAMID, FAC_COUNT };
+enum { BUY_NONE, BUY_JUMP, BUY_SPEED, BUY_METAL, BUY_GIANT, BUY_FAT, BUY_STRONG, BUY_COLOUR, BUY_COUNT };
+#define HOTHEAD_K 1.5f
+int peds_hero_inside(void); /* he is in a shop (under a roof or in its menu) */
+void peds_set_giant(Peds *ps, int i, int on);
+void peds_bump(Peds *ps, int by, int k, Vec3 dir, f32 push); /* k is run into / jumped on by `by` */
+enum { FAC_ADMIRAL, FAC_ISLANDER, FAC_BASIL, FAC_BLACKTRON, FAC_KNIGHT, FAC_PYRAMID, FAC_ZOMBIE, FAC_COUNT };
 int peds_outfit_parts(const u8 sel[OUT_ROWS], int fac); /* 0-3 of the parts are this gang's */
 int peds_outfit_fac(const u8 sel[OUT_ROWS], int *parts); /* the gang the clothes are most like */
 const char *peds_fac_name(int fac);
@@ -301,7 +309,7 @@ int peds_hire_gunn(Peds *ps, int from); /* 20-12: Ben Gunn (slot from, on his is
 /* 16-12: Shadow Redbeard - a red copy of Redbeard (his plain figure, peds_outfit_init) with a sword that walks at him at a quarter
  * of his speed wherever he is, never goes away, never gives up; SHADOW_HP health, a hit takes at most SHADOW_MAX_HIT; his blow =
  * PEV_STAB hit SHADOW_HIT (drive.c: dead at once / the car burns) */
-#define SHADOW_HP 130 /* (20-12: too easy - 40 -> 85 -> 100 -> +30 % 130) */ /* (18-12: 30 -> 21, 30 % less - too hard; 19-12 (12): 40 pistol shots - the hardest, at the hour) */
+#define SHADOW_HP 110 /* (40 -> 85 -> 100 -> 130 -> 15 % less) */ /* (18-12: 30 -> 21, 30 % less - too hard; 19-12 (12): 40 pistol shots - the hardest, at the hour) */
 #define SHADOW_MAX_HIT 3
 #define SHADOW_HIT 9
 #define SHADOW_TINT 0xd81010

@@ -22,6 +22,8 @@ enum { M_IDLE, M_CALLED, M_OUT, M_LEAVE }; /* nobody / on the way to a road near
 #define TANK_KEEP 26.0f    /* it stops this far from him when it sees him */
 #define TURN_RATE 0.6f     /* radians a second: running round it beats it */
 #define OWN_TURN 1.7f
+#define OWN_AIM 0.3f       /* radians either side (17 degrees) */
+#define OWN_AIM_R 90.0f
 #define FIRE_CD 3.8f
 #define OWN_CD 1.4f
 #define SHELL_V 52.0f
@@ -378,21 +380,26 @@ int military_own_fire(Play *p) {
     M.own_cd = OWN_CD;
     Mat4 m = car_matrix(&p->pl->car);
     Vec3 dir, at = muzzle(&m, M.own_yaw, &dir);
-    f32 bd = 80.0f; /* up / down at whoever stands in front of the gun */
+    f32 bd = 1e9f; /* a little aim help: whoever is nearest the gun's own line, within OWN_AIM of it and in plain sight */
+    Vec3 flat = dir;
+    int got = -1;
     for (int i = 0; i < MAX_PEDS + p->traffic->n; i++) {
         int car = i >= MAX_PEDS;
         const Ped *o = car ? NULL : &p->peds->p[i];
         const TrafficCar *tc = car ? &p->traffic->cars[i - MAX_PEDS] : NULL;
-        if (car ? !tc->active : !o->active || o->state == PED_DEAD || peds_loyal(p->peds, i)) continue;
-        Vec3 q = v3_sub(v3_add(car ? tc->pos : o->a.pos, v3(0, 2.0f, 0)), at);
-        f32 l = sqrtf(q.x * q.x + q.z * q.z) + 1e-3f;
-        if (l < bd && l > 4.0f && (q.x * dir.x + q.z * dir.z) / l > 0.985f && fabsf(q.y) < l * 0.5f) bd = l, dir.y = q.y / l;
+        if (car ? !tc->active : !o->active || o->state == PED_DEAD || o->hp <= 0 || o->pal || o->guide || o->nursery || o->nohurt || peds_loyal(p->peds, i)) continue;
+        Vec3 q = v3_sub(v3_add(car ? tc->pos : o->a.pos, v3(0, car ? 2.0f : 1.6f, 0)), at);
+        f32 l = sqrtf(q.x * q.x + q.z * q.z) + 1e-3f, fl = sqrtf(flat.x * flat.x + flat.z * flat.z) + 1e-3f;
+        if (l < 1.0f || l > OWN_AIM_R || fabsf(q.y) > l * 1.2f + 1.0f) continue;
+        f32 off = acosf(CLAMP((q.x * flat.x + q.z * flat.z) / (l * fl), -1.0f, 1.0f)), sc = off * (car ? 1.3f : 1.0f) + l * 0.0025f;
+        if (off > OWN_AIM || sc >= bd || world_raycast(p->w, at, v3_add(at, q)) < 0.96f) continue;
+        bd = sc, dir = q, got = i;
     }
     dir = v3_norm(dir);
     shell(at, dir, 1);
     bang_out(p, at, dir);
     combat_kick(p->cmb, 0.35f, 0.5f, 0.2f);
-    LOG("military: Redbeard fires the tank's gun");
+    LOG("military: Redbeard fires the tank's gun%s", got < 0 ? "" : got < MAX_PEDS ? " at someone" : " at a car");
     return 1;
 }
 

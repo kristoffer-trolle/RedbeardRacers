@@ -12,6 +12,9 @@
 #include "../platform/platform.h"
 #include "../render/render.h"
 #include "game.h"
+#ifdef BRW_STEAM
+#include "../platform/steam_pc.h"
+#endif
 
 #define MEM_TOTAL (44u << 20) /* one arena for everything (~10 MB of it spoken lines); Wii MEM2 has ~52 MB for us */
 
@@ -44,6 +47,9 @@ int main(int argc, char **argv) {
     update_run(argc > 0 && argv ? argv[0] : NULL); /* (first of all: is there a new version?) */
     lang_choose(); /* 21-12: the language menu - before the loading screen, nothing read from the data first */
     update_end();
+#ifdef BRW_STEAM
+    steam_pictures();
+#endif
     snprintf(g_plat_lang, sizeof g_plat_lang, "%s", lang_code()); /* (the loading picture's word: loading_<code>.img) */
 #ifdef __ANDROID__ /* (its data may be made here, the first time) */
     plat_loading_start();

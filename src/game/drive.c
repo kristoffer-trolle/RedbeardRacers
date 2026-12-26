@@ -68,6 +68,7 @@
 #include "zombie.h"
 #include "outbreak.h"
 #include "taco.h"
+#include "shopping.h"
 #include "race.h"
 #include "gunn.h"
 #include "safe.h"
@@ -641,6 +642,7 @@ int drive_run(GameCtx *g) {
     G.vis = carvis_find("cr"); /* Redbeard's own car */
     const char *tc = TESTENV("BRW_TEST_CAR"); /* test: drive this car prefix */
     if (tc && carvis_find(tc) >= 0) G.vis = carvis_find(tc);
+    if (tc && !strcmp(tc, "tank") && military_vis() >= 0) G.vis = military_vis();
     if (TESTENV("BRW_TEST_DESIGN")) { /* test: drive a built car (carbuild_encode hex, as in the save file) */
         CbDesign d;
         int v = carbuild_decode(TESTENV("BRW_TEST_DESIGN"), &d) ? carbuild_make(0, &d) : -1;
@@ -881,7 +883,7 @@ int drive_run(GameCtx *g) {
     burger_init(a); /* 16-12: MC PIRAT */
     MEMMAP("burger_init");
     toilet_init(a); /* 16-12: the public toilet */
-    zombie_init(), outbreak_init(), taco_init(a, g->root);
+    zombie_init(), outbreak_init(), taco_init(a, g->root), shopping_init();
     MEMMAP("toilet_init");
     gym_init(a); /* 18-12: PIRATFITNESS */
     MEMMAP("gym_init");
@@ -2031,6 +2033,8 @@ int drive_run(GameCtx *g) {
             statue_update(&ctx, dt); /* 20-12: the gold statue */
             zombie_update(&ctx, dt);
             taco_update(&ctx, dt);
+            shopping_update(&ctx, dt);
+            bosswait_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
             chief_update(&ctx, dt); /* 19-12: the islanders' chief (after 15 minutes, then every 35) */
             army_update(&ctx, dt); /* 16-12: the knights' army (after 40 minutes, then 30 after the last was beaten) */
@@ -4076,6 +4080,7 @@ int drive_run(GameCtx *g) {
         military_draw(&ctx); /* the tank's shells */
         goblin_draw(&ctx);
         taco_draw(&ctx);
+        shopping_draw(&ctx);
         if (G.in_car && !G.heli && governor_is_car(G.vis)) governor_car_glow(G.car.pos, (f32)ctx.now, governor_is_car(G.vis) == 2);
         for (int k = 0; k < G.nparked; k++)
             if (!G.parked[k].heli && !G.parked[k].burning && governor_is_car(G.parked[k].vis) && v3_dist_xz(G.parked[k].pos, eye) < 280.0f) governor_car_glow(G.parked[k].pos, (f32)ctx.now, governor_is_car(G.parked[k].vis) == 2);
@@ -4257,6 +4262,7 @@ int drive_run(GameCtx *g) {
             }
             atmos_glow_green(v3_add(w->ug_c, v3(0, 22.0f, 0)), 9.0f * ugk); /* over the command centre's green dome */
         }
+        radiost_lights(w, eye, day.night, now);
         if (day.night > 0.02f) { /* lamps, windows of light on the ground, headlights */
             Vec3 vd = v3_norm(v3_sub(target, eye));
             for (int i = 0; i < w->nlamps; i++) {

@@ -112,7 +112,7 @@ int turret_try_mount(Play *p, Vec3 at) {
     for (int k = 0; k < w->nbuilds; k++) {
         if (w->builds[k].type != BUILD_MINIGUN || !w->builds[k].bought) continue;
         Vec3 d = v3_sub(w->builds[k].pos, at);
-        if (d.x * d.x + d.z * d.z > 6.5f * 6.5f || fabsf(d.y) > 3.0f) continue;
+        if (d.x * d.x + d.z * d.z > BUILD_REACH_GUN * BUILD_REACH_GUN || fabsf(d.y) > 3.0f) continue;
         g_on = k;
         g_from = at;
         g_yaw = w->builds[k].aim;

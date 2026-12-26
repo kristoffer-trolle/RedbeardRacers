@@ -126,12 +126,13 @@ void burger_pose(Actor *hero) {
     if (g_eat_t > 0) hero->aim = 1.0f; /* (the arm up: the burger at his mouth) */
 }
 
-void burger_draw(const Actor *hero) {
-    if (g_eat_t <= 0 || !g_bun) return;
-    f32 left = g_eat_t / EAT_T, s = 0.35f + 0.65f * ceilf(left * 3.0f) / 3.0f; /* (smaller after each bite) */
+void burger_draw(const Actor *hero) { if (g_eat_t > 0) burger_in_hand(hero, g_eat_ice, g_eat_t / EAT_T); }
+void burger_in_hand(const Actor *hero, int ice, f32 left) { /* left: 1 -> 0 as it is eaten */
+    if (!g_bun) return;
+    f32 s = 0.35f + 0.65f * ceilf(left * 3.0f) / 3.0f; /* (smaller after each bite) */
     f32 sc = (hero->draw_scale > 0 ? hero->draw_scale : 1.0f) * s;
     Vec3 h = actor_hand(hero);
     f32 cy = cosf(hero->yaw), sy = sinf(hero->yaw);
     Mat4 m = {{cy * sc, 0, -sy * sc, 0, 0, sc, 0, 0, sy * sc, 0, cy * sc, 0, h.x - cy * 0.2f, h.y + 0.25f, h.z + sy * 0.2f, 1}};
-    r_draw_model(g_eat_ice && g_ice ? g_ice : g_bun, &m);
+    r_draw_model(ice && g_ice ? g_ice : g_bun, &m);
 }

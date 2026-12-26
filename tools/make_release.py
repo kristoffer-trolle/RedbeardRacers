@@ -1,7 +1,8 @@
 """Makes a release in dist/<version>/ from finished builds (build/, build-wii/, build-3ds/, build-n3ds/, build-android/) and the packs
 (tools/make_pack.py, tools/make_3ds.py). The version: src/core/version.h. No LEGO Racers data goes in.
 
-    python -I tools/make_release.py [--pc]     (--pc: a release for the PC only - no console / Android files beside the zip, none in update.txt)
+    python -I tools/make_release.py [--pc | --android]     (--pc: a release for the PC only - no console / Android files beside the zip, none
+                                                            in update.txt; --android: only the APK)
 
   RedbeardRacers-<v>-windows.zip   everything: the PC game, disc/ (for the player's own disc), setup/ (makes the data the first time)
                                    and the Wii + 3DS programs (setup puts them in sdcard/ with their data)
@@ -90,7 +91,31 @@ def check_dlls(exe):
         sys.exit("%s needs %s - link it in" % (exe, ", ".join(bad)))
 
 
+def apk_only():
+    """dist/<version>/ with the Android TV app alone"""
+    ver, disc = update_list.version()
+    out, name = p("dist", ver), "RedbeardRacers.apk"
+    apk = p("build-android", name)
+    with zipfile.ZipFile(apk) as z:
+        libs = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
+        game = [n for n in libs if BUILD_MARK % ver.encode() in z.read(n)]
+        if not any("arm64-v8a" in n for n in game) or not any("armeabi-v7a" in n for n in game) or any("x86" in n for n in libs):
+            sys.exit("%s is not the ARM build of version %s" % (apk, ver))
+        disc_files = [n for n in z.namelist() if n.lower().endswith((".jam", ".cab", ".iso")) or n.endswith("pack.bin")]
+        if disc_files:
+            sys.exit("disc data in the APK: %s" % disc_files)
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
+    shutil.copyfile(apk, os.path.join(out, name))
+    with open(os.path.join(out, "update.txt"), "wb") as f:
+        f.write(update_list.make([("android", "@", apk, name)], update_list.URL % ver, ver, disc))
+    print("dist/%s: the Android TV app, %.1f MB" % (ver, os.path.getsize(apk) / 1048576.0))
+
+
 def main():
+    if "--android" in sys.argv:
+        return apk_only()
     for f in ("build/brw.exe", "Redbeard Racers.exe", "build-test/bra_adpcm.exe"):
         check_dlls(p(f))
     ver, disc = update_list.version()

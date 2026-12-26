@@ -24,6 +24,7 @@ void brine_hud(const Play *p, int sw, int sh, f32 sc); /* his purple health bar 
 void brine_strike(Play *p, Vec3 from); /* PEV_STAB BRINE_HIT: his sword hits Redbeard (he flies) / his car (it jumps) */
 void brine_voice(Play *p, int ped, Vec3 at, int dying); /* PEV_HURT / PEV_DIE */
 void brine_fling(Play *p, Vec3 dir, f32 out, f32 up); /* Redbeard thrown up into the air (on foot) */
+int brine_say_waiting(Play *p, Vec3 at, f32 vol); /* one of his lines, now (0: none in memory yet) */
 int brine_where(Vec3 *at); /* 19-12: where he is (0: not out) */
 
 #endif

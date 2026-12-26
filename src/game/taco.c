@@ -135,7 +135,7 @@ static void queue(Play *p, f32 dt) {
     int best = -1, seen = 0;
     for (int i = 0; i < MAX_STREET; i++) {
         const Ped *q = &ps->p[i];
-        if (!peds_calm_walker(ps, i) || q->tq || q->taco_t > 0 || q->big || v3_dist2_xz(q->a.pos, w->taco_p) > SEE * SEE || fabsf(q->a.pos.y - w->taco_p.y) > 6.0f) continue;
+        if (!peds_calm_walker(ps, i) || q->tq || q->taco_t > 0 || q->buy || q->big || v3_dist2_xz(q->a.pos, w->taco_p) > SEE * SEE || fabsf(q->a.pos.y - w->taco_p.y) > 6.0f) continue;
         if (play_rnd(0, (f32)++seen) < 1.0f) best = i;
     }
     if (best < 0) return;

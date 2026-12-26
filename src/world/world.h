@@ -38,6 +38,8 @@ typedef struct { u16 a, b, c, surf; } CollTri;
 enum { BUILD_CANNON, BUILD_DRAGON, BUILD_SINGER, BUILD_MINIGUN, BUILD_SNIPER, BUILD_SHIP, BUILD_SPEAKER, BUILD_RADIOHOST, BUILD_FENCE, BUILD_GANTRY, BUILD_NEST, BUILD_TYPES }; /* NEST: 20-12, a minigun pirate behind a ring of sandbags in the base */ /* GANTRY: 20-12, a minigun pirate up on a metal gantry over the base's far road */ /* FENCE: 18-12, the base's see-through fence (basefence.c) */ /* SPEAKER: round 72, the party house's power-up (bought) */ /* buildable things (dragon: the flying dragon by the knights' castle, round 39) */
 enum { WSPOT_MUSKET, WSPOT_PISTOL, WSPOT_SLIME, WSPOT_FREEZE, WSPOT_FLAME, WSPOT_SAW, WSPOT_BOW, WSPOT_PISTOL5, WSPOT_COUNT }; /* World.wspot kinds */
 #define MAX_BUILDS 16
+#define MAX_CUSTOM 12
+enum { CUST_GUN, CUST_POWER, CUST_BURGER, CUST_ICE, CUST_CLOTHES, CUST_GYM };
 #define MAX_CHESTS 32 /* (16-12: + 10 in the dungeon) */ /* (round 59: 12 -> 16, the Blacktron base) */ /* (8 until round 30: the pyramid top got one) */
 /* what the gun shops and the sellers' menus have, {weapon (combat.h WPN_*), gold}: pistol, bow, musket, chainsaw, laser on the back
  * table, minigun, bazooka, slime, freeze, flamethrower on the middle one */
@@ -207,6 +209,7 @@ typedef struct {
     /* 16-12: Radio Bricks' studio (buildings.c radio_station; game/radiostation.c): the host at the mic (posts radio_post .. +2: host
      * sitting, 2 technicians), the studio props (brk radio_brk0 .. +radio_nbrk, the microphone first) and the barricade that comes
      * the second time (brk radio_bar0 .. +radio_nbar, hidden at the start) */
+    int radio_out; Vec3 radio_lamp[14]; int nradio_lamp; /* the first of the two hosts outside (posts, 0: none), the bulbs round the big sign */
     int radio_on, radio_post, radio_brk0, radio_nbrk, radio_bar0, radio_nbar; Vec3 radio_c;
     /* 16-12: the gun shop (a town house you walk into): weapons on display, walk up to one and press X to buy it */
     Vec3 gshop_p[MAX_GSHOP]; u8 gshop_wpn[MAX_GSHOP], gshop_price[MAX_GSHOP]; int ngshop; /* (20-12: two gun shops; 22-12: three + the power-ups) */
@@ -214,6 +217,7 @@ typedef struct {
     Vec3 taco_p, taco_q; int taco_on; /* the taco stand: where you buy, which way the queue goes from there (gen/buildings.c, taco.c) */
     f32 grave_hw[24]; /* half as wide as the stone is */
     Vec3 grave[24], cem_c; int ngrave; /* the cemetery: its headstones (foot, the front to -z), its middle (gen/cemetery.c) */
+    struct { Vec3 front, door, in, till; u8 kind; } custom[MAX_CUSTOM]; int ncustom; /* where people on the street go shopping (CUST_*, game/shopping.c): outside, just inside the door, at the goods, whoever serves */
     Vec3 ice_p[4]; int nice; /* the beaches' ice cream stands: where you buy (gen/beach.c) */
     Vec3 burger_p; int burger_on; /* 16-12: MC PIRAT, the burger bar - where you buy (in front of the counter) */
     int radio_build, radio_pirate; /* 16-12: the pirate host to buy while Radio Bricks is off the air (World.builds), 1 = pirate radio on */

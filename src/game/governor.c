@@ -342,6 +342,21 @@ static void shoot(Play *p, Lord *L, TrafficCar *c, f32 dt) {
     }
 }
 
+/* any other traffic car that still looks like his (taken over, sunk, put back on the road ...) is an ordinary one again */
+static void one_only(Play *p, const Lord *L) {
+    Traffic *t = p->traffic;
+    for (int i = 0; L->vis >= 0 && i < t->n; i++) {
+        TrafficCar *c = &t->cars[i];
+        if (!c->active || c->model != L->vis || (i == L->ti && c->gov == KIND(L) + 1)) continue;
+        if (i == L->pat && !L->looked) continue; /* (the start: about to be his) */
+        LOG("%s: a second car like his (traffic %d, patrol %d) - gone", NAME(L), i, c->patrol);
+        c->gov = 0;
+        if (c->patrol) c->active = 0;
+        else if (c->civ) c->model = c->civ - 1, c->civ = 0;
+        else c->active = 0;
+    }
+}
+
 static void lord_update(Play *p, Lord *L, f32 dt) {
     Traffic *t = p->traffic;
     Peds *ps = p->peds;
@@ -458,7 +473,7 @@ void governor_update(Play *p, f32 dt) {
     if (!p->traffic) return;
     mines_update(p, dt);
     M.own_cd -= dt, M.own_t -= dt;
-    for (int k = 0; k < NLORD; k++) lord_update(p, &g_l[k], dt);
+    for (int k = 0; k < NLORD; k++) one_only(p, &g_l[k]), lord_update(p, &g_l[k], dt);
 }
 
 int governor_patrol(int grp) { return grp == k_lord[L_GOV].grp || grp == k_lord[L_KING].grp; }

@@ -553,6 +553,7 @@ static u32 house_wall(Vec3 o, int fort) {
     return t ? t : t_house;
 }
 
+static int g_no_balcony; /* (Radio Bricks: its big sign hangs there) */
 static void colonial(MeshBuilder *mb, Vec3 o, f32 x0, f32 z0, f32 x1, f32 z1, int floors, u32 rgb, int fort) {
     const f32 FH = 11.0f, e = 0.12f; /* tall storeys: room for interiors (figure ~5 high) */
     f32 top = g_by + floors * FH;
@@ -583,7 +584,7 @@ static void colonial(MeshBuilder *mb, Vec3 o, f32 x0, f32 z0, f32 x1, f32 z1, in
         crenels(mb, x0, z0, x1, z1, top, rgb);
         return;
     }
-    if (floors >= 2) { /* wooden balcony on the first floor, front side */
+    if (floors >= 2 && !g_no_balcony) { /* wooden balcony on the first floor, front side */
         f32 by = g_by + FH, bx0 = x0 + 3, bx1 = MIN(x1 - 3, x0 + 16);
         mb_box(mb, v3(bx0, by - 0.6f, z0 - 4), v3(bx1, by, z0), 0x8a6038);
         mb_box(mb, v3(bx0, by, z0 - 4), v3(bx1, by + 2.2f, z0 - 3.6f), 0x6a4a28);
@@ -2076,14 +2077,15 @@ static void island_generate(Vec3 c) {
                 add_wspot(v3(-1348.0f, 57.0f, -56.0f), WSPOT_PISTOL); /* up on the hideout's end block: a pistol to pick up (the player's spot) */
                 add_post(v3(-1331.0f, 57.0f, -56.0f), -1.0f, 0.0f, POST_GANG, 12, 1); /* and a pirate keeping watch up there */
                 post_fixed();
-                { /* a minigun to buy off the south-east corner: at the end of a thin plank out over the edge, so it can shoot straight down all round */
+                { /* a minigun to buy off the south-east corner: at the end of a plank out over the edge, so it can shoot straight down all round */
                     MeshBuilder pm;
-                    const f32 s2 = 0.7071f, L0 = -3.5f, L1 = 9.6f, HW = 1.1f;
+                    const f32 s2 = 0.7071f, L0 = -3.5f, L1 = 9.6f, HW = 2.4f;
                     if (mb_begin(&pm, g_a, 14.0f)) {
                         Mat4 px = {{s2, 0, s2, 0, 0, 1, 0, 0, -s2, 0, s2, 0, -1324.8f, 57.0f, -35.3f, 1}}; /* (x out along the plank) */
                         mb_box(&pm, v3(L0, 0.02f, -HW), v3(L1, 0.32f, HW), 0x8a5a2c);
                         mb_box(&pm, v3(L0 + 0.3f, 0.32f, -HW), v3(L0 + 0.8f, 0.45f, HW), 0x4a2c14);
-                        mb_box(&pm, v3(1.0f, -0.6f, -0.25f), v3(L1 - 1.0f, 0.02f, 0.25f), 0x5e3c1c); /* a beam under it */
+                        mb_box(&pm, v3(1.0f, -0.6f, -1.5f), v3(L1 - 1.0f, 0.02f, -1.0f), 0x5e3c1c); /* two beams under it */
+                        mb_box(&pm, v3(1.0f, -0.6f, 1.0f), v3(L1 - 1.0f, 0.02f, 1.5f), 0x5e3c1c);
                         add_inst(mb_finish(&pm, "minigun plank"), px, v3(-1324.8f + s2 * 3.0f, 57.0f, -35.3f + s2 * 3.0f), 9.0f);
                         Vec3 q[4] = {m4_point(&px, v3(L0, 0.32f, -HW)), m4_point(&px, v3(L0, 0.32f, HW)), m4_point(&px, v3(L1, 0.32f, HW)), m4_point(&px, v3(L1, 0.32f, -HW))};
                         cquad(q[0], q[1], q[2], q[3], S_ROAD);

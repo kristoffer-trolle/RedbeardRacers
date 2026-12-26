@@ -1106,6 +1106,15 @@ static void door_ramp(MeshBuilder *mb, f32 by, f32 ze, f32 hw) {
     cquad(q[0], q[1], q[2], q[3], S_ROAD);
     if (plat_getenv("BRW_SITES")) LOG("door ramp: %.2f high over %.1f", y0 - y1, z0 - z1);
 }
+/* people from the street come shopping here (World.custom): the door in the front wall at z = zd, the goods at (x, z), who serves at (tx, tz) */
+static void customers(int kind, f32 zd, f32 x, f32 z, f32 tx, f32 tz) {
+    if (!g_cxf || g_w->ncustom >= MAX_CUSTOM) return;
+    __typeof__(g_w->custom[0]) *c = &g_w->custom[g_w->ncustom++];
+    c->kind = (u8)kind;
+    c->front = m4_point(g_cxf, v3(0, g_by, zd - 9.0f)), c->door = m4_point(g_cxf, v3(0, g_by, zd + 2.5f));
+    c->in = m4_point(g_cxf, v3(x, g_by, z)), c->till = m4_point(g_cxf, v3(tx, g_by, tz));
+    if (plat_getenv("BRW_SITES")) LOG("customers: kind %d at %.0f %.0f, in front %.0f %.0f", kind, c->in.x, c->in.z, c->front.x, c->front.z);
+}
 static void octan_sign(MeshBuilder *mb, f32 cx, f32 y, f32 z, f32 w, f32 h, f32 d) { /* both faces: red board, white letters */
     mb_box(mb, v3(cx - w, y, z - d), v3(cx + w, y + h, z + d), 0xC91A09);
     mb_box(mb, v3(cx - w, y - 0.5f, z - d - 0.05f), v3(cx + w, y, z + d + 0.05f), 0x237841); /* green stripe under it */
@@ -1719,6 +1728,7 @@ static void clothes_shop(MeshBuilder *mb, u32 rgb, int fl) {
         }
     }
     add_post(v3(0, by + 0.15f, 8), 0, -1, POST_TAILOR, shop_group(), 0);
+    customers(CUST_CLOTHES, -Z, 0.0f, 1.0f, 0.0f, 8.0f);
 }
 
 /* round 73: the town house at ~(-2176, -15) is the clockmaker's - he sells the slow-time power-up (PU_SLOW,
@@ -2184,6 +2194,7 @@ static void burger_bar(MeshBuilder *mb, u32 rgb) {
     add_post(v3(0.0f, by + 1.8f, 8.1f), 0, -1, POST_SEAT, shop_group(), 0);
     g_w->burger_p = m4_point(g_cxf, v3(0.0f, by + 0.2f, 3.0f));
     g_w->burger_on = 1;
+    customers(CUST_BURGER, -Z, 3.0f, 1.8f, 0.0f, 8.1f);
     /* four tables (yellow tops on a red leg) with two stools each - people sit there */
     static const f32 tc[4][2] = {{-10.5f, -6.0f}, {-10.5f, 0.5f}, {10.5f, -6.0f}, {10.5f, 0.5f}};
     for (int k = 0; k < 4; k++) {
@@ -2277,6 +2288,7 @@ static void gun_shop(MeshBuilder *mb, u32 rgb, int pu) {
     cbox(v3(-13.0f, by, -7.5f + kz), v3(-6.0f, by + 3.15f, -5.6f + kz));
     mb_box(mb, v3(-10.6f, by, -4.6f + kz), v3(-8.6f, by + 1.55f, -2.8f + kz), 0x2a2a30); /* his stool */
     add_post(v3(-9.6f, by + 1.8f, -3.7f + kz), 0, -1, POST_SEAT, shop_group(), 0);
+    customers(pu ? CUST_POWER : CUST_GUN, -Z, 3.0f, pu ? 6.0f : -1.8f, -9.6f, -3.7f + kz);
     if (plat_getenv("BRW_SITES")) { Vec3 dc = m4_point(g_cxf, v3(0, by, -Z)), cc = m4_point(g_cxf, v3(0, by, 0));
         LOG("gun shop: %d weapons, last at %.0f %.1f %.0f; door %.1f %.1f %.1f, centre %.1f %.1f", g_w->ngshop, g_w->gshop_p[g_w->ngshop - 1].x, g_w->gshop_p[g_w->ngshop - 1].y, g_w->gshop_p[g_w->ngshop - 1].z, dc.x, dc.y, dc.z, cc.x, cc.z); }
 }
@@ -2370,9 +2382,19 @@ static void radio_station(MeshBuilder *mb, u32 rgb, int fl) {
             add_post(v3(G[k][0], MAX(by, site_ground(G[k][0], G[k][1])) + 0.2f, G[k][1]), 0, -1, POST_GANG, 12, 1); /* (12: the friendly pirates) */
             g_w->posts[g_w->nposts - 1].pad = 16;
         }
+        g_w->radio_out = 0;
+        if (g_w->nposts + 2 <= MAX_POSTS) { /* two hosts on the grass, half towards each other: they talk to the street (radiostation.c) */
+            g_w->radio_out = g_w->nposts;
+            for (int k = 0; k < 2; k++) {
+                f32 x = k ? 8.5f : 3.5f;
+                add_post(v3(x, MAX(by - 1.0f, site_ground(x, -19.5f)) + 0.2f, -19.5f), k ? -0.6f : 0.6f, -0.8f, POST_RADIOTECH, grp, 0);
+            }
+        }
     }
     g_by = by + H;
+    g_no_balcony = 1;
     colonial(mb, v3(0, 0, 0), -X, -Z, X, Z, fl > 1 ? fl - 1 : 1, rgb, 0); /* the floors above, as the house had them */
+    g_no_balcony = 0;
     g_by = by;
     { /* the roof: RADIO KLODS on a blue board (yellow letters) and a red and white antenna mast with a light on top */
         int ufl = fl > 1 ? fl - 1 : 1;
@@ -2388,6 +2410,39 @@ static void radio_station(MeshBuilder *mb, u32 rgb, int fl) {
         for (int k = 0; k < 3; k++) /* the cross bars */
             mb_box(mb, v3(mx - 1.6f + k * 0.4f, m0 + 8.0f + k * 5.0f, mz - 0.12f), v3(mx + 1.6f - k * 0.4f, m0 + 8.3f + k * 5.0f, mz + 0.12f), 0xd8d8dc);
         mb_box(mb, v3(mx - 0.5f, m0 + 24.2f, mz - 0.5f), v3(mx + 0.5f, m0 + 25.0f, mz + 0.5f), 0xff2020);
+    }
+    { /* the big sign over the front, RADIO / BRICKS in letters read from across the street, bulbs all round it */
+        int two = fl > 2;
+        f32 bw = 15.0f, y0 = by + 9.6f, y1 = y0 + (two ? 19.0f : 10.0f), zb = -Z - 1.0f;
+        mb_box(mb, v3(-bw - 0.8f, y0 - 0.8f, zb - 0.2f), v3(bw + 0.8f, y1 + 0.8f, zb + 0.9f), 0xC91A09);
+        mb_box(mb, v3(-bw, y0, zb - 0.45f), v3(bw, y1, zb), 0x1E50B8);
+        char a[24];
+        snprintf(a, sizeof a, "%s", lang_tr("RADIO BRICKS"));
+        char *b = strchr(a, ' ');
+        if (two && b && !lang_has_cjk(a)) { /* (one word a line: twice the size) */
+            *b++ = 0;
+            sign_letters(mb, a, 0.0f, y0 + 10.4f, zb - 0.45f, 1.3f, 0xF2CD37);
+            sign_letters(mb, b, 0.0f, y0 + 2.0f, zb - 0.45f, strlen(b) > 5 ? 1.1f : 1.3f, 0xF4F4F4);
+        } else sign_letters(mb, "RADIO BRICKS", 0.0f, (y0 + y1) * 0.5f - (lang_has_cjk(a) ? 4.0f : 1.7f), zb - 0.45f, lang_has_cjk(a) ? 1.15f : 0.62f, 0xF2CD37);
+        g_w->nradio_lamp = 0;
+        for (int k = 0; k < 14; k++) { /* five along the top, five along the bottom, two up each side */
+            f32 x = k < 10 ? -bw - 0.4f + (k % 5) * (bw + 0.4f) * 0.5f : (k & 1 ? bw + 0.4f : -bw - 0.4f);
+            f32 y = k < 5 ? y1 + 0.4f : k < 10 ? y0 - 0.4f : y0 + (y1 - y0) * (k < 12 ? 0.33f : 0.67f);
+            mb_box(mb, v3(x - 0.45f, y - 0.45f, zb - 0.9f), v3(x + 0.45f, y + 0.45f, zb - 0.2f), 0xFFF0A0);
+            if (g_cxf) g_w->radio_lamp[g_w->nradio_lamp++] = m4_point(g_cxf, v3(x, y, zb - 1.0f));
+        }
+    }
+    { /* a giant microphone on the roof: seen from every side */
+        f32 ridge = by + H + (fl > 1 ? fl - 1 : 1) * 11.0f + 2 * Z * 0.45f, mx = X - 5.0f, y = ridge + 0.5f, z = 5.0f;
+        mb_box(mb, v3(mx - 1.3f, y - 5.5f, z - 1.3f), v3(mx + 1.3f, y + 9.0f, z + 1.3f), 0x2a2a30);
+        mb_box(mb, v3(mx - 1.7f, y + 8.0f, z - 1.7f), v3(mx + 1.7f, y + 9.2f, z + 1.7f), 0xF2CD37);
+        static const f32 R[6] = {2.2f, 3.2f, 3.7f, 3.7f, 3.2f, 2.2f};
+        for (int k = 0; k < 6; k++) {
+            f32 r = R[k], yk = y + 9.2f + k * 1.25f, c = r * 0.62f;
+            u32 g = (k & 1) ? 0x9a9aa2 : 0xc8c8d0;
+            mb_box(mb, v3(mx - r, yk, z - c), v3(mx + r, yk + 1.25f, z + c), g); /* (a cross of two boxes: nearly round) */
+            mb_box(mb, v3(mx - c, yk, z - r), v3(mx + c, yk + 1.25f, z + r), g);
+        }
     }
     { /* a stone ramp from the ground up to the door (as the clockmaker's) */
         f32 z0 = -Z - 1.0f, z1 = -Z - 6.5f, y0 = by + 0.12f, y1 = MIN(site_ground(0, z1), y0) - 0.05f, hw = D + 1.0f;

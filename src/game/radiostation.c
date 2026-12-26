@@ -4,6 +4,8 @@
 #include "../audio/audio.h"
 #include "builds.h"
 #include "radio.h"
+#include "atmos.h"
+#include "speech.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +16,8 @@
 static const Sound *g_static;
 static int g_ch = -1, g_dead, g_kills, g_pirate;
 static f32 g_dead_t, g_log_t;
+static VoiceSet *g_hosts[2]; /* what the two outside say: line n of the first, line n of the second answers it */
+static struct { f32 t, duck; int n, answer; } g_talk;
 
 /* the sound of a radio searching for a station (16-12: not plain static - a dial being turned): a seamless 8 s loop at
  * 22050 Hz. The dial wanders (slow periodic curves, so the loop joins); the hiss swells and fades; passing a station, a heterodyne
@@ -131,6 +135,8 @@ void radiost_init(World *w, Arena *a) {
             fclose(f);
         }
     }
+    g_hosts[0] = vb_set("voices_tts/rka_%d.bra", 8), g_hosts[1] = vb_set("voices_tts/rkb_%d.bra", 8);
+    g_talk.t = 2.0f, g_talk.duck = 0, g_talk.n = g_talk.answer = 0;
     radio_pirate(0);
     w->radio_pirate = 0;
     if (!w->radio_on) return;
@@ -153,7 +159,46 @@ static f32 near_vol(const World *w, Vec3 me) {
     return dl < RS_IN ? 0.55f : 0.55f * powf(1.0f - (dl - RS_IN) / (RS_R - RS_IN), 1.3f);
 }
 
-f32 radiost_volume(const World *w, Vec3 me) { return g_dead ? 0.0f : near_vol(w, me); }
+f32 radiost_volume(const World *w, Vec3 me) { return g_dead ? 0.0f : near_vol(w, me) * (g_talk.duck > 0 ? 0.3f : 1.0f); } /* (lower while the hosts outside talk) */
+
+#define TALK_R 48.0f
+static int host_out(const Play *p, int k) { /* one of the two outside, there and able to talk: his ped, else -1 */
+    int i = p->peds->post_ped[p->w->radio_out + k] - 1;
+    if (i < 0) return -1;
+    const Ped *o = &p->peds->p[i];
+    return o->active && o->state == PED_WALK && o->hp > 0 && o->flee_t <= 0 && o->frozen_t <= 0 && !o->hostile ? i : -1;
+}
+static void hosts_talk(Play *p, f32 dt) {
+    const World *w = p->w;
+    g_talk.duck -= dt;
+    if (!w->radio_out || g_dead || g_pirate || (g_talk.t -= dt) > 0) return;
+    int i = host_out(p, g_talk.answer), n = g_hosts[0] ? vb_count(g_hosts[0]) : 0;
+    f32 d = i >= 0 ? v3_dist_xz(p->peds->p[i].a.pos, p->me) : 1e9f;
+    if (!n || d > TALK_R || fabsf(p->peds->p[i].a.pos.y - p->me.y) > 20.0f) { g_talk.answer = 0, g_talk.t = 1.0f; return; }
+    const Sound *s = vb_pick(g_hosts[g_talk.answer], (u32)(g_talk.n % n));
+    if (!s) { vb_urgent(g_hosts[g_talk.answer]); g_talk.t = 0.3f; return; } /* (being read in) */
+    f32 len = (f32)s->n / (f32)MAX(s->rate, 1u);
+    speech_say(p->sfx, s, 3.4f * powf(1.0f - d / (TALK_R + 6.0f), 1.2f), 1.0f, play_pan_of(p, p->peds->p[i].a.pos), i, 1);
+    if (TESTENV("BRW_LOGRADIO")) LOG("radio station: host %d outside says line %d, %.0f away", g_talk.answer, g_talk.n % n, d);
+    g_talk.duck = len + 0.8f;
+    g_talk.t = len + (g_talk.answer ? play_rnd(6.0f, 9.0f) : 0.35f);
+    if (g_talk.answer) g_talk.n++;
+    g_talk.answer = !g_talk.answer;
+}
+
+void radiost_lights(const World *w, Vec3 eye, f32 night, double now) {
+    if (!w->radio_on || !w->nradio_lamp || g_dead) return; /* (off the air: dark) */
+    f32 d2 = v3_dist2_xz(eye, w->radio_c), far = night > 0.02f ? 260.0f : 130.0f;
+    Vec3 out = v3_sub(w->radio_lamp[0], w->radio_c), to = v3_sub(eye, w->radio_c);
+    if (d2 > far * far || out.x * to.x + out.z * to.z < 0) return; /* (seen from behind: nothing) */
+    int step = (int)(now * 3.0);
+    for (int i = 0; i < w->nradio_lamp; i++) { /* every other one lit, taking turns */
+        int on = ((i + step) & 1) == 0;
+        if (on) atmos_glow(w->radio_lamp[i], 1.6f + 1.6f * night, 1.0f);
+    }
+    if (night > 0.02f && w->radio_out) /* light on the grass where the two stand */
+        atmos_pool(v3_scale(v3_add(w->posts[w->radio_out].pos, w->posts[w->radio_out + 1].pos), 0.5f), 14.0f * night);
+}
 
 void radiost_update(Play *p, f32 dt, f32 radio_vol) {
     World *w = p->w;
@@ -201,6 +246,7 @@ void radiost_update(Play *p, f32 dt, f32 radio_vol) {
         if (p->sfx->magic && v3_len(v3_sub(p->me, w->radio_c)) < 80.0f) snd_play(p->sfx->magic, 0.8f, 1.0f, 0, 0);
         if (TESTENV("BRW_LOGRADIO")) LOG("radio station: back on the air, barricaded");
     }
+    hosts_talk(p, dt);
     /* the hiss: where a radio would play */
     f32 v = g_dead ? MAX(radio_vol, near_vol(w, p->me)) * 0.8f : 0.0f; /* (clearly there, but under the music it replaces: 1.3 was too loud) */
     if (v > 0.005f && g_static) {

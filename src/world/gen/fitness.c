@@ -113,6 +113,7 @@ static void fitness(MeshBuilder *mb) {
         mb_box(mb, v3(8.3f, by, kz + 1.9f), v3(10.3f, by + 1.55f, kz + 3.7f), 0x2a2a30);
         add_post(v3(9.3f, by + 1.8f, kz + 2.8f), 0, -1, POST_SEAT, grp, 0);
     }
+    customers(CUST_GYM, -Z, -3.5f, 3.0f, 9.3f, -3.7f);
     g_w->gym_on = g_cxf != NULL;
     if (plat_getenv("BRW_SITES") && g_cxf) {
         Vec3 dc = m4_point(g_cxf, v3(0, by, -Z));

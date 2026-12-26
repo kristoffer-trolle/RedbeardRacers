@@ -8,6 +8,7 @@
 #define BRW_SHADOW_H
 
 #include "play.h"
+#define SHADOW_PITCH 0.5f /* (Redbeard's own lines at half speed: slow and deep) */
 
 #define SHADOW_FIRST 3600.0 /* seconds of play before the first one (19-12: 60 min - the 1-hour clock, chief.h) */
 #define SHADOW_EVERY 3600.0 /* then one every hour (16-12: 25 min) */

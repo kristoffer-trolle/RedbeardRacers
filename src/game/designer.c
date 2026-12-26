@@ -1,5 +1,6 @@
 /* round 62: design your own soldier at the barracks (see designer.h) */
 #include "designer.h"
+#include "burger.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -136,10 +137,12 @@ void designer_draw3d(Peds *ps, Vec3 eye, Vec3 fwd, f32 dt) {
     /* half size, close to the camera (nothing stands between the camera and Redbeard), on the right of the screen */
     int mod = D.mode ? 0 : D.sel[DES_MOD] % MOD_COUNT; /* round 66: show the mod (bigger / smaller) */
     a->draw_scale = 0.5f * (mod == MOD_BIG ? 1.5f : mod == MOD_MINI ? MINI_H : 1.0f);
+    a->fat_body = mod == MOD_FAT ? BURGER_FULL_BODY : 0.0f, a->fat_legs = mod == MOD_FAT ? BURGER_FULL_LEGS : 0.0f, a->fat_head = mod == MOD_FAT ? BURGER_FULL_HEAD : 0.0f;
     a->draw_wide = mod == MOD_BIG ? 1.5f : mod == MOD_MINI ? MINI_W / MINI_H : 0.0f;
     /* (14-12: halfway out to the right edge whatever the screen - a fixed 3.2 put him at the very edge of the Wii's 4:3 picture) */
-    f32 side = 0.5f * 6.0f * tanf(0.525f) * g_aspect;
-    a->pos = v3_add(eye, v3_add(v3_scale(fw, 6.0f), v3_add(v3_scale(right, side), v3_scale(up, -1.5f))));
+    f32 off = mod == MOD_FAT ? 2.1f : 1.0f; /* (the fat one: further out, all of him beside the menu) */
+    f32 side = 0.5f * 6.0f * tanf(0.525f) * g_aspect * off * (mod == MOD_FAT ? 1.12f : 1.0f);
+    a->pos = v3_add(eye, v3_add(v3_scale(fw, 6.0f * off), v3_add(v3_scale(right, side), v3_scale(up, -1.5f * off))));
     a->yaw = atan2f(fw.z, -fw.x) + 0.5f * sinf(D.spin); /* (facing the camera, turning to and fro) */
     a->speed = 0;
     a->on_ground = 1;

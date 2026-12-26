@@ -2,6 +2,7 @@
  * the gold and the prize-giving on the podium (gen/race.c builds the flag and the podium) */
 #include "lang.h"
 #include "race.h"
+#include "governor.h"
 #include "car.h"
 #include "carvis.h"
 #include "icons.h"
@@ -169,7 +170,7 @@ static void start(Play *p) {
         for (int t = 0; t < 60; t++) {
             int v = (int)play_rnd(0.0f, (f32)cnt - 0.01f);
             const CarVis *cv = carvis_get(v);
-            if (!cv || v == g->vis || (k && v == vis[0]) || cv->nroller || cv->has_pre || !strcmp(cv->prefix, "cr")) continue;
+            if (!cv || v == g->vis || (k && v == vis[0]) || cv->nroller || cv->has_pre || !strcmp(cv->prefix, "cr") || governor_is_car(v)) continue; /* (nor the governor's / the king's) */
             vis[k] = v;
             break;
         }

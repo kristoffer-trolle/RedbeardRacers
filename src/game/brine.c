@@ -329,6 +329,12 @@ void brine_update(Play *p, f32 dt) {
     }
 }
 
+int brine_say_waiting(Play *p, Vec3 at, f32 vol) {
+    B.say_t = play_rnd(9.0f, 14.0f);
+    if (B.say) vb_urgent(B.say);
+    return say(p, B.say, at, vol, 1);
+}
+
 void brine_draw(const Play *p) {
     if (B.ring == 1 && B.slot >= 0) { /* charging: little flames all round the edge of where it will reach, fire in his hands */
         const Ped *pd = &p->peds->p[B.slot];

@@ -6,7 +6,7 @@
 
 #include "play.h"
 
-#define TACO_TIME 420.0f /* seven minutes */
+#define TACO_TIME 120.0f /* two minutes */
 #define TACO_FLAME 13.0f /* how far the flame reaches */
 
 void taco_init(Arena *a, const char *root);

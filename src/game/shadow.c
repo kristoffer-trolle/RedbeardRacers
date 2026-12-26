@@ -16,7 +16,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define SHADOW_PITCH 0.5f /* (Redbeard's own lines at half speed: slow and deep) */
 #define SHADOW_SAY_R 110.0f
 
 static double g_play_t, g_next = -1;

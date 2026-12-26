@@ -6,6 +6,7 @@
 #include "play.h"
 
 void builds_init(Arena *a, const char *root);
+#define BUILD_REACH_GUN 13.0f /* the minigun on the hideout: bought and manned from this far (its plank is 8 long) */
 int builds_near(const World *w, Vec3 p);   /* an unbought thing within reach of p (-1: none) */
 const char *builds_name(int type);
 void builds_buy(Play *p, int k);           /* pay for it (or say how much gold is missing) */
