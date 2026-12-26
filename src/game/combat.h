@@ -42,7 +42,9 @@ typedef struct {
     int rocket_new;         /* a rocket was just fired: the game flies it (rocket_a, rocket_dir) */
     Vec3 rocket_a, rocket_dir;
     int shop_kind;          /* 0: market seller, 1: shop (sells the minigun), 2: pirate merchant (soldiers), 3: smith, 4: Octan */
-    int pu_have[8];         /* power-ups collected (kept; one of them can be active) */
+    int pu_have[12]; /* (>= PU_COUNT) */
+    int pu_last; f32 pu_t;  /* the power-up chosen last frame, seconds since it was */
+           /* power-ups collected (kept; one of them can be active) */
     int chest_taken[MAX_CHESTS];
     f32 chest_wait[MAX_CHESTS];
     f32 cool, punch_t, aim_t, punched;
@@ -88,9 +90,14 @@ typedef struct {
 const char *combat_paint_name(int paint); /* 1..CAR_PAINTS-1 */
 #define combat_base_hp(c) (HERO_HP * ((c)->hp_mul > 0 ? (c)->hp_mul : 1.0f)) /* with the treasures */
 #define combat_max_hp(c) ((c)->power == PU_METAL ? 2.0f * combat_base_hp(c) : combat_base_hp(c)) /* double health power-up */
+#define TORNADO_PRICE 3 /* the tornado power-up in the wind shop */
 #define SLOW_PRICE 3 /* round 73: the slow-time power-up at the clockmaker's (16-12: 20 -> 3) */
 #define SLOW_K 0.25f  /* how fast everything else goes while it is chosen */
-enum { PU_NONE, PU_JUMP, PU_SPEED, PU_AMMO, PU_METAL, PU_GIANT, PU_SPEAKER, PU_SLOW, PU_COUNT }; /* SLOW: round 73, bought at the clockmaker's - everything but Redbeard at 25 % */ /* SPEAKER: round 72, bought in the party house - a speaker on his back */
+enum { PU_NONE, PU_JUMP, PU_SPEED, PU_AMMO, PU_METAL, PU_GIANT, PU_SPEAKER, PU_SLOW, PU_TORNADO, PU_COUNT };
+#define SLOW_ON 5.0f     /* slow time: this long slow, this long normal, and so on while it is chosen */
+#define TORNADO_ON 10.0f /* the tornado (tornado.c): the same */
+void combat_power_tick(Combat *c, f32 dt);  /* the chosen power-up's clock */
+int combat_power_on(const Combat *c);       /* 1 = it works right now (slow time and the tornado work by turns, starting when chosen) */ /* SLOW: round 73, bought at the clockmaker's - everything but Redbeard at 25 % */ /* SPEAKER: round 72, bought in the party house - a speaker on his back */
 
 void combat_init(Combat *c, Arena *a, const char *root);
 void combat_reset(Combat *c); /* full health, fists, nothing on the ground */
@@ -133,6 +140,7 @@ void combat_marker_big(Vec3 p, f32 time, f32 k);
 void combat_powerups_init(Combat *c, const World *w); /* scatter power-up bricks over the pavements */
 /* pick-ups by Redbeard (on foot or in the car at p); applies the power to him and his car */
 int combat_powerups(Combat *c, const World *w, Vec3 p, Actor *hero, Car *car, f32 dt);
+void combat_ice_man(Vec3 p, f32 k); /* ... and round a figure (Redbeard, frozen by Shadow Redbeard) */
 void combat_ice_car(const Mat4 *car_matrix, f32 frozen_t); /* the freeze gun's ice block round a car */
 void combat_magic(Combat *c, Vec3 p); /* the pirate musket's hit: white puff + coloured sparkles */
 void combat_explode(Combat *c, Vec3 p);

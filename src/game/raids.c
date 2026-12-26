@@ -8,8 +8,8 @@
 
 #define RAIDERS 6 /* (5 until round 58f) */
 #define RAID_FIRST 60.0f    /* no raid on the pirates' base in the first minute of a game (2 until round 37) */
-#define RAID_EVERY 150.0f   /* while he is there: a roll every 2.5 minutes (5 until round 37: twice as often now) */
-#define RAID_CHANCE 0.5f
+#define RAID_EVERY 100.0f   /* a roll this often - wherever he is: due while he was away, it comes when he is back at the base */
+#define RAID_CHANCE 0.75f
 #define FORT_AWAY 90.0f     /* the fort: stormed when he comes back after this long away (180 until round 37) */
 #define FORT_CHANCE 0.8f
 #define RAID_LIFE 180.0f    /* raiders still about after 3 minutes go home */
@@ -123,9 +123,13 @@ void raids_update(Play *p, f32 dt) {
     if (w->pirate_home.y != 0) {
         f32 d = v3_len(v3_sub(p->me, w->pirate_home));
         if (test == 1 && p->frame == 30) g_next = 0, g_clock = RAID_FIRST;
-        if (d < 150.0f && g_clock >= RAID_FIRST && !raiders) {
-            if ((g_next -= dt) <= 0) {
-                g_next = RAID_EVERY;
+        const char *ev = TESTENV("BRW_RAID_EVERY"); /* test: a roll every n seconds, the first after n */
+        f32 every = ev ? (f32)atof(ev) : RAID_EVERY;
+        if (ev && p->frame == 2) g_clock = RAID_FIRST, g_next = every;
+        if (g_clock >= RAID_FIRST && !raiders) {
+            if (g_next > 0) g_next -= dt;
+            if (g_next <= 0 && d < 150.0f) {
+                g_next = every;
                 if ((test == 1 || play_rnd(0, 1) < RAID_CHANCE) && start_raid(p, w->pirate_home, 1, (int)play_rnd(0, 2.99f))) {
                     g_banner = "[SKULL] THE PIRATE HIDEOUT IS UNDER ATTACK! [SKULL]";
                     g_banner_t = 5.0f;

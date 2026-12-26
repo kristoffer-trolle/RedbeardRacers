@@ -8,6 +8,7 @@
 #include "brine.h"
 #include "chief.h"
 #include "army.h"
+#include "giga.h"
 #include "../asset/meshbuild.h"
 #include "combat.h"
 #include <math.h>
@@ -155,6 +156,107 @@ static void wall_update(Play *p, f32 dt) {
     }
 }
 
+/* his stun: SHOCK_N waves run out from him over the ground, one after the other. One that reaches Redbeard freezes him for ICE_TIME s -
+ * unless he jumps over it, or a house is between them. A frozen one is not frozen again by the same waves */
+#define SHOCK_N 3
+#define SHOCK_GAP 0.45f /* seconds between two waves */
+#define SHOCK_V 26.0f
+#define SHOCK_R 30.0f
+#define SHOCK_H 1.5f    /* feet higher than this over the ground there: over it */
+#define ICE_TIME 2.0f
+static struct { int on, hit; Vec3 c; f32 t; } g_shock;
+static f32 g_charge_t; /* gathering power this long */
+static Model *g_wave;  /* a ring of light, radius 1 (additive) */
+
+static void shock_update(Play *p, f32 dt) {
+    Peds *ps = p->peds;
+    PlayerState *pl = p->pl;
+    int si = peds_shadow(ps);
+    if (si >= 0 && ps->p[si].charge) {
+        if (ps->p[si].state != PED_WALK) ps->p[si].charge = 0; /* (knocked over: broken) */
+        if (g_charge_t <= 0 && p->sfx->magic) snd_play(p->sfx->magic, 1.3f, 0.45f, play_pan_of(p, ps->p[si].a.pos), 0);
+        g_charge_t += dt;
+    } else g_charge_t = 0;
+    if (ps->shadow_shock) {
+        ps->shadow_shock = 0;
+        g_shock.on = 1, g_shock.hit = 0, g_shock.t = 0, g_shock.c = ps->shock_at;
+        LOG("shadow: shock waves from %.0f %.1f %.0f (Redbeard %.1f away)", g_shock.c.x, g_shock.c.y, g_shock.c.z, v3_dist_xz(g_shock.c, p->me));
+    }
+    if (!g_shock.on) return;
+    f32 t0 = g_shock.t;
+    g_shock.t += dt;
+    Vec3 me = pl->in_car ? pl->car.pos : p->me;
+    f32 d = v3_dist_xz(me, g_shock.c), over = me.y - play_ground_y(p->w, me);
+    for (int k = 0; k < SHOCK_N; k++) {
+        f32 at = k * SHOCK_GAP, r0 = (t0 - at) * SHOCK_V, r1 = (g_shock.t - at) * SHOCK_V;
+        if (t0 <= at && g_shock.t > at) { /* off it goes */
+            if (p->sfx->boom) snd_play(p->sfx->boom, 1.0f, 0.55f + 0.1f * k, play_pan_of(p, g_shock.c), 0);
+            if (d < 60.0f) combat_kick(p->cmb, 0.35f, 0.4f, 0.2f);
+        }
+        if (g_shock.hit || r1 < 0 || r1 > SHOCK_R || d < r0 - 0.6f || d > r1 + 0.6f) continue;
+        Combat *c = p->cmb;
+        if (over > SHOCK_H || fabsf(me.y - g_shock.c.y) > 9.0f || c->dead_t > 0 || c->safe_t > 0 || ps->hero_safe || pl->swimming || giga_active()) continue;
+        Vec3 h = v3(0, 2.5f, 0);
+        if (world_raycast(p->w, v3_add(g_shock.c, h), v3_add(me, h)) < 0.98f) continue;
+        g_shock.hit = 1;
+        pl->ice_t = ICE_TIME;
+        if (!pl->in_car) pl->hero.vel = v3(0, 0, 0);
+        if (p->sfx->magic) snd_play(p->sfx->magic, 1.2f, 1.7f, 0, 0);
+        combat_kick(c, 0.4f, 0.8f, 0.3f);
+        LOG("shadow: a shock wave froze Redbeard (wave %d, %.1f away, frame %d)", k + 1, d, p->frame);
+    }
+    if (g_shock.t > (SHOCK_N - 1) * SHOCK_GAP + SHOCK_R / SHOCK_V) g_shock.on = 0;
+}
+
+static void wave_draw(const Play *p, Vec3 c, f32 r, f32 h) { /* lying on the slope of the ground there */
+    f32 e = MAX(2.0f, r * 0.5f), y = play_ground_y(p->w, c);
+    f32 gx = (play_ground_y(p->w, v3(c.x + e, y + 2.0f, c.z)) - play_ground_y(p->w, v3(c.x - e, y + 2.0f, c.z))) / (2.0f * e);
+    f32 gz = (play_ground_y(p->w, v3(c.x, y + 2.0f, c.z + e)) - play_ground_y(p->w, v3(c.x, y + 2.0f, c.z - e))) / (2.0f * e);
+    gx = CLAMP(gx, -0.5f, 0.5f), gz = CLAMP(gz, -0.5f, 0.5f);
+    Mat4 m = {{r, r * gx, 0, 0, 0, h, 0, 0, 0, r * gz, r, 0, c.x, y + 0.25f, c.z, 1}};
+    r_draw_model(g_wave, &m);
+}
+static void shock_draw(const Play *p) {
+    int si = peds_shadow(p->peds);
+    int ch = si >= 0 && p->peds->p[si].charge && g_charge_t > 0;
+    if (!g_wave || (!ch && !g_shock.on)) return;
+    r_fog(0);
+    r_depth_write(0);
+    r_blend_add(1);
+    if (ch) /* gathering: rings run in to him, faster and faster */
+        for (int k = 0; k < 2; k++) {
+            f32 u = fmodf(g_charge_t * (1.0f + g_charge_t) + k * 0.5f, 1.0f);
+            wave_draw(p, p->peds->p[si].a.pos, 1.5f + 9.0f * (1.0f - u), 1.0f + 5.0f * u);
+        }
+    if (g_shock.on)
+        for (int k = 0; k < SHOCK_N; k++) {
+            f32 r = (g_shock.t - k * SHOCK_GAP) * SHOCK_V;
+            if (r > 0.5f && r < SHOCK_R) wave_draw(p, g_shock.c, r, 3.2f * (1.0f - 0.7f * r / SHOCK_R));
+        }
+    r_blend_add(0);
+    r_depth_write(1);
+    r_fog(1);
+    if (ch) {
+        f32 k = MIN(1.0f, g_charge_t / 1.5f);
+        for (int s = 0; s < 2; s++) atmos_wglow(actor_hand_s(&p->peds->p[si].a, s), 1.0f + 2.5f * k, 0.5f + 0.5f * k, 200.0f);
+    }
+}
+static void wave_model(Arena *a) {
+    MeshBuilder mb;
+    if (!mb_begin(&mb, a, 2.0f)) return;
+    f32 uv[8] = {0};
+    for (int k = 0; k < 28; k++) {
+        f32 a0 = 6.2831853f * k / 28, a1 = 6.2831853f * (k + 1) / 28;
+        Vec3 u = v3(cosf(a0), 0, sinf(a0)), v = v3(cosf(a1), 0, sinf(a1)), up = v3(0, 1, 0);
+        for (int q = 0; q < 2; q++) { /* a wall of light fading upwards; a band on the ground fading inwards */
+            Vec3 f[4] = {u, q ? v3_scale(u, 0.8f) : v3_add(u, up), q ? v3_scale(v, 0.8f) : v3_add(v, up), v}, g[4] = {f[3], f[2], f[1], f[0]};
+            u32 c[4] = {q ? 0x3890d8 : 0x70c8ff, 0, 0, q ? 0x3890d8 : 0x70c8ff};
+            mb_quad4(&mb, f, uv, c), mb_quad4(&mb, g, uv, c);
+        }
+    }
+    g_wave = mb_finish(&mb, "shock wave");
+}
+
 static void flame_models(Arena *a) {
     static const f32 w = WALL_HW * 2.0f / (WALL_N - 1) * 1.15f;
     for (int m = 0; m < 2; m++) {
@@ -183,6 +285,7 @@ static void flame_models(Arena *a) {
 }
 
 void shadow_wall_draw(const Play *p) {
+    shock_draw(p);
     f32 t = (f32)p->now;
     for (int k = 0; k < 2; k++) {
         if (!g_wall[k].on || !g_flame[1] || v3_dist_xz(g_wall[k].c, p->eye) > 260.0f) continue;
@@ -206,6 +309,7 @@ void shadow_wall_draw(const Play *p) {
 
 void shadow_update(Play *p, f32 dt) {
     wall_update(p, dt);
+    shock_update(p, dt);
     if (g_next < 0) {
         const char *t = plat_getenv("BRW_SHADOW"); /* test: the first one after this many seconds */
         g_next = t ? atof(t) : SHADOW_FIRST;
@@ -281,8 +385,10 @@ void shadow_update(Play *p, f32 dt) {
 static Model *g_beam[4][BEAM_LV]; /* the beam, brighter and brighter (additive: the colour is how strong it is) - [1]: 17-12, Basil-Brine's purple one */
 void shadow_init(Arena *a) {
     memset(g_wall, 0, sizeof g_wall);
+    memset(&g_shock, 0, sizeof g_shock), g_charge_t = 0;
     if (g_beam[0][0]) return;
     flame_models(a);
+    wave_model(a);
     static const u8 k_col[4][2][3] = {{{110, 8, 10}, {230, 40, 30}}, {{80, 10, 120}, {180, 70, 240}}, {{120, 100, 10}, {255, 230, 60}}, {{10, 50, 140}, {60, 150, 255}}}; /* (outer, inner; 2: the chief's yellow, 3: the army's blue) */
     for (int c = 0; c < 4; c++)
         for (int l = 0; l < BEAM_LV; l++) {

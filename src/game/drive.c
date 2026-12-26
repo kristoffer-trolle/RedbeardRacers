@@ -73,6 +73,7 @@
 #include "governor.h"
 #include "mutant.h"
 #include "brine.h"
+#include "tornado.h"
 #include "burger.h"
 #include "armor.h"
 #include "army.h"
@@ -208,7 +209,7 @@ static void respawn(const World *w, int on_foot) {
 
 /* which menu a seller has (combat.c k_menu): street seller 0, shop 1, pirate merchant 2, smith 3, Octan 4, painter 5 */
 static int post_shop_kind(int role) {
-    return role == POST_MERCHANT ? 2 : role == POST_SMITH ? 3 : role == POST_OCTAN ? 4 : role == POST_PAINTER ? 5 : role == POST_ICEMERCH ? 6 : role == POST_RECRUITER ? 7 : role == POST_TAILOR ? 8 : role == POST_CARBUILDER ? 9 : role == POST_CLOCKMAKER ? 10 : role == POST_PLATER ? 11 : role == POST_SHOPKEEPER;
+    return role == POST_MERCHANT ? 2 : role == POST_SMITH ? 3 : role == POST_OCTAN ? 4 : role == POST_PAINTER ? 5 : role == POST_ICEMERCH ? 6 : role == POST_RECRUITER ? 7 : role == POST_TAILOR ? 8 : role == POST_CARBUILDER ? 9 : role == POST_CLOCKMAKER ? 10 : role == POST_PLATER ? 11 : role == POST_WINDMAN ? 12 : role == POST_SHOPKEEPER;
 }
 
 /* how hard an enemy hits Redbeard: easy round the pirates' base, hard from the admirals (their fort is the
@@ -894,6 +895,7 @@ int drive_run(GameCtx *g) {
     MEMMAP("math_init");
     if (have_hero) armor_init(&G.hero, a); /* 16-12: the armour smith (the breastplate fitted to him) */
     MEMMAP("armor_init");
+    tornado_init(a, g->root);
     giga_init();    /* 16-12: GIGA Redbeard */
     MEMMAP("giga_init");
     spawn_player(w, have_hero && !autodrive, w->spawn, w->spawn_fwd);
@@ -1127,6 +1129,13 @@ int drive_run(GameCtx *g) {
             in.lx = in.ly = 0;
             in.pressed &= ~(BTN_X | BTN_A | BTN_FIRE);
             in.held &= ~(BTN_A | BTN_B);
+        }
+        if (G.ice_t > 0) { /* frozen by Shadow Redbeard's shock wave (shadow.c) */
+            G.ice_t = knocked_out ? 0 : G.ice_t - dt;
+            in.lx = in.ly = 0;
+            in.pressed &= ~(BTN_X | BTN_A | BTN_FIRE | BTN_Y);
+            in.held &= ~(BTN_A | BTN_B | BTN_FIRE | BTN_X | BTN_Y);
+            if (G.in_car) G.car.speed *= expf(-6.0f * dt);
         }
         /* remember dry land; fall in the sea = back to the last dry spot */
         {
@@ -1375,6 +1384,7 @@ int drive_run(GameCtx *g) {
         if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_TAILOR, 9.0f); /* (behind his counter) */
         if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_CARBUILDER, 7.0f);
         if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_CLOCKMAKER, 9.0f); /* (behind his counter) */
+        if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_WINDMAN, 9.0f);
         if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_PLATER, 7.0f); /* 16-12: the number plates */
         if (TESTENV("BRW_TEST_SHOP") && frame_no == (TESTENV("BRW_TEST_SHOP_AT") ? atoi(TESTENV("BRW_TEST_SHOP_AT")) : 2) && !G.in_car) { /* test: walk up to a seller (=2: a shopkeeper within 500 of x,z 0,0) */
             int city = atoi(TESTENV("BRW_TEST_SHOP")) == 2, seat = atoi(TESTENV("BRW_TEST_SHOP")) == 3, best = -1;
@@ -1389,7 +1399,7 @@ int drive_run(GameCtx *g) {
             f32 bd = 1e30f;
             for (int p = 0; p < w->nposts; p++) {
                 int r = w->posts[p].role;
-                if (plt ? r != POST_PLATER : clk ? r != POST_CLOCKMAKER : cbld ? r != POST_CARBUILDER : tail ? r != POST_TAILOR : recr ? r != POST_RECRUITER : icem ? r != POST_ICEMERCH : painter ? r != POST_PAINTER : octan ? r != POST_OCTAN : seat ? r != POST_SEAT : city ? r != POST_SHOPKEEPER || fabsf(w->posts[p].pos.x) > 500 || fabsf(w->posts[p].pos.z) > 500
+                if (atoi(TESTENV("BRW_TEST_SHOP")) == 12 ? r != POST_WINDMAN : plt ? r != POST_PLATER : clk ? r != POST_CLOCKMAKER : cbld ? r != POST_CARBUILDER : tail ? r != POST_TAILOR : recr ? r != POST_RECRUITER : icem ? r != POST_ICEMERCH : painter ? r != POST_PAINTER : octan ? r != POST_OCTAN : seat ? r != POST_SEAT : city ? r != POST_SHOPKEEPER || fabsf(w->posts[p].pos.x) > 500 || fabsf(w->posts[p].pos.z) > 500
                          : r != POST_VENDOR && r != POST_SHOPKEEPER && r != POST_MERCHANT) continue;
                 Vec3 d = v3_sub(w->posts[p].pos, G.hero.pos);
                 if (v3_dot(d, d) < bd) { bd = v3_dot(d, d); best = p; }
@@ -1421,7 +1431,7 @@ int drive_run(GameCtx *g) {
             LOG("sign test: hero %.1f %.1f %.1f, sign %.1f %.1f %.1f, near %d", G.hero.pos.x, G.hero.pos.y, G.hero.pos.z, w->sign_at.x, w->sign_at.y, w->sign_at.z, signboard_near(w, G.hero.pos));
             in.pressed |= BTN_X;
         }
-        if (TESTENV("BRW_TEST_SHOP") && seller >= 0 && !cmb.shop_open && !designer_is_open() && !carbuild_is_open() && frame_no < 500) { /* test: open the menu (once) with some gold */
+        if (TESTENV("BRW_TEST_SHOP") && seller >= 0 && !cmb.shop_open && !designer_is_open() && !carbuild_is_open() && frame_no < (cmb.shop_kind == 12 ? 170 : 500)) { /* test: open the menu (once) with some gold */
             cmb.shop_open = 1;
             cmb.gold = 25;
             cmb.shop_sel = 3;
@@ -1429,11 +1439,12 @@ int drive_run(GameCtx *g) {
               cmb.shop_kind = post_shop_kind(role); }
             if (cmb.shop_kind == 4) { cmb.gold = 60; cmb.shop_sel = 0; }
             if (cmb.shop_kind == 5) { cmb.gold = 10; cmb.shop_sel = 1; } /* (red) */
-            if (cmb.shop_kind == 10) cmb.shop_sel = 0;
+            if (cmb.shop_kind == 10 || cmb.shop_kind == 12) cmb.shop_sel = 0;
             if ((cmb.shop_kind >= 7 && cmb.shop_kind <= 9) || cmb.shop_kind == 11) { cmb.shop_open = 0; in.pressed |= BTN_X; } /* (the barracks, the clothes shop: the real way in - {X}) */
             if (TESTENV("BRW_TEST_GOLD")) cmb.gold = atoi(TESTENV("BRW_TEST_GOLD"));
         }
-        if (TESTENV("BRW_TEST_SHOP") && (cmb.shop_kind == 5 || cmb.shop_kind == 10) && cmb.shop_open && frame_no == 150) in.pressed |= BTN_X; /* paint test: buy red (10: slow time) */
+        if (TESTENV("BRW_TEST_SHOP") && (cmb.shop_kind == 5 || cmb.shop_kind == 10 || cmb.shop_kind == 12) && cmb.shop_open && frame_no == 150) in.pressed |= BTN_X; /* paint test: buy red (10: slow time) */
+        if (TESTENV("BRW_TEST_SHOP") && cmb.shop_kind == 12 && cmb.shop_open && frame_no == 170) in.pressed |= BTN_Y; /* (closed again: the wind starts) */
         if (TESTENV("BRW_TEST_SHOP") && designer_is_open() && atoi(TESTENV("BRW_TEST_SHOP")) >= 7 && frame_no == atoi(TESTENV("BRW_TEST_SHOP_BUY") ? TESTENV("BRW_TEST_SHOP_BUY") : "150"))
             in.pressed |= BTN_X; /* designer test: BYG */
         if (TESTENV("BRW_TEST_BUY_MORE") && atoi(TESTENV("BRW_TEST_SHOP")) == 7 && frame_no > 400 && frame_no % 120 == 0 &&
@@ -1969,7 +1980,7 @@ int drive_run(GameCtx *g) {
             trophies_update(&ctx, use, dt);
         }
         { /* round 73: slow time - everything but Redbeard (and what he drives/shoots) runs at SLOW_K; glides in and out */
-            f32 want = cmb.power == PU_SLOW && cmb.dead_t <= 0 ? SLOW_K : 1.0f, was = G.slow_k;
+            f32 want = cmb.power == PU_SLOW && combat_power_on(&cmb) && cmb.dead_t <= 0 ? SLOW_K : 1.0f, was = G.slow_k;
             if (G.slow_k <= 0) G.slow_k = 1.0f;
             G.slow_k += CLAMP(want - G.slow_k, -2.5f * dt, 2.5f * dt);
             if (was > 0.97f && G.slow_k <= 0.97f && X.magic) snd_play(X.magic, 0.8f, 0.55f, 0, 0); /* (whoosh down) */
@@ -2704,6 +2715,7 @@ int drive_run(GameCtx *g) {
             cmb.pu_have[cmb.power] = 1;
             cmb.power_t = 9999.0f;
         }
+        combat_power_tick(&cmb, dt);
         /* power-ups change how Redbeard looks */
         G.hero.leg_stretch = 0.0f; /* (jump: glowing rings now, no long legs) */
         G.hero.draw_scale = cmb.power == PU_GIANT ? 1.5f : 0.0f;
@@ -2714,6 +2726,7 @@ int drive_run(GameCtx *g) {
             LOG("giga test: the pot at %.1f %.1f %.1f", w->witch_pot.x, w->witch_pot.y, w->witch_pot.z);
             giga_buy(&ctx);
         }
+        tornado_update(&ctx, dt);
         giga_update(&ctx, dt);   /* 16-12: GIGA Redbeard - his size, the stomping, the laughing */
         G.hero.metal_on = cmb.power == PU_METAL;
         g_combat_world = w;
@@ -4151,6 +4164,11 @@ int drive_run(GameCtx *g) {
         cmb.fx_sc = G.in_car ? 2.4f * (G.car.scale > 1.0f ? G.car.scale : 1.0f) : 1.0f;
         combat_draw(&cmb, &G.hero, !G.in_car && have_hero && !G.swimming && G.hero.swim < 0.05f && !turret_manned() && !toilet_active() && !gym_active(), &peds, (f32)now);
         gunn_draw(&ctx); /* 22-12: Ben Gunn's cheese in the air, the puddles */
+        if (G.ice_t > 0) { /* frozen: the block melts away at the end */
+            f32 k = MIN(1.0f, G.ice_t / 0.35f);
+            if (G.in_car) { Mat4 m = car_matrix(&G.car); combat_ice_car(&m, k); }
+            else combat_ice_man(G.hero.pos, k);
+        }
         brine_draw(&ctx); /* 17-12: Basil-Brine's fire ring */
         carbuild_door_draw(w, g_gdoor);
         signboard_draw(w, eye, (f32)now, have_hero && !G.in_car && !signboard_is_open()); /* round 71: the sign in front of the base (+ the yellow arrow) */
@@ -4160,6 +4178,7 @@ int drive_run(GameCtx *g) {
         toilet_draw3d(w, have_hero ? &G.hero : NULL); /* 16-12: the stream, the splashes, the tap, the cloud */
         if (have_hero && !G.in_car && !cmb.dead_t) toilet_mirror_draw(&ctx, &G.hero, eye, dt); /* 19-12 (3): the big mirror (last: it draws in front) */
         PMARK(4);
+        tornado_draw(&ctx); /* (see-through) */
         weather_draw(eye); /* 22-12: the rain (tinted with the rest) */
         { /* the light of the time of day (round 73: slow time tints it a cool blue) */
             u32 tint = day.tint;
@@ -4266,7 +4285,7 @@ int drive_run(GameCtx *g) {
             const Ped *pd = &peds.p[i];
             if (!pd->active || !pd->post || pd->state != PED_WALK || pd->hostile || world_planet_hides(w, eye, pd->a.pos)) continue;
             int role = w->posts[pd->post - 1].role;
-            if (role == POST_VENDOR || role == POST_SHOPKEEPER || role == POST_MERCHANT || role == POST_SMITH || role == POST_OCTAN || role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_PLATER) combat_marker(pd->a.pos, (f32)now);
+            if (role == POST_VENDOR || role == POST_SHOPKEEPER || role == POST_MERCHANT || role == POST_SMITH || role == POST_OCTAN || role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_WINDMAN || role == POST_PLATER) combat_marker(pd->a.pos, (f32)now);
         }
 
         PMARK(5);

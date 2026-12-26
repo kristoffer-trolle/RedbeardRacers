@@ -15,8 +15,8 @@
 #define CHIEF_FAR BOSS_FIG_FAR   /* none beyond this */
 #define CHIEF_GLIDE 7.15f /* (20-12: + 10 %) */   /* far off (only numbers): his pace over the ground */
 #define CHIEF_BACK 220.0f  /* the next one is due and he is this far off: he sets off from the camp again */
-#define BOLT_DMG 4.0f      /* as a pistol shot (0.1 of his health and 0.65 healed away again between the bolts) */
-#define BOLT_CAR 1.0f      /* ... on his car */
+#define BOLT_DMG 4.8f      /* a little more than a pistol shot (0.1 of his health and 0.65 healed away again between the bolts) */
+#define BOLT_CAR 1.2f      /* ... on his car */
 #define BOLT_HIT 0.8f      /* the chance a bolt with a clear way hits */
 #define BOLT_T 0.35f       /* a bolt shines this long */
 #define NBOLT 4

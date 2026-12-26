@@ -337,6 +337,20 @@ int police_near(Vec3 p, f32 r) {
     return 0;
 }
 
+void police_push(const World *w, Vec3 c, f32 r, f32 dt) {
+    for (int k = 0; k < NPOL; k++) {
+        if (!P[k].active || P[k].hp <= 0) continue;
+        Car *q = &P[k].car;
+        Vec3 d = v3_sub(q->pos, c);
+        f32 dl = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f;
+        if (dl > r || fabsf(d.y) > 6.0f) continue;
+        Vec3 o = v3(d.x / dl, 0, d.z / dl), a = v3_add(q->pos, v3(0, 2.0f, 0));
+        q->speed *= expf(-6.0f * dt), q->yaw += 3.0f * dt;
+        if (q->on_ground) q->vy = 7.0f;
+        if (world_raycast(w, a, v3_add(a, v3_scale(o, 4.0f))) >= 0.98f) q->pos.x += o.x * 26.0f * dt, q->pos.z += o.z * 26.0f * dt;
+    }
+}
+
 void police_blast(Vec3 c, f32 r) {
     for (int k = 0; k < NPOL; k++)
         if (P[k].active && v3_len(v3_sub(P[k].car.pos, c)) < r) P[k].hp = 0;

@@ -49,6 +49,7 @@ typedef struct PlayerState {
     int cam_snap; /* round 58: set by a jump (the portals): the camera is put in place at once, no gliding */
     f32 slow_k;      /* round 73: how fast the rest of the world goes (1; SLOW_K while slow time is chosen) - Redbeard always 1 */
     int pulled_out;  /* 14-12: the police drag him out of his car (police.c sets it, drive.c gets him out) */
+    f32 ice_t;       /* frozen by Shadow Redbeard's shock wave (shadow.c): no control until it has melted */
     f32 fling_t;     /* 17-12: Basil-Brine's sword threw him up into the air (brine.c): no control, he tumbles until he lands */
     u8 outfit[OUT_ROWS]; /* round 65: what Redbeard wears (the clothes shop: hat, face (19-12), shirt, trousers - peds_outfit_*) */
 } PlayerState;

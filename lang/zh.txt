@@ -173,6 +173,7 @@ SHOOT / PUNCH / STAB	射击 / 打 / 刺
 SINGER	歌手
 SKELETON	骷髅
 SLOW TIME	慢动作
+TORNADO	龙卷风
 SLOW TIME (POWER-UP)	慢动作（道具）
 SMILE	微笑
 SNIPER	狙击手
@@ -598,3 +599,7 @@ LIGHT BLUE@legs	浅蓝色
 PURPLE@legs	紫色
 PINK@legs	粉色
 LIME@legs	青柠色
+TORNADO (POWER-UP)	龙卷风（道具）
+WIND SHOP  ({UPDOWN} + {X}, {Y} CLOSES)	风之店  （{UPDOWN} + {X}，{Y} 关闭）
+[TORNADO][OK] YOU ALREADY HAVE IT	[TORNADO][OK] 你已经有了
+[TORNADO][OK] TORNADO! IT BLOWS EVERYONE AWAY	[TORNADO][OK] 龙卷风！把大家都吹走

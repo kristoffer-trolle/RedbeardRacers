@@ -105,6 +105,7 @@ typedef struct {
     int held;   /* Redbeard holds this one up in front of him */
     int thrown; /* 1: thrown, the first hard knock hurts; 2: already hurt by it */
     int bounces;
+    u8 blown; Vec3 blow_at; /* thrown by the tornado (peds_blow): lands unhurt; over deep water he is put back here */
     f32 fade;   /* see-through (0..1): the ultra soldier between the camera and Redbeard (round 47k) */
     u8 mini;    /* round 66: a mini fig (1 in 200, or a designed soldier's mod) */
     f32 blind_t, move_t; /* 17-12: shooting without a clear line (a wall between): after a while he moves instead (fight) */
@@ -187,6 +188,7 @@ typedef struct {
     u32 lazy_skips, room_hidden; /* (test log: far-off walker updates skipped, figures not drawn behind a room's walls) */
     int siren; /* 18-12: Redbeard drives the police car, siren on (drive.c): people ahead dive out of the way, early */
     int club_only; /* round 74b: DJ mode - only the club's people are drawn (the street below is in the fog: saves CPU) */
+    int shadow_shock; Vec3 shock_at; /* Shadow Redbeard let his shock waves go (shadow.c) */
     int shadow_wall; Vec3 wall_at, wall_to; /* 22-12: Shadow Redbeard swung his sword at range - shadow.c sends a wall of fire from wall_at towards wall_to */
 } Peds;
 
@@ -331,6 +333,7 @@ int peds_near_post(const Peds *ps, const World *w, Vec3 p, int role, f32 range);
 /* grab: the nearest person in front of `at` within range (not his soldiers) is lifted up; -1 = nobody */
 int peds_grab(Peds *ps, Vec3 at, Vec3 fwd, f32 range);
 void peds_hold(Peds *ps, int i, Vec3 p, f32 yaw); /* while held: where */
+int peds_blow(Peds *ps, int i, const World *w, Vec3 dir, f32 out, f32 up, f32 dt); /* the tornado: thrown away, never hurt (1); a boss is pushed back (2); 0: not him */
 void peds_throw(Peds *ps, int i, Vec3 vel);       /* let go: flies, bounces, hurts on the first hard knock */
 /* a policeman gets out of a police car at p and goes for Redbeard; returns the ped index or -1 */
 int peds_spawn_cop(Peds *ps, Vec3 p, f32 yaw);

@@ -1858,6 +1858,118 @@ static void clock_shop(MeshBuilder *mb, u32 rgb, int fl) {
     add_post(v3(0, by + 0.15f, 8), 0, -1, POST_CLOCKMAKER, shop_group(), 0);
 }
 
+/* a whirlwind of stacked bands, standing on y0: narrow at the foot, wide and leaning at the top (n sides a band) */
+static void twister(MeshBuilder *mb, f32 x, f32 y0, f32 z, f32 h, f32 r, int bands, int n) {
+    static const u32 col[3] = {0xf4f8fc, 0xa8bccc, 0xd0dce8};
+    int bucket = mb->bucket;
+    mb->bucket = 0;
+    for (int k = 0; k < bands; k++) {
+        f32 t0 = (f32)k / bands, t1 = (f32)(k + 1) / bands, r0 = r * (0.14f + 0.72f * t0 * t0 + 0.06f * t0), r1 = r * (0.22f + 0.78f * t1 * t1);
+        f32 x0 = x + sinf(k * 1.3f) * r * 0.10f, z0 = z + cosf(k * 1.3f) * r * 0.10f, ya = y0 + h * t0, yb = y0 + h * t1;
+        for (int i = 0; i < n; i++) {
+            f32 a0 = 6.2831853f * i / n, a1 = 6.2831853f * (i + 1) / n;
+            u32 c = col[(i + k * 2) % 3]; /* (the streaks wind upwards) */
+            mb_quad(mb, v3(x0 + cosf(a0) * r0, ya, z0 + sinf(a0) * r0), v3(x0 + cosf(a0) * r1, yb, z0 + sinf(a0) * r1),
+                    v3(x0 + cosf(a1) * r1, yb, z0 + sinf(a1) * r1), v3(x0 + cosf(a1) * r0, ya, z0 + sinf(a1) * r0), c, 1.0f);
+            const f32 uv[6] = {0};
+            Vec3 lid[3] = {v3(x0, yb, z0), v3(x0 + cosf(a1) * r1, yb, z0 + sinf(a1) * r1), v3(x0 + cosf(a0) * r1, yb, z0 + sinf(a0) * r1)};
+            u32 lc[3] = {0x6a7a8a, c, c};
+            mb_tri(mb, lid, uv, lc);
+        }
+    }
+    mb->bucket = bucket;
+}
+/* a toy windmill (pinwheel) in the plane z, seen from -z */
+static void pinwheel(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) {
+    static const u32 col[4] = {0xC91A09, 0xF2CD37, 0x2a8ad8, 0x3aa04a};
+    int bucket = mb->bucket;
+    mb->bucket = 0; /* (mb_tri draws with the current texture) */
+    for (int k = 0; k < 4; k++) {
+        f32 a = k * 1.5707963f + 0.35f, b = a + 0.85f;
+        const f32 uv[6] = {0};
+        Vec3 p[3] = {v3(x, y, z), v3(x + cosf(a) * r, y + sinf(a) * r, z), v3(x + cosf(b) * r * 0.72f, y + sinf(b) * r * 0.72f, z)};
+        Vec3 q[3] = {p[0], p[2], p[1]};
+        u32 c[3] = {col[k], col[k], col[k]};
+        mb_tri(mb, p, uv, c), mb_tri(mb, q, uv, c); /* (both sides) */
+    }
+    mb_box(mb, v3(x - 0.12f * r, y - 0.12f * r, z - 0.12f * r), v3(x + 0.12f * r, y + 0.12f * r, z + 0.02f), 0xf4f4f4);
+    mb->bucket = bucket;
+}
+/* The wind shop: the small town house at ~(-2105, 214), beside the burger bar - it sells the tornado power-up (PU_TORNADO). One
+ * hollow storey with a flat roof and a big tornado on it, so it is known from far off without reading; whirlwinds in glass cases and
+ * toy windmills inside, the seller (POST_WINDMAN) behind the counter. */
+static f32 g_wind_lx = 1e9f, g_wind_lz = 1e9f; /* the site (local), set by worldgen */
+static void wind_shop(MeshBuilder *mb, u32 rgb) {
+    const f32 X = 16, Z = 11, H = 11, T = 0.8f, D = 4.0f;
+    f32 by = g_by;
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, -Z), v3(-D, by + H, -Z + T), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(D, by, -Z), v3(X, by + H, -Z + T), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(-D, by + 8.5f, -Z), v3(D, by + H, -Z + T), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z - T), v3(X, by + H, Z), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, -Z), v3(-X + T, by + H, Z), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, -Z), v3(X, by + H, Z), rgb, H);
+    solid(mb, v3(0, 0, 0), t_stone, v3(-X - 1, by + H, -Z - 1), v3(X + 1, by + H + 1.2f, Z + 1), 0xd0dce8, 9.6f); /* the flat roof */
+    for (int sd = -1; sd <= 1; sd += 2) { /* shop windows with toy windmills */
+        f32 x0 = sd < 0 ? -X + 3 : D + 2, x1 = sd < 0 ? -D - 2 : X - 3, xm = (x0 + x1) * 0.5f;
+        mb_quad(mb, v3(x0, by + 2.5f, -Z - 0.1f), v3(x0, by + 8, -Z - 0.1f), v3(x1, by + 8, -Z - 0.1f), v3(x1, by + 2.5f, -Z - 0.1f), 0x24364f, 0.95f);
+        mb_box(mb, v3(x0 - 0.4f, by + 2, -Z - 0.5f), v3(x1 + 0.4f, by + 2.5f, -Z), 0x6a4a28);
+        mb_box(mb, v3(xm - 0.12f, by + 2.5f, -Z - 0.35f), v3(xm + 0.12f, by + 5.4f, -Z - 0.2f), 0xe8e8e8);
+        pinwheel(mb, xm, by + 5.4f, -Z - 0.5f, 2.2f);
+    }
+    for (int st = 0; st < 8; st++) { /* a turquoise and white awning */
+        f32 x0 = -X + st * (2 * X / 8), x1 = x0 + 2 * X / 8;
+        mb_quad(mb, v3(x0, by + 10, -Z), v3(x0, by + 8.6f, -Z - 4), v3(x1, by + 8.6f, -Z - 4), v3(x1, by + 10, -Z), (st & 1) ? 0xF4F4F4 : 0x18a0a8, 1.0f);
+    }
+    mb_texture(mb, t_planks);
+    mb_box_tiled(mb, v3(-X + T, by, -Z + T), v3(X - T, by + 0.15f, Z - T), 0xffffff, 8.0f);
+    mb_texture(mb, 0);
+    mb_quad(mb, v3(-X, by + H - 0.05f, -Z), v3(X, by + H - 0.05f, -Z), v3(X, by + H - 0.05f, Z), v3(-X, by + H - 0.05f, Z), 0xc8dce8, 0.7f);
+    mb_box(mb, v3(-6, by, 3), v3(6, by + 3.4f, 5.5f), 0x1a6a78); /* the counter, a small whirlwind on it */
+    cbox(v3(-6, by, 3), v3(6, by + 3.4f, 5.5f));
+    mb_box(mb, v3(-6.2f, by + 3.4f, 2.8f), v3(6.2f, by + 3.7f, 5.7f), 0xe8eef2);
+    twister(mb, -4.2f, by + 3.7f, 4.2f, 2.6f, 1.0f, 4, 6);
+    for (int sd = -1; sd <= 1; sd += 2) { /* a whirlwind in a case on either side, windmills along the back wall */
+        f32 xc = sd * 11.5f;
+        mb_box(mb, v3(xc - 2.0f, by, -2.0f), v3(xc + 2.0f, by + 2.0f, 2.0f), 0x4a3424);
+        mb_box(mb, v3(xc - 2.0f, by + 8.0f, -2.0f), v3(xc + 2.0f, by + 8.4f, 2.0f), 0xd8a830);
+        for (int k = 0; k < 4; k++) {
+            f32 px = xc + (k & 1 ? 1.75f : -2.0f), pz = k & 2 ? 1.75f : -2.0f;
+            mb_box(mb, v3(px, by + 2.0f, pz), v3(px + 0.25f, by + 8.0f, pz + 0.25f), 0xd8a830);
+        }
+        cbox(v3(xc - 2.0f, by, -2.0f), v3(xc + 2.0f, by + 8.4f, 2.0f));
+        twister(mb, xc, by + 2.0f, 0, 5.8f, 1.7f, 6, 7);
+        for (int k = 0; k < 2; k++) pinwheel(mb, sd * (7.5f + k * 5.0f), by + 6.2f, Z - T - 0.3f, 1.9f);
+    }
+    { /* the big one on the roof, and what it has caught: a barrel, planks, a wheel, a pirate's hat */
+        f32 y0 = by + H + 1.2f;
+        twister(mb, 0, y0, 0, 21.0f, 10.0f, 9, 10);
+        cbox(v3(-3.0f, y0, -3.0f), v3(3.0f, y0 + 12.0f, 3.0f));
+        mb_box(mb, v3(-7.6f, y0 + 9.0f, -4.6f), v3(-5.4f, y0 + 12.0f, -2.4f), 0x8a5a30);
+        mb_box(mb, v3(-7.7f, y0 + 9.7f, -4.7f), v3(-5.3f, y0 + 10.1f, -2.3f), 0x2a2a2a);
+        mb_box(mb, v3(-7.7f, y0 + 11.0f, -4.7f), v3(-5.3f, y0 + 11.4f, -2.3f), 0x2a2a2a);
+        mb_box(mb, v3(3.0f, y0 + 6.0f, -5.4f), v3(8.0f, y0 + 6.5f, -4.4f), 0xb08050);
+        mb_box(mb, v3(6.6f, y0 + 12.6f, -6.6f), v3(10.0f, y0 + 13.0f, -5.4f), 0xb08050);
+        mb_box(mb, v3(-4.6f, y0 + 14.4f, -9.4f), v3(-0.6f, y0 + 14.8f, -7.4f), 0x18181c);
+        mb_box(mb, v3(-3.8f, y0 + 14.8f, -8.9f), v3(-1.4f, y0 + 16.4f, -7.9f), 0x18181c);
+        mb_box(mb, v3(-3.0f, y0 + 15.2f, -9.0f), v3(-2.2f, y0 + 16.0f, -8.9f), 0xf4f4f4);
+    }
+    { /* a stone ramp from the ground up to the door (as the clockmaker's) */
+        f32 z0 = -Z - 1.0f, z1 = -Z - 6.5f, y0 = by + 0.12f, y1 = MIN(site_ground(0, z1), y0) - 0.05f, hw = D + 1.0f;
+        if (y0 - y1 > 0.1f) {
+            Vec3 q[4] = {v3(-hw, y1, z1), v3(-hw, y0, z0), v3(hw, y0, z0), v3(hw, y1, z1)};
+            f32 uv[8] = {0, 0, 0, 1.2f, 2, 1.2f, 2, 0};
+            u32 c[4] = {0xa8a49a, 0xa8a49a, 0xa8a49a, 0xa8a49a};
+            mb_texture(mb, t_stone);
+            mb_quad4(mb, q, uv, c);
+            mb_texture(mb, 0);
+            mb_quad(mb, v3(-hw, y1 - 0.8f, z0), v3(-hw, y0, z0), v3(-hw, y1, z1), v3(-hw, y1 - 0.8f, z1), 0x8a867c, 0.7f);
+            mb_quad(mb, v3(hw, y1 - 0.8f, z1), v3(hw, y1, z1), v3(hw, y0, z0), v3(hw, y1 - 0.8f, z0), 0x8a867c, 0.8f);
+            cquad(q[0], q[1], q[2], q[3], S_ROAD);
+        }
+    }
+    add_post(v3(0, by + 0.15f, 8), 0, -1, POST_WINDMAN, shop_group(), 0);
+}
+
 /* 16-12: Radio Bricks' studio - the town house at ~(-1773, -456). A hollow ground floor with a door to the street, the
  * host at a desk with a microphone (ON AIR over him), monitor speakers, two technicians at computers in the back corners, foam on
  * the walls, RADIO KLODS on the roof and an antenna mast. The microphone, speakers and computers are breakable props; a steel grate
@@ -2025,7 +2137,8 @@ static void burger_bar(MeshBuilder *mb, u32 rgb) {
 /* 20-12: the power-up shop is the gun shop's twin - the power-ups you otherwise only find (jump, speed, double ammo,
  * double health, giant) on the back table, 3 gold each (World.gshop_wpn = 100 + PU_*), a clerk at the checkout */
 #define PUSHOP_PRICE 3
-static const u8 k_pushop[5] = {1, 2, 3, 4, 5}; /* (combat.h PU_JUMP, PU_SPEED, PU_AMMO, PU_METAL, PU_GIANT) */
+#define NPUSHOP 6
+static const u8 k_pushop[NPUSHOP] = {1, 2, 3, 4, 5, 8}; /* (combat.h PU_JUMP, PU_SPEED, PU_AMMO, PU_METAL, PU_GIANT, PU_TORNADO) */
 static void gun_shop(MeshBuilder *mb, u32 rgb, int pu) {
     const f32 X = 20, Z = 14, H = 19, T = 0.8f, D = 4.0f; /* (16-12: H 11 -> 15, the camera went through the roof; 17-12:
                                                           * bigger - 32x22x15 -> 40x28x19, the weapons further apart) */
@@ -2051,9 +2164,9 @@ static void gun_shop(MeshBuilder *mb, u32 rgb, int pu) {
     }
     if (!pu) art_decal(mb, ART_WEAPONS, v3(0.0f, by + 14.6f, -Z - 0.06f), v3(-1, 0, 0), 9.0f, 4.5f);
     else /* (the power-up shop: big coloured power-up bricks on the facade instead) */
-        for (int k = 0; k < 5; k++) {
-            static const u32 col[5] = {0x3a8ae8, 0xF2CD37, 0xE84A3A, 0x9aa0a8, 0x40c060};
-            f32 x = -12.0f + k * 6.0f;
+        for (int k = 0; k < NPUSHOP; k++) {
+            static const u32 col[NPUSHOP] = {0x3a8ae8, 0xF2CD37, 0xE84A3A, 0x9aa0a8, 0x40c060, 0x8a6ad8};
+            f32 x = -13.5f + k * 5.4f;
             mb_box(mb, v3(x - 1.8f, by + 12.0f, -Z - 0.6f), v3(x + 1.8f, by + 15.6f, -Z), col[k]);
             mb_box(mb, v3(x - 0.7f, by + 15.6f, -Z - 0.5f), v3(x + 0.7f, by + 16.1f, -Z - 0.1f), col[k]);
         }
@@ -2075,9 +2188,9 @@ static void gun_shop(MeshBuilder *mb, u32 rgb, int pu) {
         mb_box(mb, v3(-tx[t] - 0.1f, by + 2.8f, tz[t][0] - 0.1f), v3(tx[t] + 0.1f, by + 3.0f, tz[t][1] + 0.1f), 0x8a1a12);
         cbox(v3(-tx[t], by, tz[t][0]), v3(tx[t], by + 3.0f, tz[t][1]));
     }
-    for (int i = 0; i < (pu ? 5 : 10) && g_cxf && g_w->ngshop < MAX_GSHOP; i++) { /* (20-12: appended - two shops; World is zeroed per island) */
-        int t = i < 5 ? 0 : 1, j = t ? i - 5 : i;
-        f32 x = -14.0f + j * 7.0f, z = (tz[t][0] + tz[t][1]) * 0.5f, zf = tz[t][0] - 0.02f;
+    for (int i = 0; i < (pu ? NPUSHOP : 10) && g_cxf && g_w->ngshop < MAX_GSHOP; i++) { /* (20-12: appended - two shops; World is zeroed per island) */
+        int t = pu || i < 5 ? 0 : 1, j = t ? i - 5 : i;
+        f32 x = pu ? -14.5f + j * 5.8f : -14.0f + j * 7.0f, z = (tz[t][0] + tz[t][1]) * 0.5f, zf = tz[t][0] - 0.02f;
         /* a gold price sign on the table's front: a coin and the price */
         mb_box(mb, v3(-x - 1.9f, by + 0.6f, zf - 0.12f), v3(-x + 1.9f, by + 2.4f, zf), 0x1c1c22);
         mb_box(mb, v3(-x + 0.4f, by + 0.9f, zf - 0.2f), v3(-x + 1.6f, by + 2.1f, zf - 0.12f), 0xF2CD37); /* (read from -z: x mirrored) */
@@ -2819,6 +2932,14 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
             rnd();
             clock_shop(&mb, rgb, fl);
             if (plat_getenv("BRW_SITES")) LOG("clockmaker at %.0f %.1f %.0f (%d storeys)", p.x, base, p.z, fl);
+            break;
+        }
+        if (fabsf(lx - g_wind_lx) < 1.0f && fabsf(lz - g_wind_lz) < 1.0f) { /* the wind shop (the house's own 3 rnd()) */
+            rnd();
+            u32 rgb = T->wall_rgb[rnd() % 3];
+            rnd();
+            wind_shop(&mb, rgb);
+            g_bld_what = "wind shop";
             break;
         }
         if (fabsf(lx - g_radio_lx) < 1.0f && fabsf(lz - g_radio_lz) < 1.0f) { /* 16-12: Radio Bricks (the house's own 3 rnd()) */

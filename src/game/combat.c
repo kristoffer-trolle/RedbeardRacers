@@ -33,7 +33,7 @@ static Model *g_pu[PU_COUNT]; /* LEGO Racers' power-up brick, one tinted copy pe
 /* which power-ups the fixed spots hold (and turn into when they come back): ammo and double health twice as often */
 #define PU_MIX 7
 static const int k_pu_mix[PU_MIX] = {PU_AMMO, PU_METAL, PU_SPEED, PU_AMMO, PU_JUMP, PU_METAL, PU_GIANT};
-static const char *k_pu_name[PU_COUNT] = {"", "JUMP X15", "SPEED X2", "DOUBLE AMMO", "DOUBLE HEALTH", "GIANT REDBEARD", "SPEAKER", "SLOW TIME"};
+static const char *k_pu_name[PU_COUNT] = {"", "JUMP X15", "SPEED X2", "DOUBLE AMMO", "DOUBLE HEALTH", "GIANT REDBEARD", "SPEAKER", "SLOW TIME", "TORNADO"};
 #define BOMB_BELT_Y 2.9f /* waist height of a minifig above its feet */
 static Model *g_spkpack, *g_spkcone; /* round 72: the speaker on his back (cabinet; a cone that pumps to the beat) */
 static Model *g_pick, *g_spear, *g_shield[5]; /* 21-12: the islanders' spear; shields: [1] knight, [2] king, [3] Basil, [4] islander */
@@ -140,7 +140,7 @@ void combat_init(Combat *c, Arena *a, const char *root) {
     MeshBuilder mb;
     {
         Model *brick = model_load(a, root, "gamedata/common/2brk01.brm");
-        static const u32 col[PU_COUNT] = {0, 0xe02020, 0x3060ff, 0xffd020, 0xd8dce8, 0x30c040, 0xff50c0, 0x40d8e8};
+        static const u32 col[PU_COUNT] = {0, 0xe02020, 0x3060ff, 0xffd020, 0xd8dce8, 0x30c040, 0xff50c0, 0x40d8e8, 0x8a6ad8};
         for (int k = 1; k < PU_COUNT && brick; k++) g_pu[k] = tinted(a, brick, col[k]);
     }
     /* pistol, barrel along +x, grip down; about a minifig hand big */
@@ -716,8 +716,8 @@ static const WSpotDef k_wspot[WSPOT_COUNT] = {
 enum { IT_HEALTH = 2, IT_CLOSE = 4, IT_GUN = 200 };
 static const struct { u8 wpn, price; } k_wares[NGUN_WARES] = GUN_WARES;
 #define ALL_GUNS IT_GUN, IT_GUN + 1, IT_GUN + 2, IT_GUN + 3, IT_GUN + 4, IT_GUN + 5, IT_GUN + 6, IT_GUN + 7, IT_GUN + 8, IT_GUN + 9
-static const int k_menu[12][13] = {{ALL_GUNS, IT_HEALTH, IT_CLOSE, -1}, {ALL_GUNS, IT_HEALTH, IT_CLOSE, -1}, {5, 18, 4, -1}, {ALL_GUNS, IT_HEALTH, IT_CLOSE, -1}, {8, 9, 20, 4, -1},
-                                 {4, -1}, {19, 4, -1}, {4, -1}, {4, -1}, {4, -1}, {21, 4, -1}, {4, -1}}; /* 11: the number plate shop (16-12: the keyboard opens instead) */ /* 10: the clockmaker (round 73: slow time) */ /* 7: the barracks - the designer opens instead (a row here so a stray frame can't read past the table: it crashed); 6: the Ice Planet dome (round 58g);  3: the blacksmith, 4: Octan, 5: the painter (6 colours) */
+static const int k_menu[13][13] = {{ALL_GUNS, IT_HEALTH, IT_CLOSE, -1}, {ALL_GUNS, IT_HEALTH, IT_CLOSE, -1}, {5, 18, 4, -1}, {ALL_GUNS, IT_HEALTH, IT_CLOSE, -1}, {8, 9, 20, 4, -1},
+                                 {4, -1}, {19, 4, -1}, {4, -1}, {4, -1}, {4, -1}, {21, 4, -1}, {4, -1}, {22, 4, -1}}; /* 12: the wind shop (the tornado) */ /* 11: the number plate shop (16-12: the keyboard opens instead) */ /* 10: the clockmaker (round 73: slow time) */ /* 7: the barracks - the designer opens instead (a row here so a stray frame can't read past the table: it crashed); 6: the Ice Planet dome (round 58g);  3: the blacksmith, 4: Octan, 5: the painter (6 colours) */
 #define IT_PAINT 100 /* the painter's lines: IT_PAINT + a car paint (carvis.h) */
 #define IS_PAINT(it) ((it) > IT_PAINT && (it) < IT_PAINT + CAR_PAINTS && (it) < IT_GUN)
 #define SHOP_ROWS 9  /* lines of a long menu shown at a time (it scrolls) */
@@ -748,11 +748,11 @@ static const char *item_name(int it) {
         else snprintf(t, sizeof t, "%s", n);
         return t;
     }
-    return it == 21 ? "SLOW TIME (POWER-UP)" : it == 19 ? "ICE PLANET SOLDIER" : it == 18 ? "ULTRA SOLDIER WITH MINIGUN" : it == 5 ? "PIRATE SOLDIER" : it == 20 ? "NITRO TURBO FOR THE CAR"
+    return it == 22 ? "TORNADO (POWER-UP)" : it == 21 ? "SLOW TIME (POWER-UP)" : it == 19 ? "ICE PLANET SOLDIER" : it == 18 ? "ULTRA SOLDIER WITH MINIGUN" : it == 5 ? "PIRATE SOLDIER" : it == 20 ? "NITRO TURBO FOR THE CAR"
          : it == 8 ? "CAR -> HELICOPTER" : it == 9 ? "HELICOPTER -> CAR  FREE" : it == IT_HEALTH ? "FULL HEALTH" : "CLOSE";
 }
 static int item_price(const Combat *c, int it) {
-    return it >= IT_GUN ? k_wares[it - IT_GUN].price : it == 21 ? SLOW_PRICE : it == 20 ? NITRO_PRICE : it == 19 || it == 5 ? 10 : it == 18 ? ULTRA_PRICE : IS_PAINT(it) ? PAINT_PRICE
+    return it >= IT_GUN ? k_wares[it - IT_GUN].price : it == 22 ? TORNADO_PRICE : it == 21 ? SLOW_PRICE : it == 20 ? NITRO_PRICE : it == 19 || it == 5 ? 10 : it == 18 ? ULTRA_PRICE : IS_PAINT(it) ? PAINT_PRICE
          : it == 8 ? (c->heli_paid ? 0 : HELI_PRICE) : it == IT_HEALTH ? 2 : 0;
 }
 
@@ -764,6 +764,7 @@ static void shop_icon(int it, f32 x, f32 y, f32 sc) {
         if (e) icon_draw(icon_find(n + 1, (int)(e - n - 1)), x, y, sc * 1.1f);
     } else if (it >= 0 && it < 12) icon_draw(icon_find(nm[it], (int)strlen(nm[it])), x, y, sc * 1.1f);
     else if (it == 19) icon_draw(icon_find("SAW", 3), x, y, sc * 1.1f);
+    else if (it == 22) icon_draw(icon_find("TORNADO", 7), x, y, sc * 1.1f);
     else if (it == 21) icon_draw(icon_find("CLOCK", 5), x, y, sc * 1.1f);
     else if (it == 20) { icon_draw(icon_find("CAR", 3), x, y, sc * 1.1f); icon_draw(icon_find("FIRE", 4), x - 9 * sc, y, sc * 0.9f); }
     else if (it == 18) icon_draw(icon_find("PIRATE", 6), x - sc * 1.0f, y - sc * 2.5f, sc * 1.4f); /* (the ultra soldier: a big pirate) */
@@ -809,6 +810,11 @@ int combat_shop(Combat *c, int up, int down, int buy) {
         message(c, "[CLOCK][OK] YOU ALREADY HAVE IT");
         return 0;
     }
+    if (s == 22 && c->pu_have[PU_TORNADO]) {
+        c->power = PU_TORNADO;
+        message(c, "[TORNADO][OK] YOU ALREADY HAVE IT");
+        return 0;
+    }
     if (s >= IT_GUN) return buy_weapon(c, k_wares[s - IT_GUN].wpn, k_wares[s - IT_GUN].price);
     if (c->gold < item_price(c, s)) {
         message(c, "[GOLD][X] NOT ENOUGH GOLD");
@@ -819,6 +825,12 @@ int combat_shop(Combat *c, int up, int down, int buy) {
         c->pu_have[PU_SLOW] = 1;
         c->power = PU_SLOW;
         message(c, "[CLOCK][OK] SLOW TIME! EVERYTHING ELSE GOES SLOW");
+        return 1;
+    }
+    if (s == 22) {
+        c->pu_have[PU_TORNADO] = 1;
+        c->power = PU_TORNADO;
+        message(c, "[TORNADO][OK] TORNADO! IT BLOWS EVERYONE AWAY");
         return 1;
     }
     if (s == 5) return 2; /* a pirate soldier: the game hires him (and refunds if he has five) */
@@ -1404,6 +1416,11 @@ static void draw_weapon_model(int wpn, Vec3 p, f32 yaw) {
 }
 
 /* an ice block round a frozen traffic car (its matrix: x forward, z side), melting from the top during the last ICE_MELT s */
+void combat_ice_man(Vec3 p, f32 k) { /* the ice block round a figure standing at p, k 0..1 of its height */
+    if (!g_ice || k <= 0) return;
+    Mat4 m = {{1, 0, 0, 0, 0, k, 0, 0, 0, 0, 1, 0, p.x, p.y - 0.1f, p.z, 1}};
+    r_draw_model(g_ice, &m);
+}
 void combat_ice_car(const Mat4 *cm, f32 frozen_t) {
     if (!g_ice || frozen_t <= 0) return;
     f32 k = MIN(1.0f, frozen_t / ICE_MELT) * 0.95f, fx = 3.7f, sz = 2.0f;
@@ -1940,6 +1957,17 @@ static void chests_update(Combat *c, const World *w, Vec3 p, f32 dt) { /* 22-12:
     }
 }
 
+typedef char pu_have_fits[PU_COUNT <= (int)(sizeof ((Combat *)0)->pu_have / sizeof(int)) ? 1 : -1];
+static f32 power_turn(int p) { return p == PU_SLOW ? SLOW_ON : p == PU_TORNADO ? TORNADO_ON : 0.0f; }
+void combat_power_tick(Combat *c, f32 dt) {
+    if (c->power != c->pu_last) c->pu_last = c->power, c->pu_t = 0;
+    else c->pu_t += dt;
+}
+int combat_power_on(const Combat *c) {
+    f32 n = power_turn(c->power);
+    return n <= 0 || fmodf(c->pu_t, 2.0f * n) < n;
+}
+
 void combat_power_cycle(Combat *c, int dir) {
     int p = c->power;
     for (int k = 0; k < PU_COUNT; k++) {
@@ -2006,12 +2034,17 @@ gold:
         icon_draw(icon_find("CAR", 3), x - 13 * sc, cy - 2 * sc, sc); /* the car's health */
     }
     { /* power-ups collected: a coloured brick each, the active one framed, its name in the middle */
-        static const u32 pc[PU_COUNT] = {0, 0xff5050ff, 0x70a0ffff, 0xffe040ff, 0xe0e8ffff, 0x60e070ff, 0xff70d0ff, 0x70f0ffff};
+        static const u32 pc[PU_COUNT] = {0, 0xff5050ff, 0x70a0ffff, 0xffe040ff, 0xe0e8ffff, 0x60e070ff, 0xff70d0ff, 0x70f0ffff, 0xb090ffff};
         f32 px = sw * 0.5f - (PU_COUNT - 1) * 0.5f * 13 * sc, py = 6 * sc;
         int any = 0;
         for (int k = 1; k < PU_COUNT; k++) {
             f32 x0 = px + (k - 1) * 13 * sc;
             if (c->power == k) r_quad2d(x0 - 1.5f * sc, py - 1.5f * sc, 12 * sc, 9 * sc, 0, 0, 0, 0, 0, 0xffffffff);
+            if (c->power == k && power_turn(k) > 0) { /* it works by turns: a bar runs out under it, then fills up again (grey) */
+                f32 n = power_turn(k), t = fmodf(c->pu_t, 2.0f * n) / n;
+                r_quad2d(x0 - 1.5f * sc, py + 7.8f * sc, 12 * sc, 2.2f * sc, 0, 0, 0, 0, 0, 0x000000c0);
+                r_quad2d(x0 - 1.5f * sc, py + 7.8f * sc, 12 * sc * (t < 1.0f ? 1.0f - t : t - 1.0f), 2.2f * sc, 0, 0, 0, 0, 0, t < 1.0f ? pc[k] : 0x909090ff);
+            }
             r_quad2d(x0, py, 9 * sc, 6 * sc, 0, 0, 0, 0, 0, c->pu_have[k] ? pc[k] : 0x40404080);
             any |= c->pu_have[k];
         }
@@ -2036,7 +2069,7 @@ menu:;
         mx = (sw - mw) * 0.5f;
         r_quad2d(mx - 2 * sc, my - 2 * sc, mw + 4 * sc, mh + 4 * sc, 0, 0, 0, 0, 0, 0xF2CD37a0);
         r_quad2d(mx, my, mw, mh, 0, 0, 0, 0, 0, 0x101010e0);
-        { char t[160]; key_text(t, sizeof t, c->shop_kind == 4 ? "OCTAN  ({UPDOWN} + {X}, {Y} CLOSES)" : c->shop_kind == 5 ? "PAINTER  ({UPDOWN} + {X}, {Y} CLOSES)" : c->shop_kind == 6 ? "ICE PLANET  ({UPDOWN} + {X}, {Y} CLOSES)" : c->shop_kind == 10 ? "CLOCKMAKER  ({UPDOWN} + {X}, {Y} CLOSES)" : "SELLER  ({UPDOWN} + {X}, {Y} CLOSES)"); font_draw_shadow(t, mx + 6 * sc, my + 5 * sc, sc, 0xF2CD37ff); }
+        { char t[160]; key_text(t, sizeof t, c->shop_kind == 4 ? "OCTAN  ({UPDOWN} + {X}, {Y} CLOSES)" : c->shop_kind == 5 ? "PAINTER  ({UPDOWN} + {X}, {Y} CLOSES)" : c->shop_kind == 6 ? "ICE PLANET  ({UPDOWN} + {X}, {Y} CLOSES)" : c->shop_kind == 12 ? "WIND SHOP  ({UPDOWN} + {X}, {Y} CLOSES)" : c->shop_kind == 10 ? "CLOCKMAKER  ({UPDOWN} + {X}, {Y} CLOSES)" : "SELLER  ({UPDOWN} + {X}, {Y} CLOSES)"); font_draw_shadow(t, mx + 6 * sc, my + 5 * sc, sc, 0xF2CD37ff); }
         int first = CLAMP(c->shop_sel - SHOP_ROWS / 2, 0, MAX(0, shop_n(c) - SHOP_ROWS)), last = MIN(shop_n(c), first + SHOP_ROWS);
         if (first > 0) icon_draw(icon_find("UP", 2), mx + mw - 13 * sc, my + 18 * sc, sc); /* (more above / below) */
         if (last < shop_n(c)) icon_draw(icon_find("DOWN", 4), mx + mw - 13 * sc, my + mh - 14 * sc, sc);

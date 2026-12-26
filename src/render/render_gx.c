@@ -130,6 +130,18 @@ static void to_gx_mtx(const Mat4 *m, Mtx out) {
         for (int c = 0; c < 4; c++) out[r][c] = m->m[c * 4 + r];
 }
 
+/* ab = a * b. Our own: libogc's paired-single guMtxConcat reads a constant through the small data register, which linked wrongly
+ * with devkitPPC r51 / libogc 3.2 (its 12-bit offset cannot hold it): the whole world was drawn stretched */
+static void mtx_concat(const Mtx a, const Mtx b, Mtx ab) {
+    for (int r = 0; r < 3; r++) {
+        f32 x = a[r][0], y = a[r][1], z = a[r][2];
+        ab[r][0] = x * b[0][0] + y * b[1][0] + z * b[2][0];
+        ab[r][1] = x * b[0][1] + y * b[1][1] + z * b[2][1];
+        ab[r][2] = x * b[0][2] + y * b[1][2] + z * b[2][2];
+        ab[r][3] = x * b[0][3] + y * b[1][3] + z * b[2][3] + a[r][3];
+    }
+}
+
 typedef struct { int on; f32 s, e, n, f; GXColor c; } GXFogSave;
 static Mtx44 g_proj;
 static GXFogSave g_fog;
@@ -211,7 +223,7 @@ void r_draw_model(const Model *m, const Mat4 *world) {
     const BrmHeader *h = m->h;
     Mtx w, mv;
     to_gx_mtx(world, w);
-    guMtxConcat(g_view, w, mv);
+    mtx_concat(g_view, w, mv);
     GX_LoadPosMtxImm(mv, GX_PNMTX0);
     if (m != g_last_model) {
         GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_S16, (u8)h->pos_frac);
@@ -494,7 +506,7 @@ void r_draw_skinned(const Model *m, const Mat4 *world, const Mat4 *bones, int nb
 draw:;
     Mtx w, mv;
     to_gx_mtx(world, w);
-    guMtxConcat(g_view, w, mv);
+    mtx_concat(g_view, w, mv);
     GX_LoadPosMtxImm(mv, GX_PNMTX0);
     /* same indexed display lists as static models, positions now come as F32 */
     GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);

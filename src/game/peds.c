@@ -1514,7 +1514,7 @@ static void dance_here(Peds *ps, Ped *pd, const World *w, int dz, f32 dt) { /* (
 #define RADIO_GUARD_WAIT 40.0f /* 16-12: the pirate guards outside Radio Bricks' studio (posts[].pad bit 16) are back after this, wherever he is */
 static int seller_role(int role) {
     return role == POST_VENDOR || role == POST_SHOPKEEPER || role == POST_MERCHANT || role == POST_SMITH || role == POST_OCTAN ||
-           role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_PLATER ||
+           role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_WINDMAN || role == POST_PLATER ||
            role == POST_ARMORER || role == POST_TEACHER || role == POST_DJ || role == POST_RADIOTECH; /* (18-12: the armour smith, the maths teacher, the DJ, Radio Bricks' men too - the player ran one over) */
 }
 /* a post's person is dead / gone: how long the place stays empty */
@@ -3606,6 +3606,36 @@ void peds_hold(Peds *ps, int i, Vec3 p, f32 yaw) {
     pd->vel = v3(0, 0, 0);
 }
 
+int peds_blow(Peds *ps, int i, const World *w, Vec3 dir, f32 out, f32 up, f32 dt) {
+    Ped *pd = &ps->p[i];
+    Actor *a = &pd->a;
+    if (!pd->active || (pd->state != PED_WALK && pd->state != PED_LIE) || pd->hp <= 0 || pd->held || pd->riding || pd->seated || pd->frozen_t > 0) return 0;
+    if (peds_loyal(ps, i) || pd->voice == VG_PIR || pd->pal || pd->gunn || pd->guide || pd->nursery || pd->skuddi || pd->nohurt || pd->medic || pd->dhelp) return 0;
+    if (pd->shadow || pd->goblin || pd->big || pd->army) { /* the bosses, the giants: they lean into it and slide back */
+        Vec3 to = v3_add(a->pos, v3_scale(dir, 16.0f * dt)), h = v3(0, 2.0f, 0);
+        f32 th;
+        GroundHit g;
+        if (world_raycast(w, v3_add(a->pos, h), v3_add(v3_add(to, h), v3_scale(dir, 1.5f))) < 0.98f || in_deep_water(w, v3_add(to, v3_scale(dir, 3.0f)))) return 2;
+        if (world_ground(w, to.x, to.z, a->pos.y + 2.0f, &g) ? g.y < a->pos.y - 3.0f : world_terrain(w, to.x, to.z, &th, NULL) && th < a->pos.y - 3.0f) return 2; /* (not over an edge) */
+        a->pos.x = to.x, a->pos.z = to.z;
+        return 2;
+    }
+    f32 far = out * 2.0f * up / PED_GRAVITY; /* where he would land: not in the sea or the lava */
+    for (f32 k = 0.5f; k < 1.8f; k += 0.6f) {
+        Vec3 q = v3_add(a->pos, v3_scale(dir, far * k));
+        f32 th;
+        if (world_terrain(w, q.x, q.z, &th, NULL) && th < a->pos.y - 1.0f) q.y = th;
+        if (in_deep_water(w, q) || world_in_lava(w, q)) { out *= 0.1f; break; }
+    }
+    if (pd->state == PED_LIE) pd->roll = 0;
+    pd->vel = v3(dir.x * out, up, dir.z * out);
+    pd->roll_v = frnd(7, 12) * ((rnd() & 1) ? 1 : -1);
+    pd->state = PED_FLY;
+    pd->timer = 0, pd->thrown = 0, pd->bounces = 0, pd->stun_t = 0;
+    pd->blown = 1, pd->blow_at = a->pos;
+    a->on_ground = 0, a->speed = 0, a->on_ladder = 0, a->sit = 0, a->dance = 0;
+    return 1;
+}
 void peds_throw(Peds *ps, int i, Vec3 vel) {
     Ped *pd = &ps->p[i];
     pd->held = 0;
@@ -4010,12 +4040,16 @@ static int unstick_spot(const World *w, Vec3 at, Vec3 hero) {
 /* 16-12: Shadow Redbeard. Far from Redbeard (or on another level: the Ice Planet, the space base) he just glides along the
  * ground straight at him - nobody sees it, and he never gets stuck behind a house or drowns in the sea; close by he walks for
  * real (walls, the stuck detour) at a quarter of Redbeard's walking speed and strikes with his sword when he is in reach. */
-#define SHADOW_STICK 0.4f /* (0.25 of the walking speed: 3.75/s - about 5 minutes across the island; 17-12: 15 % faster; 22-12: 0.29 -> 0.4) */
+#define SHADOW_STICK 0.48f /* (0.25 of the walking speed: 3.75/s - about 5 minutes across the island; 17-12: 15 % faster; 22-12: 0.29 -> 0.4 -> 0.48) */
 #define SHADOW_WALL_CD 9.0f   /* 22-12: a wall of fire at most this often ... */
 #define SHADOW_WALL_MIN 7.0f  /* ... when Redbeard is between these far away */
 #define SHADOW_WALL_MAX 42.0f
 #define SHADOW_NEAR 120.0f
 #define SHADOW_REACH 3.6f
+#define SHADOW_STUN_R 24.0f     /* the shock waves: tried within this of Redbeard, */
+#define SHADOW_STUN_CD 15.0f    /* at most this often, */
+#define SHADOW_STUN_FIRST 6.0f
+#define SHADOW_STUN_UP 1.5f     /* after gathering power this long */
 #define SHADOW_WINDUP 0.7f /* (the sword held up before it comes down) */
 /* 18-12: a boss turns on a pirate (or anyone) who hit him, when that one is nearer than Redbeard (or Redbeard is far
  * off) - -1: Redbeard */
@@ -4124,6 +4158,26 @@ static void shadow_walk(Peds *ps, int i, const World *w, Vec3 hero, Car *car, f3
         actor_update(a, w, 0, 0, 0, 0, dt);
         pd->reload_t = 0, a->cheer = 0;
         return;
+    }
+    { /* his stun: the arms up, the power gathers round him (Ped.charge: shadow.c draws it), then shock waves run out over the ground -
+       * whoever they reach is frozen. He stands still meanwhile, and catches his breath after */
+        static f32 stun_cd = SHADOW_STUN_FIRST, stun_up, rest;
+        static int stun_i = -1;
+        if (stun_i != i) stun_i = i, stun_cd = TESTENV("BRW_SHADOW_STUN") ? 1.0f : SHADOW_STUN_FIRST, stun_up = rest = 0;
+        stun_cd -= dt;
+        if (stun_up > 0 && !pd->charge) stun_up = 0, stun_cd = 4.0f; /* (knocked over: broken) */
+        if (stun_up <= 0 && rest <= 0 && stun_cd <= 0 && pd->reload_t <= 0 && tgt < 0 && d < SHADOW_STUN_R && fabsf(dy) < 6.0f && a->on_ground)
+            stun_up = SHADOW_STUN_UP, stun_cd = SHADOW_STUN_CD, pd->charge = 1;
+        if (stun_up > 0 || rest > 0) {
+            actor_update(a, w, 0, 0, 0, 0, dt);
+            a->cheer = stun_up > 0 ? 1.0f : 0.0f;
+            rest -= dt;
+            if (stun_up > 0 && (stun_up -= dt) <= 0) {
+                a->cheer = 0, a->punch = 1.0f, pd->charge = 0, rest = 1.6f;
+                ps->shadow_shock = 1, ps->shock_at = a->pos;
+            }
+            return;
+        }
     }
     if (pd->reload_t <= 0 && boss_ladder(ps, i, w, hero, dt)) return;
     f32 k = d > SHADOW_REACH ? SHADOW_STICK : 0.0f; /* walk at him (a quarter of his speed) */
@@ -4603,7 +4657,7 @@ static void goblin_walk(Peds *ps, int i, const World *w, Vec3 hero, f32 dt) {
         f32 wob = sinf(pd->gob_t * 1.7f + (f32)i) * 0.55f;
         f32 mx = dx / d - dz / d * wob, mz = dz / d + dx / d * wob, l = sqrtf(mx * mx + mz * mz) + 1e-4f;
         face(a, atan2f(-mz, mx), dt);
-        a->speed_mul = 0.88f; /* (a running Redbeard - 27 - just catches him; a car easily) */
+        a->speed_mul = 0.968f; /* (a running Redbeard - 27 - just catches him; a car easily) */
         actor_update(a, w, mx / l, mz / l, 1, 0, dt);
         return;
     }
@@ -4615,7 +4669,7 @@ static void goblin_walk(Peds *ps, int i, const World *w, Vec3 hero, f32 dt) {
         gx = pd->goal.x - a->pos.x, gz = pd->goal.z - a->pos.z, gl = sqrtf(gx * gx + gz * gz);
     }
     face(a, atan2f(-gz, gx), dt);
-    a->speed_mul = 0.5f;
+    a->speed_mul = 0.55f;
     if (gl > 1.0f) actor_update(a, w, gx / gl, gz / gl, 0, 0, dt);
     else actor_update(a, w, 0, 0, 0, 0, dt);
 }
@@ -4765,7 +4819,8 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
         static f32 still[MAX_STREET];
         rr = (rr + 1) % MAX_STREET;
         Ped *q = &ps->p[rr];
-        if (q->active && q->state == PED_WALK && !q->merc && !q->post && !q->squad && !q->demo && !q->hostile && !q->has_goal) {
+        if (q->active && q->state == PED_WALK && !q->merc && !q->post && !q->squad && !q->demo && !q->hostile && !q->has_goal &&
+            !(q->raider && q->raider != 4) && !q->freed && !q->shadow && !q->goblin && !q->army && !q->mob && !q->guide && !q->nursery && !q->medic && !q->cop) { /* (a raid sets out as a crowd: all six were gone within a second) */
             f32 dh = dist2(q->a.pos, hero);
             still[rr] = dist2(q->a.pos, last[rr]) < 4.0f ? still[rr] + dt * MAX_STREET : 0;
             last[rr] = q->a.pos;
@@ -5717,6 +5772,10 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
             a->yaw += pd->roll_v * 0.3f * dt;
             a->aim = 0;
             GroundHit g;
+            if (pd->blown && pd->hp > 0 && pd->vel.y < 0 && (in_deep_water(w, a->pos) || world_in_lava(w, a->pos) || pd->timer > 5.5f)) { /* the tornado drowns nobody */
+                a->pos = pd->blow_at;
+                pd->vel = v3(0, 0, 0), pd->timer = 0.3f;
+            }
             if (pd->vel.y < 0 && !pd->held && !pd->merc && in_deep_water(w, a->pos)) { /* thrown / knocked into the sea: drowned */
                 drown(ps, i, w);
                 continue;
@@ -5734,6 +5793,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
                     if (pd->thrown == 1 && (vy > 14.0f || hsp > 14.0f)) { pd->thrown = 2; peds_hurt(ps, i, 1, v3(0, 0, 0), 0); }
                 } else if (pd->timer > 0.2f) { /* landed: lie flat for a moment - or for good */
                 pd->thrown = 0;
+                pd->blown = 0;
                 pd->bounces = 0;
                     pd->roll = 1.5707963f * (pd->roll_v > 0 ? 1 : -1);
                     if (pd->hp <= 0) {

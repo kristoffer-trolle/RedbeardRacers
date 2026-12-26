@@ -1,7 +1,7 @@
 """22-12: the weather's sounds - our own, made here: rain (a seamless loop of soft filtered noise with drops pattering in it)
-and a thunder clap (a crack, then a long low rumble). Writes sfx/rain.bra and sfx/thunder.bra into the PC and Wii data
+a thunder clap (a crack, then a long low rumble) and the tornado's wind. Writes sfx/rain, thunder and tornado.bra into the PC and Wii data
 (make_pack.py packs them after).
-    python -I tools/sfx_weather.py"""
+    python -I tools/sfx_weather.py [name ...]"""
 import math
 import os
 import random
@@ -60,9 +60,31 @@ def thunder():
     return out
 
 
+def tornado():
+    """the tornado power-up's wind: a seamless loop of noise through a swept resonance, howling round (whole turns in the loop)"""
+    rnd = random.Random(0x544F)
+    n = int(RATE * 3.2)
+    fade = RATE // 4
+    raw = []
+    lo = band = 0.0
+    lp = 0.0
+    for i in range(n + fade):
+        t = (i % n) / n * 2 * math.pi
+        w = rnd.uniform(-1, 1)
+        f = 420 + 190 * math.sin(t * 4) + 80 * math.sin(t * 7 + 1.0)   # the howl goes round
+        k = 2 * math.sin(math.pi * f / RATE)
+        lo += k * band
+        band += k * (w - lo - 0.16 * band)
+        lp += (w - lp) * 0.09                                           # the deep rush under it
+        raw.append(band * 0.30 * (0.75 + 0.25 * math.sin(t * 4 + 0.6)) + lp * 0.9)
+    return [int(max(-1, min(1, raw[i] if i >= fade else raw[i] * i / fade + raw[n + i] * (1 - i / fade))) * 17000) for i in range(n)]
+
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "gamedata", "out")
-    sounds = {"rain.bra": rain(), "thunder.bra": thunder()}
+    sounds = {"rain.bra": rain(), "thunder.bra": thunder(), "tornado.bra": tornado()}
+    if len(sys.argv) > 1:                  # only these
+        sounds = {k: v for k, v in sounds.items() if k[:-4] in sys.argv[1:]}
     for tgt, end in (("pc", "<"), ("wii", ">")):
         d = os.path.join(root, tgt, "sfx")
         if not os.path.isdir(os.path.dirname(d)):
