@@ -4,6 +4,7 @@
 #include "actor.h"
 #include "peds.h"
 #include "dragon.h"
+#include "zombie.h"
 #include "../asset/meshbuild.h"
 #include "../audio/audio.h"
 #include "../render/render.h"
@@ -17,7 +18,7 @@ typedef struct { f32 x, y; } Vec2;
 static Vec2 v2(f32 x, f32 y) { Vec2 r = {x, y}; return r; }
 #define NSPLAT 40
 #define NCLOUD 8
-static const f32 k_dur[3] = {5.0f, 7.5f, 6.5f}; /* how long each takes */
+static const f32 k_dur[4] = {5.0f, 7.5f, 6.5f, 8.0f}; /* how long each takes */
 
 static Model *g_drop, *g_splat, *g_cloud, *g_wdrop; /* a yellow drop, a flat yellow splash, a green puff, a water drop */
 static Sound *g_water;
@@ -32,7 +33,17 @@ static struct {
     Vec3 splat[NSPLAT]; f32 splat_s[NSPLAT]; int nsplat, splat_at;
     Vec3 cloud[NCLOUD]; f32 cloud_t[NCLOUD];
     u32 rng;
-} T = {.act = -1, .ch = -1};
+    int pee;          /* WC_URINAL / WC_GRAVE: what the splashes are on */
+    f32 gy;           /* the ground in front of the grave, over its stone's foot */
+    int risen;
+} T = {.act = -1, .ch = -1, .pee = WC_URINAL};
+
+/* the place's own: where he stands, which way he faces, the middle of what he hits */
+#define GRAVE_OFF 5.2f /* (in front of the earth over it) */
+static Vec3 wc_at(const World *w, int k) { return k == WC_GRAVE ? v3_add(w->grave[T.wc], v3(0, T.gy, -GRAVE_OFF)) : w->wc[T.wc].at[k]; }
+static Vec3 wc_dir(const World *w, int k) { return k == WC_GRAVE ? v3(0, 0, 1) : w->wc[T.wc].dir[k]; }
+static Vec3 wc_wall(const World *w) { return T.pee == WC_GRAVE ? v3_add(w->grave[T.wc], v3(0, 1.75f, -0.42f)) : w->wc[T.wc].wall; }
+static Vec3 pee_dir(const World *w) { return wc_dir(w, T.pee); }
 
 static f32 trnd(void) { /* (its own little sequence: the shared one stays as the tests know it) */
     T.rng = T.rng * 1664525u + 1013904223u;
@@ -61,8 +72,19 @@ static int nearest_wc(const World *w, Vec3 p) {
     for (int i = 1; i < w->nwc; i++) if (v3_dist_xz(w->wc[i].at[0], p) < v3_dist_xz(w->wc[best].at[0], p)) best = i;
     return best;
 }
+static int nearest_grave(const World *w, Vec3 p) { /* the one he stands in front of, -1: none */
+    int best = -1;
+    f32 bd = 2.9f * 2.9f;
+    for (int i = 0; i < w->ngrave; i++) {
+        f32 dx = p.x - w->grave[i].x, dz = p.z - w->grave[i].z + 3.4f, d = dx * dx + dz * dz * 0.8f;
+        if (d < bd && fabsf(p.y - w->grave[i].y) < 4.0f) bd = d, best = i;
+    }
+    return best;
+}
 int toilet_near(const World *w, Vec3 hero) {
-    if (!w->nwc || T.act >= 0) return -1;
+    if (T.act >= 0) return -1;
+    if (w->ngrave && v3_dist2_xz(hero, w->cem_c) < 60.0f * 60.0f) return nearest_grave(w, hero) >= 0 ? WC_GRAVE : -1;
+    if (!w->nwc) return -1;
     int best = -1, n = nearest_wc(w, hero);
     f32 bd = WC_NEAR * WC_NEAR;
     for (int k = 0; k < 3; k++) {
@@ -83,8 +105,8 @@ static void stop_sound(void) {
 
 static void place(const World *w, Actor *hero) { /* where he is while it plays */
     int k = T.act;
-    Vec3 d = w->wc[T.wc].dir[k];
-    hero->pos = w->wc[T.wc].at[k];
+    Vec3 d = wc_dir(w, k);
+    hero->pos = wc_at(w, k);
     if (k == WC_TOILET && T.t < 0.7f) hero->pos = v3_add(hero->pos, v3_scale(d, 1.6f)); /* (first in front of it, then sits down) */
     hero->yaw = atan2f(-d.z, d.x);
     hero->vel = v3(0, 0, 0);
@@ -98,7 +120,7 @@ static void finish(Play *p, Actor *hero) {
     stop_sound();
     hero->sit = 0, hero->hold2 = 0, hero->punch = 0, hero->leg_tint = 0;
     if (k >= 0) {
-        hero->pos = v3_add(w->wc[T.wc].at[k], v3_scale(w->wc[T.wc].dir[k], k == WC_TOILET ? 2.4f : -0.6f)); /* (a step back) */
+        hero->pos = v3_add(wc_at(w, k), v3_scale(wc_dir(w, k), k == WC_TOILET ? 2.4f : k == WC_GRAVE ? -2.0f : -0.6f)); /* (a step back) */
         if (k == WC_TOILET) hero->pos.y = w->wc[T.wc].at[WC_URINAL].y;
     }
     T.act = -1;
@@ -106,17 +128,24 @@ static void finish(Play *p, Actor *hero) {
 }
 
 void toilet_start(Play *p, Actor *hero, int k) {
-    if (k < 0 || k > 2 || !p->w->nwc) return;
-    int wc = nearest_wc(p->w, hero->pos);
-    if (wc != T.wc) T.nsplat = 0, T.splat_at = 0; /* (the splashes are on the other one's wall) */
-    T.wc = wc;
+    if (k < 0 || k > WC_GRAVE || (k == WC_GRAVE ? !p->w->ngrave : !p->w->nwc)) return;
+    int wc = k == WC_GRAVE ? nearest_grave(p->w, hero->pos) : nearest_wc(p->w, hero->pos);
+    if (wc < 0) return;
+    int pee = k == WC_GRAVE ? WC_GRAVE : WC_URINAL;
+    if (wc != T.wc || pee != T.pee) T.nsplat = 0, T.splat_at = 0; /* (the splashes are on the other one's wall) */
+    T.wc = wc, T.pee = pee, T.risen = 0;
+    if (k == WC_GRAVE) {
+        GroundHit g;
+        Vec3 s = p->w->grave[wc];
+        T.gy = world_ground(p->w, s.x, s.z - GRAVE_OFF, s.y + 3.0f, &g) && fabsf(g.y - s.y) < 3.0f ? g.y - s.y : 0;
+    }
     T.act = k, T.t = 0, T.said = T.farted = T.flushed = T.off = 0;
     T.aim = v2(0, 0), T.aim_to = v2(0, 0), T.aim_t = 0, T.splat_t = 0;
-    if (k == WC_URINAL) T.nsplat = 0, T.splat_at = 0; /* (a clean wall each time) */
+    if (k >= WC_URINAL) T.nsplat = 0, T.splat_at = 0; /* (a clean wall each time) */
     for (int i = 0; i < NCLOUD; i++) T.cloud_t[i] = -1;
     place(p->w, hero);
     p->cmb->in_menu = 1;
-    if (TESTENV("BRW_LOGWC")) LOG("toilet: %s", k == WC_SINK ? "sink" : k == WC_TOILET ? "toilet" : "urinal");
+    if (TESTENV("BRW_LOGWC")) LOG("toilet: %s", k == WC_SINK ? "sink" : k == WC_TOILET ? "toilet" : k == WC_GRAVE ? "a grave" : "urinal");
 }
 
 void toilet_input(Input *in) {
@@ -139,8 +168,8 @@ static Vec3 crotch(const Actor *hero, Vec3 d) {
     return v3_add(hero->pos, v3(d.x * 0.55f, hero->sit ? hh * 0.58f + 0.15f : hh * 0.78f, d.z * 0.55f));
 }
 static Vec3 wall_spot(const World *w, Vec2 a) {
-    Vec3 d = w->wc[T.wc].dir[WC_URINAL], r = v3(-d.z, 0, d.x);
-    return v3_add(w->wc[T.wc].wall, v3(r.x * a.x, a.y, r.z * a.x));
+    Vec3 d = pee_dir(w), r = v3(-d.z, 0, d.x);
+    return v3_add(wc_wall(w), v3(r.x * a.x, a.y, r.z * a.x));
 }
 
 void toilet_update(Play *p, Actor *hero, f32 dt) {
@@ -181,11 +210,13 @@ void toilet_update(Play *p, Actor *hero, f32 dt) {
         for (int i = 0; i < NCLOUD; i++)
             if (T.cloud_t[i] >= 0) T.cloud_t[i] += dt, T.cloud[i].y += dt * 0.7f;
     } else { /* the urinal: the stream wanders over the wall */
-        int on = t > 0.6f && t < end - 1.5f;
+        f32 stop = k == WC_GRAVE ? 3.0f : 1.5f;
+        int on = t > 0.6f && t < end - stop;
         if (on) {
             if ((T.aim_t -= dt) <= 0) {
                 T.aim_t = 0.15f + trnd() * 0.35f;
                 T.aim_to = v2((trnd() - 0.5f) * 9.0f, -2.6f + trnd() * 5.8f); /* (all over: the urinal is 2 wide) */
+                if (k == WC_GRAVE) T.aim_to = v2((trnd() - 0.5f) * 2.0f * w->grave_hw[T.wc], -1.1f + trnd() * 1.9f); /* (all over the stone) */
             }
             f32 kk = MIN(1.0f, dt * 7.0f);
             T.aim.x += (T.aim_to.x - T.aim.x) * kk, T.aim.y += (T.aim_to.y - T.aim.y) * kk;
@@ -197,7 +228,12 @@ void toilet_update(Play *p, Actor *hero, f32 dt) {
                 if (T.nsplat < NSPLAT) T.nsplat++;
             }
             if (T.ch < 0 && g_water) T.ch = snd_play(g_water, 0.6f, 1.9f, 0, 1);
-        } else if (t >= end - 1.5f) stop_sound();
+        } else if (t >= end - stop) stop_sound();
+        if (k == WC_GRAVE && t >= end - 2.7f && !T.risen) { /* ... and somebody down there has had enough */
+            T.risen = 1;
+            zombie_rise(p, v3_add(w->grave[T.wc], v3(0, 0.3f, -2.4f)), 1.5707963f);
+            p->cmb->shake = MAX(p->cmb->shake, 0.4f);
+        }
         if (t >= end - 1.2f && !T.said) { T.said = 1; say_argh(p); }
     }
     actor_animate(hero, 0.0f); /* (the game set his arms / legs for walking before this: the pose again with ours) */
@@ -206,7 +242,7 @@ void toilet_update(Play *p, Actor *hero, f32 dt) {
 void toilet_view(const World *w, Vec3 *eye, Vec3 *target) {
     if (T.act < 0) return;
     int k = T.act;
-    Vec3 a = w->wc[T.wc].at[k], d = w->wc[T.wc].dir[k], s = v3(-d.z, 0, d.x);
+    Vec3 a = wc_at(w, k), d = wc_dir(w, k), s = v3(-d.z, 0, d.x);
     if (k == WC_SINK) { /* from behind his shoulder, a little to the side: the hands in the basin */
         *eye = v3_add(a, v3(-d.x * 4.8f + s.x * 3.2f, 5.2f, -d.z * 4.8f + s.z * 3.2f));
         *target = v3_add(a, v3(d.x * 1.4f, 3.0f, d.z * 1.4f));
@@ -215,7 +251,7 @@ void toilet_view(const World *w, Vec3 *eye, Vec3 *target) {
         *target = v3_add(a, v3(0, 2.0f, 0));
     } else { /* from behind: him and the wall */
         *eye = v3_add(a, v3(-d.x * 4.0f + s.x * 4.6f, 4.4f, -d.z * 4.0f + s.z * 4.6f));
-        *target = v3_add(w->wc[T.wc].wall, v3(-d.x * 1.2f, -0.6f, -d.z * 1.2f));
+        *target = v3_add(wc_wall(w), v3(-d.x * 1.2f, -0.6f, -d.z * 1.2f));
     }
 }
 
@@ -226,11 +262,11 @@ static void draw_cube(const Model *m, Vec3 p, f32 sc) {
 }
 
 void toilet_draw3d(const World *w, const Actor *hero) {
-    if (!w->nwc) return;
+    if (!w->nwc && !w->ngrave) return;
     if (T.nsplat > 0 && g_splat && hero) { /* the splashes on the wall (they stay till the next time) */
-        Vec3 dd = v3_sub(hero->pos, w->wc[T.wc].wall);
+        Vec3 dd = v3_sub(hero->pos, wc_wall(w));
         if (dd.x * dd.x + dd.z * dd.z < 60.0f * 60.0f) {
-            Vec3 d = w->wc[T.wc].dir[WC_URINAL], r = v3(-d.z, 0, d.x);
+            Vec3 d = pee_dir(w), r = v3(-d.z, 0, d.x);
             for (int i = 0; i < T.nsplat; i++) {
                 f32 s = T.splat_s[i];
                 Vec3 p = v3_sub(T.splat[i], v3_scale(d, 0.03f + 0.002f * (f32)i)); /* (each a hair in front of the last) */
@@ -242,7 +278,7 @@ void toilet_draw3d(const World *w, const Actor *hero) {
     if (T.act < 0 || !hero) return;
     int k = T.act;
     f32 t = T.t, end = k_dur[k];
-    Vec3 d = w->wc[T.wc].dir[k];
+    Vec3 d = wc_dir(w, k);
     if (k == WC_SINK && t > 0.3f && t < end - 0.5f && g_wdrop) { /* the tap runs */
         Vec3 tap = v3_add(w->wc[T.wc].at[k], v3(d.x * 2.4f, 3.35f, d.z * 2.4f));
         for (int i = 0; i < 6; i++) {
@@ -257,7 +293,7 @@ void toilet_draw3d(const World *w, const Actor *hero) {
                 if (a > 1.6f) s *= (2.2f - a) / 0.6f; /* (thins out) */
                 draw_cube(g_cloud, T.cloud[i], s);
             }
-    if (k == WC_URINAL && t > 0.6f && t < end - 1.5f && g_drop) { /* the stream: an arc of drops flowing to the spot */
+    if (k >= WC_URINAL && t > 0.6f && t < end - (k == WC_GRAVE ? 3.0f : 1.5f) && g_drop) { /* the stream: an arc of drops flowing to the spot */
         Vec3 a = crotch(hero, d), b = wall_spot(w, T.aim), c = v3_add(v3_scale(v3_add(a, b), 0.5f), v3(0, 0.9f, 0));
         for (int i = 0; i < 22; i++) {
             f32 f = fmodf((f32)i / 22.0f + t * 2.2f, 1.0f), g = 1.0f - f;

@@ -1,4 +1,5 @@
 /* PC platform: SDL2 window + OpenGL 2.1 compatibility context (fixed function). */
+#include <math.h>
 #include <SDL2/SDL.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +8,7 @@
 #include "../core/arena.h"
 #include "../audio/audio.h"
 #include "loadshow.h"
+#include "../render/gfx.h"
 #include <SDL2/SDL_opengl.h>
 
 static SDL_Window *g_win;
@@ -206,19 +208,29 @@ int plat_init(const char *title, int w, int h) {
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    int full = !g_test && !getenv("BRW_WINDOW"); /* starts in full screen (Alt+Enter: a window); the dev build in a window */
+#ifdef BRW_DEV
+    full = 0;
+#endif
     g_win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
-                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (g_test ? SDL_WINDOW_HIDDEN : 0));
+                             SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (g_test ? SDL_WINDOW_HIDDEN : 0) | (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
+    if (full) SDL_ShowCursor(SDL_DISABLE);
     /* test runs (BRW_SHOT) render into a hidden window: nothing pops up on the player's screen */
     if (g_win) g_gl = SDL_GL_CreateContext(g_win);
     if (!g_win || !g_gl) {
         LOG("window/GL: %s", SDL_GetError());
         return 0;
     }
-    SDL_GL_SetSwapInterval(1); /* vsync */
+    gfx_init(g_test);
     return 1;
 }
 
 /* 21-12: after the language menu - the load time (and the slideshow's first wait) is measured from here */
+void plat_fullscreen(int on) {
+    if (!g_win || on == ((SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0)) return;
+    SDL_SetWindowFullscreen(g_win, on ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    SDL_ShowCursor(on ? SDL_DISABLE : SDL_ENABLE); /* no Windows mouse pointer over the game in full screen */
+}
 void plat_loading_start(void) { g_t0 = plat_time(); g_load_started = 1; }
 
 static f32 axis(Sint16 v) {
@@ -302,9 +314,7 @@ void plat_poll(Input *in) {
         static int was;
         int now = k[SDL_SCANCODE_RETURN] && (k[SDL_SCANCODE_LALT] || k[SDL_SCANCODE_RALT]);
         if (now && !was && g_win) {
-            int fs = (SDL_GetWindowFlags(g_win) & SDL_WINDOW_FULLSCREEN_DESKTOP) != 0;
-            SDL_SetWindowFullscreen(g_win, fs ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
-            SDL_ShowCursor(fs ? SDL_ENABLE : SDL_DISABLE); /* no Windows mouse pointer over the game in full screen */
+            gfx_step(GFX_FULL, 1);
         }
         was = now;
     }
@@ -336,6 +346,7 @@ void plat_poll(Input *in) {
     u32 kb = b;
     f32 pad_gas = 0, pad_rev = 0;
     int pad_type = CTRL_PAD;
+    int pad_push = 0;
     int kb_axes = in->lx != 0 || in->ly != 0 || in->rx != 0 || in->ry != 0;
     if (g_pad && !SDL_GameControllerGetAttached(g_pad)) { /* a stale handle (pad reconnected, event missed): open it again */
         LOG("controller lost its connection: reopening");
@@ -359,15 +370,14 @@ void plat_poll(Input *in) {
         pad_rev = lt > 0.08f ? MIN(1.0f, lt) : 0.0f;
         if (!gc) {
             /* Xbox 360: A hop, B back/close (in the car: handbrake), Y use (get in/out, buy), X taunt, RT fire (car: gas),
-             * LT run (car: brake / reverse), RB grab/throw (car: next tune), LB help, d-pad left/right weapon, up/down
-             * power-up (and menus), Back pause, Start start again */
+             * LT run (car: brake / reverse), RB grab/throw (car: next tune), d-pad left/right weapon, up/down power-up
+             * (and menus), Start pause (never start again), Back / Select help - as on the TV (platform_android.c) */
             if (PADB(A)) b |= BTN_A;
             if (PADB(B)) b |= BTN_Y;
             if (PADB(Y)) b |= BTN_X;
             if (PADB(X)) b |= BTN_TAUNT;
-            if (PADB(START)) b |= BTN_START;
-            if (PADB(BACK)) b |= BTN_BACK;
-            if (PADB(LEFTSHOULDER)) b |= BTN_HELP;
+            if (PADB(START)) b |= BTN_BACK;
+            if (PADB(BACK)) b |= BTN_HELP;
             if (PADB(RIGHTSHOULDER)) b |= BTN_R;
             if (PADB(LEFTSTICK)) b |= BTN_TAUNT;
             if (rt > 0.37f) b |= BTN_FIRE;
@@ -393,10 +403,17 @@ void plat_poll(Input *in) {
         f32 ly = -axis(SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_LEFTY));
         f32 rx = axis(SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_RIGHTX));
         f32 ry = -axis(SDL_GameControllerGetAxis(p, SDL_CONTROLLER_AXIS_RIGHTY));
+        for (int i = 0; i < SDL_CONTROLLER_BUTTON_MAX; i++) pad_push |= SDL_GameControllerGetButton(p, (SDL_GameControllerButton)i);
+        pad_push |= fabsf(lx) > 0.5f || fabsf(ly) > 0.5f || fabsf(rx) > 0.5f || fabsf(ry) > 0.5f || rt > 0.37f || lt > 0.37f;
         if (lx || ly) { in->lx = lx; in->ly = ly; }
         if (rx || ry) { in->rx = rx; in->ry = ry; }
     }
-    if (kb || kb_axes) g_ctrl = CTRL_KEYBOARD; /* whichever was used last names the buttons */
+    /* whichever was used last names the buttons. The pad wins when both are: Steam can send keys along with the pad's own buttons
+     * (a clear push only - a worn stick that never quite rests must not keep the keyboard's names away) */
+    static double pad_at = -10.0;
+    if ((b & ~kb) || pad_push) pad_at = plat_time();
+    if (plat_time() - pad_at < 1.0) g_ctrl = pad_type;
+    else if (kb || kb_axes) g_ctrl = CTRL_KEYBOARD;
     else if (b || in->lx != 0 || in->ly != 0 || in->rx != 0 || in->ry != 0 || pad_gas > 0 || pad_rev > 0) g_ctrl = pad_type;
     in->triggers = g_ctrl != CTRL_KEYBOARD && g_pad;
     in->gas = in->triggers ? pad_gas : 0.0f;
@@ -421,7 +438,9 @@ void plat_rumble(f32 strength, f32 seconds) {
 }
 void plat_swap(void) {
     show_pc_end();
+    gfx_present();
     SDL_GL_SwapWindow(g_win);
+    gfx_swapped();
 }
 double plat_time(void) { return SDL_GetPerformanceCounter() / (double)SDL_GetPerformanceFrequency(); }
 void plat_size(int *w, int *h) { SDL_GL_GetDrawableSize(g_win, w, h); }

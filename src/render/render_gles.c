@@ -396,28 +396,10 @@ void r_end_2d(void) {
     set_fog_uniform();
 }
 
-/* the loading slideshow (platform_android.c): a picture over the whole screen, rows top first, at a brightness */
-void r_gles_picture(u32 tex, f32 u0, f32 v0, f32 u1, f32 v1, f32 bright) {
-    flush();
-    Mat4 id = m4_identity();
-    set_matrix(&id, &id);
-    glUniform2f(u_fog, 1e9f, 0.0f);
-    glViewport(0, 0, g_w, g_h);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_BLEND);
-    glClearColor(0, 0, 0, 1);
-    glClear(GL_COLOR_BUFFER_BIT);
-    u8 b = (u8)(CLAMP(bright, 0.0f, 1.0f) * 255.0f);
-    f32 p[12] = {-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0};
-    f32 uv[8] = {u0, v1, u1, v1, u1, v0, u0, v0};
-    bquad(p, uv, (u32)b << 24 | (u32)b << 16 | (u32)b << 8 | 255, tex);
-    flush();
-    glEnable(GL_BLEND);
-    glEnable(GL_DEPTH_TEST);
-}
-
 static u32 g_skin_tint;
 void r_skin_tint(u32 rgb) { g_skin_tint = rgb; }
+static unsigned long long g_blush;
+void r_skin_blush(unsigned long long bones) { g_blush = bones; }
 static u8 g_skin_alpha = 255;
 void r_skin_alpha(u8 a) { g_skin_alpha = a; }
 static void tint_colours(u8 *dst, const BrmVert *v, u32 n, u32 rgb) {
@@ -453,10 +435,11 @@ void r_draw_skinned(const Model *m, const Mat4 *world, const Mat4 *bones, int nb
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glVertexAttribPointer(A_POS, 3, GL_FLOAT, GL_FALSE, 12, pos);
     glVertexAttribPointer(A_UV, 2, GL_SHORT, GL_FALSE, sizeof(BrmVert), m->verts[0].uv);
-    if (g_skin_tint || g_skin_alpha < 255) {
+    if (g_skin_tint || g_blush || g_skin_alpha < 255) {
         if (g_skin_tint) tint_colours(col, m->verts, h->nverts, g_skin_tint);
         for (u32 i = 0; i < h->nverts; i++) {
             if (!g_skin_tint) memcpy(&col[i * 4], m->verts[i].rgba, 4);
+            if (g_blush && !g_skin_tint && r_blush_has(g_blush, m->verts[i].bone)) col[i * 4 + 1] = (u8)(col[i * 4 + 1] * SKIN_BLUSH_G), col[i * 4 + 2] = (u8)(col[i * 4 + 2] * SKIN_BLUSH_B);
             col[i * 4 + 3] = (u8)(col[i * 4 + 3] * g_skin_alpha / 255);
         }
         glVertexAttribPointer(A_COL, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, col);

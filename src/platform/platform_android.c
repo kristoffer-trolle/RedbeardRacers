@@ -14,6 +14,8 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#include <pthread.h>
+#include <sys/resource.h>
 
 #include "platform.h"
 #include "../core/arena.h"
@@ -23,7 +25,6 @@
 #include <SDL2/SDL.h> /* (android_audio_*: sdl_android.c) */
 
 int main(int argc, char **argv); /* (game/main.c) */
-void r_gles_picture(u32 tex, f32 u0, f32 v0, f32 u1, f32 v1, f32 bright); /* (render_gles.c) */
 
 char g_android_files[512];
 static char g_android_data[600]; /* (the game data: android_import.c's data_folder; empty = g_android_files) */
@@ -157,6 +158,8 @@ static int32_t on_input(struct android_app *app, AInputEvent *e) {
 }
 
 /* ---------------------------------------------------------------- EGL */
+static int g_show_on; /* the loading slideshow's thread runs (it draws in the window) */
+static pthread_mutex_t g_show_mx = PTHREAD_MUTEX_INITIALIZER; /* held while it draws a picture */
 static void surface_make(void) {
     if (g_surf != EGL_NO_SURFACE || !g_app->window || g_dpy == EGL_NO_DISPLAY) return;
     ANativeWindow_setBuffersGeometry(g_app->window, g_w, g_h, g_visual);
@@ -165,14 +168,17 @@ static void surface_make(void) {
         LOG("egl: window surface failed (0x%x)", eglGetError());
         return;
     }
+    if (g_show_on) return; /* (the loading slideshow's thread takes it) */
     eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx);
     eglSwapInterval(g_dpy, 1);
 }
 static void surface_drop(void) {
     if (g_surf == EGL_NO_SURFACE) return;
-    eglMakeCurrent(g_dpy, g_pbuf, g_pbuf, g_ctx); /* (the context stays: textures and buffers survive the background) */
+    pthread_mutex_lock(&g_show_mx); /* (not in the middle of the slideshow's picture) */
+    if (!g_show_on) eglMakeCurrent(g_dpy, g_pbuf, g_pbuf, g_ctx); /* (the context stays: textures and buffers survive the background) */
     eglDestroySurface(g_dpy, g_surf);
     g_surf = EGL_NO_SURFACE;
+    pthread_mutex_unlock(&g_show_mx);
 }
 
 static void on_cmd(struct android_app *app, int32_t cmd) {
@@ -281,10 +287,10 @@ int plat_init(const char *title, int w, int h) {
     return !g_quit;
 }
 
-/* ---------------------------------------------------------------- the loading slideshow (as the PC's: a turn at each log line) */
-static int g_load_started, g_show_state, g_show_n, g_show_cur = -1, g_show_w, g_show_h;
+/* ---------------------------------------------------------------- the loading slideshow */
+static int g_load_started, g_show_done, g_show_n, g_show_w, g_show_h, g_show_frames;
 static u32 g_show_tex;
-static double g_show_last_draw, g_show_per;
+static double g_show_per, g_show_worst;
 unsigned char *plat_jpeg_rgb(const unsigned char *jpg, int len, int w, int h); /* (jpeg_pc.c) */
 static int show_load(int k) {
     char path[700];
@@ -309,65 +315,153 @@ static int show_load(int k) {
     if (rgba) {
         for (long i = 0; i < (long)w * h; i++) rgba[i * 4] = px[i * 3], rgba[i * 4 + 1] = px[i * 3 + 1], rgba[i * 4 + 2] = px[i * 3 + 2], rgba[i * 4 + 3] = 255;
         if (g_show_tex) glDeleteTextures(1, (GLuint *)&g_show_tex);
-        g_show_tex = r_texture_create(w, h, 0, rgba); /* (not a power of two: clamped, linear) */
+        GLuint t = 0;
+        glGenTextures(1, &t);
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); /* (not a power of two) */
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        g_show_tex = t;
         g_show_w = w, g_show_h = h;
     }
     free(rgba);
     free(px);
     return g_show_tex != 0;
 }
-static void show_tick(void) {
-    if (g_show_state >= 2 || g_test || !g_load_started) return;
-    pump(0); /* (Android: input waiting too long while loading = "not responding") */
-    double now = plat_time();
-    if (now - g_show_last_draw < 1.0 / 30 || g_surf == EGL_NO_SURFACE) return;
-    if (g_show_state == 0) {
-        char path[700];
-        for (g_show_n = 0; g_show_n < LS_MAX; g_show_n++) {
-            snprintf(path, sizeof path, "%s/load/pc_%d.brl", plat_data_root(), g_show_n);
-            if (!arena_file_there(path)) break;
+/* The show runs on a thread of its own with its own GL context (sharing nothing with the game's: the loading uploads
+ * textures all the time): the slow zoom stays smooth however long a step of the loading takes. While it runs the window is the
+ * thread's; the game's context stands on the 1x1 surface. g_show_mx: held for a whole picture, so the window can't go meanwhile. */
+static pthread_t g_show_th;
+static volatile int g_show_stop;
+static EGLContext g_show_ctx = EGL_NO_CONTEXT;
+static EGLSurface g_show_pb = EGL_NO_SURFACE;
+
+static GLuint show_shader(GLenum kind, const char *src) {
+    GLuint s = glCreateShader(kind);
+    glShaderSource(s, 1, &src, NULL);
+    glCompileShader(s);
+    return s;
+}
+static void *show_thread(void *arg) {
+    (void)arg;
+    setpriority(PRIO_PROCESS, (id_t)gettid(), -8); /* (before the loading: it needs little) */
+    EGLSurface cur = g_show_pb;
+    eglMakeCurrent(g_dpy, g_show_pb, g_show_pb, g_show_ctx);
+    GLuint pr = glCreateProgram();
+    glAttachShader(pr, show_shader(GL_VERTEX_SHADER, "attribute vec4 p; varying mediump vec2 t; void main() { gl_Position = vec4(p.xy, 0.0, 1.0); t = p.zw; }"));
+    glAttachShader(pr, show_shader(GL_FRAGMENT_SHADER, "precision mediump float; varying mediump vec2 t; uniform sampler2D s; uniform float b; void main() { gl_FragColor = vec4(texture2D(s, t).rgb * b, 1.0); }"));
+    glBindAttribLocation(pr, 0, "p");
+    glLinkProgram(pr);
+    glUseProgram(pr);
+    GLint ub = glGetUniformLocation(pr, "b");
+    glEnableVertexAttribArray(0);
+    double t0 = 0;
+    int cur_k = -1, frames = 0;
+    double worst = 0, last = 0;
+    while (!g_show_stop) {
+        pthread_mutex_lock(&g_show_mx);
+        if (g_surf == EGL_NO_SURFACE) {
+            if (cur != g_show_pb) eglMakeCurrent(g_dpy, g_show_pb, g_show_pb, g_show_ctx), cur = g_show_pb;
+            pthread_mutex_unlock(&g_show_mx);
+            usleep(20000);
+            continue;
         }
-        g_show_state = g_show_n ? 1 : 2;
-        if (!g_show_n) return;
-        snprintf(path, sizeof path, "%s/loadtime.txt", g_android_files);
-        double last = ls_last_time(path, 8.0);
-        g_show_per = last / g_show_n < LS_MIN_PER ? LS_MIN_PER : last / g_show_n;
+        if (cur != g_surf) eglMakeCurrent(g_dpy, g_surf, g_surf, g_show_ctx), eglSwapInterval(g_dpy, 1), cur = g_surf;
+        double now = plat_time();
+        if (t0 <= 0) t0 = now;
+        int k;
+        float zoom, bright;
+        ls_at(now - t0, g_show_per, g_show_n, &k, &zoom, &bright);
+        if (k != cur_k) { /* (read between two pictures, in the dark; the show's clock waits for it) */
+            show_load(k);
+            cur_k = k;
+            t0 += plat_time() - now;
+            now = plat_time();
+            ls_at(now - t0, g_show_per, g_show_n, &k, &zoom, &bright);
+            last = 0;
+        }
+        if (now - t0 < LS_FADE) bright = 1.0f; /* (the first picture is there at once - no fade in) */
+        bright *= ls_out(now);
+        glViewport(0, 0, g_w, g_h);
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        if (g_show_tex) {
+            /* the same window as ls_window's, in floats: it moves by less than a picture pixel each time */
+            f32 sx = (f32)g_show_w / g_w, sy = (f32)g_show_h / g_h, sc = MIN(sx, sy) / zoom;
+            f32 hu = 0.5f * g_w * sc / g_show_w, hv = 0.5f * g_h * sc / g_show_h;
+            const GLfloat v[16] = {-1, -1, 0.5f - hu, 0.5f + hv, 1, -1, 0.5f + hu, 0.5f + hv, -1, 1, 0.5f - hu, 0.5f - hv, 1, 1, 0.5f + hu, 0.5f - hv};
+            glBindTexture(GL_TEXTURE_2D, g_show_tex);
+            glUniform1f(ub, bright);
+            glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 0, v);
+            glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+        }
+        eglSwapBuffers(g_dpy, cur);
+        pthread_mutex_unlock(&g_show_mx);
+        if (last > 0) worst = MAX(worst, now - last);
+        last = now;
+        frames++;
+        usleep(1000); /* (room for the window's own events between two pictures) */
     }
-    static double t_show0;
-    if (!t_show0) t_show0 = now;
-    int k;
-    float zoom, bright;
-    ls_at(now - t_show0, g_show_per, g_show_n, &k, &zoom, &bright);
-    if (now - t_show0 < LS_FADE) bright = 1.0f; /* (the first picture is there at once - no fade in) */
-    bright *= ls_out(now);
-    if (k != g_show_cur) g_show_cur = show_load(k) ? k : -1;
-    g_show_last_draw = now;
-    if (g_show_cur < 0) return;
-    long x0, y0, st;
-    ls_window(g_show_w, g_show_h, g_w, g_h, zoom, &x0, &y0, &st);
-    float u0 = x0 / 65536.0f / g_show_w, v0 = y0 / 65536.0f / g_show_h;
-    float u1 = (x0 + (long)g_w * st) / 65536.0f / g_show_w, v1 = (y0 + (long)g_h * st) / 65536.0f / g_show_h;
-    r_gles_picture(g_show_tex, u0, v0, u1, v1, bright);
-    eglSwapBuffers(g_dpy, g_surf);
+    if (g_show_tex) glDeleteTextures(1, (GLuint *)&g_show_tex);
+    g_show_tex = 0;
+    eglMakeCurrent(g_dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    g_show_frames = frames, g_show_worst = worst;
+    return NULL;
+}
+static void show_begin(void) {
+    char path[700];
+    for (g_show_n = 0; g_show_n < LS_MAX; g_show_n++) {
+        snprintf(path, sizeof path, "%s/load/pc_%d.brl", plat_data_root(), g_show_n);
+        if (!arena_file_there(path)) break;
+    }
+    if (!g_show_n || g_test) return;
+    snprintf(path, sizeof path, "%s/loadtime.txt", g_android_files);
+    double last = ls_last_time(path, 8.0);
+    g_show_per = last / g_show_n < LS_MIN_PER ? LS_MIN_PER : last / g_show_n;
+    const EGLint cattr[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE}, pattr[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
+    g_show_ctx = eglCreateContext(g_dpy, g_cfg, EGL_NO_CONTEXT, cattr);
+    g_show_pb = eglCreatePbufferSurface(g_dpy, g_cfg, pattr);
+    if (g_show_ctx == EGL_NO_CONTEXT || g_show_pb == EGL_NO_SURFACE) return;
+    eglMakeCurrent(g_dpy, g_pbuf, g_pbuf, g_ctx); /* (the window is the show's now) */
+    g_show_stop = 0;
+    g_show_on = pthread_create(&g_show_th, NULL, show_thread, NULL) == 0;
+    if (!g_show_on && g_surf != EGL_NO_SURFACE) eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx);
+}
+/* the show fades out and gives the window back */
+static void show_finish(void) {
+    if (g_show_on) {
+        g_ls_out_t0 = plat_time();
+        while (plat_time() - g_ls_out_t0 < LS_OUT + 0.05) { pump(0); usleep(8000); }
+        g_show_stop = 1;
+        pthread_join(g_show_th, NULL);
+        g_show_on = 0;
+        LOG("loading show: %d pictures drawn, the longest gap %.0f ms", g_show_frames, g_show_worst * 1000.0);
+    }
+    if (g_show_ctx != EGL_NO_CONTEXT) eglDestroyContext(g_dpy, g_show_ctx), g_show_ctx = EGL_NO_CONTEXT;
+    if (g_show_pb != EGL_NO_SURFACE) eglDestroySurface(g_dpy, g_show_pb), g_show_pb = EGL_NO_SURFACE;
+    if (g_surf != EGL_NO_SURFACE) eglMakeCurrent(g_dpy, g_surf, g_surf, g_ctx), eglSwapInterval(g_dpy, 1);
 }
 void plat_log_line(const char *line) {
     __android_log_write(ANDROID_LOG_INFO, "brw", line);
-    show_tick();
+    static double last;
+    double now = plat_time();
+    if (!g_load_started || g_show_done || g_test || now - last < 1.0 / 30 || pthread_equal(pthread_self(), g_show_th)) return;
+    last = now;
+    pump(0); /* (Android: input waiting too long while loading = "not responding") */
 }
 #include "android_import.c" /* (the data from a USB stick: uses this file's window, input and pump) */
 void plat_loading_start(void) {
     android_import(); /* (before anything is read from the data) */
     g_t0 = plat_time();
     g_load_started = 1;
-    show_tick(); /* (the first picture at once) */
+    show_begin(); /* (the first picture at once) */
 }
 static void show_end(void) {
-    if (g_show_state == 3 || !g_load_started) return;
+    if (g_show_done || !g_load_started) return;
     snd_stream_stop(1.0f);
-    if (g_show_state == 1 && !g_test) {
-        g_ls_out_t0 = plat_time();
-        while (plat_time() - g_ls_out_t0 < LS_OUT + 0.05) { show_tick(); usleep(8000); }
-    }
+    show_finish();
     double secs = plat_time() - g_t0;
     extern double g_io_time;
     extern u32 g_io_files, g_io_kb;
@@ -379,9 +473,7 @@ static void show_end(void) {
         snprintf(path, sizeof path, "%s/loadtime.txt", g_android_files);
         ls_save_time(path, secs, extra);
     }
-    if (g_show_tex) glDeleteTextures(1, (GLuint *)&g_show_tex);
-    g_show_tex = 0;
-    g_show_state = 3;
+    g_show_done = 1;
 }
 
 /* ---------------------------------------------------------------- the frame */
@@ -416,7 +508,7 @@ void plat_poll(Input *in) {
     in->ry = (f32)(K(I) - K(K));
 #undef K
     /* the pad, as the PC's Xbox layout (platform_sdl.c): A hop, B use, Y taunt-key X, X taunt, RT fire / gas,
-     * LT run / brake, RB grab, LB help, d-pad weapons and power-ups, Back pause, Start */
+     * LT run / brake, RB grab, d-pad weapons and power-ups, Start pause, Select help */
     f32 rt = g_ax[5], lt = g_ax[4];
     if (g_pb[PB_A]) b |= BTN_A;
     if (g_pb[PB_B]) b |= BTN_Y;

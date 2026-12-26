@@ -78,6 +78,7 @@ typedef struct {
     int metal_on;
     u32 tint;                     /* != 0: drawn in this colour (slime) */
     u32 paint;                    /* 20-12: != 0: the clothes shop's FARVE - all of him (hat too) this colour, under a slime tint */
+    u8 hot;                       /* a red face (a spicy taco: taco.c) */
     u32 leg_tint;                 /* 16-12: != 0: only the legs in this colour (the toilet: trousers off - bare yellow minifig legs) */
     int own_tex; /* model header copied (retextured figure) */
     f32 ladder_t;   /* 0 = bottom .. 1 = top */

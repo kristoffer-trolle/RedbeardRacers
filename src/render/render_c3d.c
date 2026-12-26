@@ -602,6 +602,8 @@ void r_draw_model(const Model *m, const Mat4 *world) {
 }
 
 void r_skin_tint(u32 rgb) { g_skin_tint = rgb; }
+static unsigned long long g_blush;
+void r_skin_blush(unsigned long long bones) { g_blush = bones; }
 void r_model_alpha(u8 a) { /* texenv stage 2 (after the fog): the colour as it is, the alpha x the constant's */
     static u8 cur = 255;
     if (a == cur) return;
@@ -637,7 +639,7 @@ void r_draw_skinned(const Model *m, const Mat4 *world, const Mat4 *bones, int nb
      * vertex by its bone. No CPU skinning, no cache. Tinted / see-through figures (colours changed per vertex) stay on the CPU. */
     const GpuSkin *gs = (m->gpu != GS_PLAIN && m->gpu != GS_CPU) ? (const GpuSkin *)m->gpu : NULL;
     int gpu_ok = gs ? gs->src == m->verts && gs->map[gs->n - 1] < nbones && model_max_bone(m) < nbones : m->gpu == GS_PLAIN && nbones <= GPU_BONES && model_max_bone(m) < nbones;
-    if (g_gpu_skin && gpu_ok && !g_skin_tint && g_skin_alpha == 255 && nbones > 0 && g_dbg != 5) {
+    if (g_gpu_skin && gpu_ok && !g_skin_tint && !g_blush && g_skin_alpha == 255 && nbones > 0 && g_dbg != 5) {
         set_mv(world);
         set_scale(1.0f / (f32)(1 << h->pos_frac), 1.0f / (f32)(1 << h->uv_frac));
         set_attr(0);
@@ -666,7 +668,7 @@ void r_draw_skinned(const Model *m, const Mat4 *world, const Mat4 *bones, int nb
         return;
     }
     /* the pose's fingerprint: the bone matrices (+ model, tint) */
-    u32 hash = (2166136261u ^ (u32)(uintptr_t)m ^ g_skin_tint * 16777619u) + g_skin_alpha * 2654435761u;
+    u32 hash = (2166136261u ^ (u32)(uintptr_t)m ^ g_skin_tint * 16777619u) + g_skin_alpha * 2654435761u + (g_blush ? 0x9e3779b1u : 0u);
     {
         const u32 *bw = (const u32 *)bones;
         int nw = MIN(nbones, 64) * 16;
@@ -713,6 +715,7 @@ void r_draw_skinned(const Model *m, const Mat4 *world, const Mat4 *bones, int nb
         } else {
             memcpy(o[i].c, v->rgba, 4);
             if (g_skin_alpha < 255) o[i].c[3] = (u8)(v->rgba[3] * g_skin_alpha / 255);
+            if (g_blush && r_blush_has(g_blush, v->bone)) o[i].c[1] = (u8)(o[i].c[1] * SKIN_BLUSH_G), o[i].c[2] = (u8)(o[i].c[2] * SKIN_BLUSH_B);
         }
     }
     GSPGPU_FlushDataCache(o, h->nverts * sizeof(SkinVert));

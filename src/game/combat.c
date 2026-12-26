@@ -612,11 +612,13 @@ void combat_molotov(Combat *c, Vec3 from, Vec3 to) {
     c->molo[k].v = v3(dx / T, (to.y - from.y + 0.5f * G * T * T) / T, dz / T);
     c->molo[k].t = 4.0f;
 }
-void combat_npc_flame(Combat *c, Vec3 a, Vec3 b) {
+static void any_flame(Combat *c, Vec3 a, Vec3 b, f32 w) {
     int q = 0;
-    for (int k = 1; k < 4; k++) if (c->nf_t[k] < c->nf_t[q]) q = k;
-    c->nf_a[q] = a, c->nf_b[q] = b, c->nf_t[q] = 0.6f;
+    for (int k = 1; k < 8; k++) if (c->nf_t[k] < c->nf_t[q]) q = k;
+    c->nf_a[q] = a, c->nf_b[q] = b, c->nf_t[q] = 0.6f, c->nf_w[q] = w;
 }
+void combat_npc_flame(Combat *c, Vec3 a, Vec3 b) { any_flame(c, a, b, 1.0f); }
+void combat_thin_flame(Combat *c, Vec3 a, Vec3 b) { any_flame(c, a, b, 0.42f); }
 
 void combat_tracer(Combat *c, Vec3 a, Vec3 b) {
     int i = c->ntr < MAX_TRACERS ? c->ntr++ : 0;
@@ -842,6 +844,7 @@ int combat_shop(Combat *c, int up, int down, int buy) {
 }
 
 void combat_damage(Combat *c, f32 dmg) {
+    if (TESTENV("BRW_NOHURT")) return; /* test: nothing hurts him */
     if (c->dead_t > 0 || c->in_menu || c->safe_t > 0 || c->title) return;
     if (c->armor > 0) { /* 16-12: the armour takes the whole hit (even the one that breaks it) */
         c->armor -= dmg;
@@ -888,7 +891,7 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
     c->car_hurt_t -= dt;
     c->cool -= dt;
     c->flame_t -= dt;
-    for (int q = 0; q < 4; q++) c->nf_t[q] -= dt;
+    for (int q = 0; q < 8; q++) c->nf_t[q] -= dt;
     c->msg_t -= dt;
     c->hurt_t -= dt;
     c->armor_hurt_t -= dt;
@@ -1518,14 +1521,15 @@ void combat_draw(Combat *c, const Actor *hero, int on_foot, const Peds *ps, f32 
         }
         if (g_smoke) { f32 rs = fmodf(time * 1.8f, 1.0f); draw_scaled(g_smoke, v3_add(c->flame_b, v3(0, 1.5f + rs * 3.0f, 0)), 1.4f + rs, 1.2f, 1.4f + rs); }
     }
-    for (int q = 0; q < 4 && g_fire; q++) /* round 62: a soldier's flamethrower (shorter, the same blobs) */
+    for (int q = 0; q < 8 && g_fire; q++) /* round 62: a soldier's flamethrower (shorter, the same blobs) */
         if (c->nf_t[q] > 0) {
             Vec3 d = v3_sub(c->nf_b[q], c->nf_a[q]);
             f32 k = MIN(1.0f, c->nf_t[q] / 0.12f);
-            for (int i = 0; i < 8; i++) {
-                f32 t = fmodf((f32)i / 8.0f + time * 2.6f, 1.0f), s = (0.4f + t * 1.6f) * k * (1.0f + 0.25f * sinf(time * 23.0f + i * 1.7f));
+            int thin = c->nf_w[q] < 1.0f, nb = thin ? 18 : 8; /* (a long thin one: more, smaller blobs) */
+            for (int i = 0; i < nb; i++) {
+                f32 t = fmodf((f32)i / (f32)nb + time * 2.6f, 1.0f), s = (0.4f + t * (thin ? 1.1f : 1.6f)) * (thin ? 0.62f : 1.0f) * k * (1.0f + 0.25f * sinf(time * 23.0f + i * 1.7f));
                 Vec3 p = v3_add(c->nf_a[q], v3_scale(d, t));
-                p.y += t * t * 1.0f;
+                p.y += t * t * (thin ? 0.3f : 1.0f);
                 draw_scaled(g_fire, p, s, s * 0.85f, s);
             }
         }
@@ -2094,11 +2098,11 @@ menu:;
 #ifdef __3DS__
         f32 ms = sc * 0.9f; /* (the small screen: the messages were far too big) */
 #else
-        f32 ms = sc * 1.5f;
+        f32 ms = sc * 1.05f;
 #endif
         f32 mw = icon_text_width(c->msg, ms);
         if (mw > sw * 0.94f) ms *= sw * 0.94f / mw, mw = icon_text_width(c->msg, ms); /* (fits a 4:3 Wii / 3DS screen) */
-        r_quad2d((sw - mw) * 0.5f - 6 * sc, msg_y - 5 * sc, mw + 12 * sc, 7.5f * ms + 10 * sc, 0, 0, 0, 0, 0, 0x000000b0);
-        icon_text_draw(c->msg, (sw - mw) * 0.5f, msg_y, ms, 0xffffffff);
+        r_quad2d((sw - mw) * 0.5f - 6 * sc, msg_y - 3 * sc, mw + 12 * sc, 7.5f * ms + 6 * sc, 0, 0, 0, 0, 0, 0x00000050);
+        icon_text_draw(c->msg, (sw - mw) * 0.5f, msg_y, ms, 0xffffffc0);
     }
 }

@@ -154,7 +154,8 @@ def build_apk(sdk, jdk, abis, version, data):
     flat = os.path.join(tmp, "res.zip")
     run([exe(os.path.join(bt, "aapt2")), "compile", "--dir", os.path.join(ROOT, "android", "res"), "-o", flat])
     unsigned = os.path.join(tmp, "unsigned.apk")
-    code = int(version.split(".")[0]) * 1000 + int(version.split(".")[1])
+    v = [int(x) for x in (version + ".0").split(".")[:3]]
+    code = (v[0] * 1000 + v[1]) * 100 + v[2]  # (must never go down: 1.0 and 1.1 were 1000 and 1001)
     assets = stage_assets(data)
     run([exe(os.path.join(bt, "aapt2")), "link", "-o", unsigned, "-I", os.path.join(plat, "android.jar"),
          "--manifest", os.path.join(ROOT, "android", "AndroidManifest.xml"), "--version-code", str(code),
@@ -255,7 +256,7 @@ def main():
     ap.add_argument("--emu", action="store_true", help="build x86 + x86_64 too (emulator)")
     ap.add_argument("--abi", action="append", help="only these ABIs")
     ap.add_argument("--serial", help="adb device (ip:port or serial)")
-    ap.add_argument("--version", default="%d.%d" % update_list.version()[:2], help="default: src/core/version.h")
+    ap.add_argument("--version", default=update_list.version()[0], help="default: src/core/version.h")
     ap.add_argument("--stick", help="a USB stick (drive or folder): the APK + RedbeardRacers/data1.cab + data1.hdr on it")
     ap.add_argument("--disc", default=os.path.join(ROOT, "temp", "LEGO Racers.iso"), help="the disc for --stick (.iso or folder)")
     ap.add_argument("--datadir", default=os.path.join(ROOT, "gamedata", "out", "pc"))

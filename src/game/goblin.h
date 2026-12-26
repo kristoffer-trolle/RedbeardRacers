@@ -11,6 +11,8 @@
 #define GOBLIN_EVERY 600.0  /* then every 10 min */
 
 void goblin_update(Play *p, f32 dt);
+/* his way out: which way to run from hero (mx, mz: a unit vector) - round walls, water and drops; returns 1 = jump now */
+int goblin_steer(const World *w, const Actor *a, Vec3 hero, f32 t, f32 dt, f32 *mx, f32 *mz);
 void goblin_draw(Play *p); /* his golden glow */
 
 #endif

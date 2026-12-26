@@ -50,9 +50,13 @@ typedef struct {
     int arrived;  /*   ... and stands still there */
     f32 side, side_to, side_t; /* going round something in its way (the cars with goal_on): this far to the right (+) / left (-) of its lane,
                                 * where that is heading, how long it stays there */
+    f32 shove, shove_t, knock_t; /* pushed by Redbeard's car: this far aside (+: right), how long yet, and since the last hard knock */
+    s8 shove_s;   /*   which way */
     u8 tries;     /*   how many times in a row (every other one: the other side) */
-    u8 tank;      /* the military's tank (military.c): goal slot 2; hardly slowed, never frozen or skidding, a blast takes TANK_BLAST */
+    f32 tank_yaw; /* a tank: its turret, against the hull */
+    u8 tank;      /* 2, 3: the army's against the zombies (outbreak.c), goal slots 4, 5. 1: the military's tank (military.c): goal slot 2; hardly slowed, never frozen or skidding, a blast takes TANK_BLAST */
     u8 gov;       /* 1: the governor's car, 2: the king's (governor.c) - the way home is goal slot 1 / 3 (the ambulance: slot 0) */
+    f32 eaten_t;  /* > 0: a zombie ate the driver (zombie.c): it stands there empty this long */
     s16 civ;      /* 1 + the car it was before that: again when it is recycled */
 } TrafficCar;
 
@@ -63,11 +67,10 @@ typedef struct Traffic {
     int allow_cr;  /* ... but pirates drive one when his own is gone / far away (set by the game) */
     int pirate_drv; /* carvis whose driver (bj, the blue-coat pirate) sits in those */
     int siren;      /* 18-12: he drives the police car (siren going): everyone near pulls over onto the pavement (set by the game) */
-    Vec3 goal[4];   /* 19-12: where the cars with goal_on are going (slot 0 the ambulance, 1 the governor, 2 the tank, 3 the king): road groad, sample gs; rdist = roads to go */
-    int groad[4];
-    f32 gs[4];
-    u8 rdist[4][16];
-    f32 tank_yaw; /* its turret, against the hull (military.c) */
+    Vec3 goal[6];   /* 19-12: where the cars with goal_on are going (slot 0 the ambulance, 1 the governor, 2 the tank, 3 the king, 4 and 5 the army): road groad, sample gs; rdist = roads to go */
+    int groad[6];
+    f32 gs[6];
+    u8 rdist[6][16];
 } Traffic;
 #define TANK_BLAST 10
 /* a blast / a fire: the end of an ordinary car */

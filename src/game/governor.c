@@ -10,6 +10,7 @@
 #include "icons.h"
 #include "atmos.h"
 #include "police.h"
+#include "military.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,9 +39,10 @@ enum { GV_WAIT, GV_GUARD, GV_ROAM, GV_FLEE, GV_HOME }; /* no car / round the for
 #define GOV_SHOT_CAR 0.6f /* ... and his car's */
 #define KING_ARROWS 3     /* the king: this many burning arrows at a time, in a fan */
 #define KING_FAN 0.13f    /* ... this far (radians) between them */
-#define KING_CD 2.4f
-#define KING_ARROW 1.6f   /* Redbeard's health per arrow */
-#define KING_ARROW_CAR 0.4f
+#define KING_CD 2.8f      /* his own cannon balls: between two */
+#define KING_TURN 1.7f    /* radians a second: his car turns on the spot to point the cannon */
+#define KING_HOLD 14.0f   /* stands shooting at most this long, then drives on for KING_REST */
+#define KING_REST 6.0f
 #define KING_REACH 60.0f
 enum { L_GOV, L_KING, NLORD };
 static const struct { const char *drv, *name, *beat; int fac, grp; double first; } k_lord[NLORD] = {
@@ -53,6 +55,7 @@ typedef struct {
     f32 shoot_t, mine_t, quiet_t, say_t, cruise;
     Vec3 home, post;
     f32 post_yaw;
+    f32 aim, warn, hold, rest; /* the king: his car turned this far from the road's way, the cannon about to go off, how long he has stood */
     Vec3 sh_a, sh_b[KING_ARROWS];
     f32 sh_t;
     int sh_n;
@@ -79,7 +82,7 @@ static void say(Play *p, VoiceSet *v, Vec3 at) {
 static void lord_init(Lord *L, const World *w) {
     int king = KIND(L) == L_KING;
     L->st = GV_WAIT, L->ti = -1, L->fig = -1, L->sh_t = 0;
-    L->pat = -1, L->looked = L->go_guard = L->again = L->mine_left = 0, L->first = 1;
+    L->aim = L->warn = L->hold = L->rest = 0, L->pat = -1, L->looked = L->go_guard = L->again = L->mine_left = 0, L->first = 1;
     L->vis = carvis_find(k_lord[KIND(L)].drv);
     L->home_ok = w->fort_on, L->home = w->fort_c, L->post = w->gov_post, L->post_yaw = w->gov_yaw;
     if (king) { /* (the castle's yard, where his car drives) */
@@ -252,36 +255,10 @@ static f32 seg_dist(Vec3 a, Vec3 b, Vec3 q) {
     Vec3 d = v3_sub(b, a), e = v3_sub(q, a);
     return v3_len(v3_sub(e, v3_scale(d, CLAMP(v3_dot(e, d) / (v3_dot(d, d) + 1e-3f), 0.0f, 1.0f))));
 }
-/* the king: three burning arrows (standing in the middle of the fan only one hits; close by, two or three) */
-static void king_volley(Play *p, Lord *L, Vec3 from, Vec3 to, int tgt, f32 dh) {
-    L->shoot_t = KING_CD;
-    if (play_rnd(0.0f, 1.0f) > 0.55f) to = v3_add(to, v3(play_rnd(-7.0f, 7.0f), 0, play_rnd(-7.0f, 7.0f))); /* (not always straight at him) */
-    fan(p->w, p->cmb, from, to, v3_len(v3_sub(to, from)) + 6.0f, L->sh_b);
-    L->sh_a = from, L->sh_n = KING_ARROWS, L->sh_t = SHOT_KING;
-    f32 near = CLAMP(1.0f - dh / 90.0f, 0.1f, 1.0f);
-    if (p->sfx->shot) snd_play(p->sfx->shot, 0.8f * near, 2.0f, play_pan_of(p, from), 0);
-    if (p->sfx->nvo[VG_KNG][1] && !L->said_atk) L->said_atk = 1, say(p, p->sfx->vo[VG_KNG][1], from);
-    Vec3 q = tgt == -1 ? v3_add(p->me, v3(0, 2.6f, 0)) : v3_add(p->peds->p[tgt].a.pos, v3(0, 2.6f, 0)), d = v3_sub(q, from);
-    int hits = 0;
-    for (int k = 0; k < KING_ARROWS; k++) hits += seg_dist(from, L->sh_b[k], q) < (tgt == -1 && p->pl->in_car ? 3.6f : 1.8f);
-    if (TESTENV("BRW_LOGGOV")) LOG("king: shoots at %s (%d arrows hit)", tgt == -1 ? "Redbeard" : "someone", hits);
-    if (!hits) return;
-    if (tgt == -1) {
-        if (p->pl->in_car) p->cmb->car_hp -= KING_ARROW_CAR * (f32)hits, p->cmb->car_hurt_t = 0.3f;
-        else combat_damage(p->cmb, KING_ARROW * (f32)hits);
-        return;
-    }
-    d.y = 0;
-    peds_npc_src = 1;
-    peds_hurt(p->peds, tgt, hits, v3_norm(d), 6.0f);
-    peds_npc_src = 0;
-}
-
-/* the governor's pistol, the king's burning arrows: Redbeard, else the nearest of his pirates in sight (Redbeard in his gang's
+/* who to shoot at: Redbeard, else the nearest of his pirates in sight (Redbeard in his gang's
  * clothes: whoever is after him instead) */
-static void shoot(Play *p, Lord *L, TrafficCar *c, f32 dt) {
-    int king = KIND(L) == L_KING, pal = peds_pal_fac(k_lord[KIND(L)].fac);
-    if ((L->shoot_t -= dt) > 0 || p->peds->hero_safe) return;
+static int pick(Play *p, const Lord *L, const TrafficCar *c, Vec3 *at) { /* -1: Redbeard, >= 0: this ped, -2: nobody in sight */
+    int pal = peds_pal_fac(k_lord[KIND(L)].fac);
     const World *w = p->w;
     Vec3 from = v3_add(c->pos, v3(0, 4.6f, 0));
     int tgt = -2;
@@ -302,9 +279,48 @@ static void shoot(Play *p, Lord *L, TrafficCar *c, f32 dt) {
         }
         if (tgt >= 0) to = v3_add(p->peds->p[tgt].a.pos, v3(0, 2.6f, 0));
     }
+    *at = to;
+    return tgt;
+}
+
+/* the king stops, turns his car to him and fires the cannon on it, straight ahead: a ball that can be dodged */
+static void king_cannon(Play *p, Lord *L, TrafficCar *c, int may, f32 dt) {
+    Vec3 to = v3(0, 0, 0);
+    int tgt = may && !p->peds->hero_safe && (L->rest -= dt) <= 0 ? pick(p, L, c, &to) : -2;
+    f32 want = 0;
+    L->shoot_t -= dt;
+    if (tgt != -2) {
+        want = military_wrap(atan2f(to.z - c->pos.z, to.x - c->pos.x) - atan2f(c->fwd.z, c->fwd.x));
+        c->stun = MAX(c->stun, 0.15f);
+        if ((L->hold += dt) > KING_HOLD) L->hold = 0, L->rest = KING_REST;
+    } else L->hold = MAX(0.0f, L->hold - dt), L->warn = 0;
+    f32 diff = military_wrap(want - L->aim);
+    if (L->aim != 0 || want != 0) {
+        L->aim = tgt == -2 && fabsf(L->aim) < KING_TURN * dt ? 0.0f : military_wrap(L->aim + CLAMP(diff, -KING_TURN * dt, KING_TURN * dt));
+        c->byaw = L->aim, c->bspin = 0;
+    }
+    if (tgt == -2) return;
+    f32 yaw = atan2f(c->fwd.z, c->fwd.x) + L->aim, dl = MAX(v3_dist_xz(to, c->pos) - 5.0f, 5.0f);
+    Vec3 dir = v3(cosf(yaw), 0, sinf(yaw)), from = v3_add(c->pos, v3_add(v3_scale(dir, 5.0f), v3(0, 3.0f, 0)));
+    if (L->warn > 0) {
+        L->sh_a = from; /* (the muzzle glows: lord_draw) */
+        if ((L->warn -= dt) > 0) return;
+        L->warn = 0, L->shoot_t = KING_CD;
+        dir.y = CLAMP((to.y - 1.0f - from.y) / dl, -0.45f, 0.45f);
+        military_ball(p, from, v3_norm(dir));
+        if (!L->said_atk && p->sfx->nvo[VG_KNG][1]) L->said_atk = 1, say(p, p->sfx->vo[VG_KNG][1], from);
+        if (TESTENV("BRW_LOGGOV")) LOG("king: fires his cannon at %s, %.0f away", tgt == -1 ? "Redbeard" : "someone", dl);
+    } else if (L->shoot_t <= 0 && fabsf(diff) < 0.1f) L->warn = 0.45f;
+}
+
+/* the governor's pistol */
+static void shoot(Play *p, Lord *L, TrafficCar *c, f32 dt) {
+    if ((L->shoot_t -= dt) > 0 || p->peds->hero_safe) return;
+    Vec3 to, from = v3_add(c->pos, v3(0, 4.6f, 0));
+    int tgt = pick(p, L, c, &to);
+    f32 dh = v3_dist_xz(c->pos, p->me);
     if (tgt == -2) { L->shoot_t = 0.4f; return; } /* (nobody in sight: look again soon) */
     L->shoot_t = GOV_SHOOT_CD;
-    if (king) { king_volley(p, L, from, to, tgt, dh); return; }
     int hit = play_rnd(0.0f, 1.0f) < 0.4f;
     Vec3 aim = hit ? to : v3_add(to, v3(play_rnd(-3.0f, 3.0f), play_rnd(-0.5f, 2.0f), play_rnd(-3.0f, 3.0f)));
     combat_tracer(p->cmb, from, aim);
@@ -381,15 +397,18 @@ static void lord_update(Play *p, Lord *L, f32 dt) {
     const char *th = king ? TESTENV("BRW_KING_HIT") : TESTENV("BRW_GOV_HIT"); /* test */
     if (th && p->frame == atoi(th)) c->hp--, LOG("%s test: his car hit", NAME(L));
     if (TESTENV("BRW_LOGGOV") && p->frame % 300 == 0) LOG("%s: state %d at %.0f %.0f road %d v %.1f goal %d arrived %d", NAME(L), L->st, c->pos.x, c->pos.z, c->road, c->speed, c->goal_on, c->arrived);
+    if (king && TESTENV("BRW_KING_FACE") && p->frame == atoi(TESTENV("BRW_KING_FACE"))) /* test: Redbeard beside his car */
+        p->pl->hero.pos = v3_add(c->pos, v3_add(v3_scale(c->fwd, 12.0f), v3(-c->fwd.z * 22.0f, 2.0f, c->fwd.x * 22.0f)));
     int hit = c->hp < L->last_hp;
     L->last_hp = c->hp;
     if (hit) L->quiet_t = 0;
     if (hit && v3_dist_xz(c->pos, p->me) < 90.0f) peds_fac_grudge(k_lord[KIND(L)].fac);
     if (v3_dist_xz(c->pos, p->me) < GOV_SAY_R * 1.5f) { if (L->say) vb_urgent(L->say); if (L->atk) vb_urgent(L->atk); if (L->hit) vb_urgent(L->hit); } /* (his lines ready) */
     if ((L->say_t -= dt) <= 0) { L->say_t = play_rnd(14.0f, 24.0f); if (L->st == GV_ROAM) say(p, L->say, c->pos); }
+    if (king) king_cannon(p, L, c, L->st != GV_FLEE, dt);
     switch (L->st) {
     case GV_GUARD:
-        shoot(p, L, c, dt);
+        if (!king) shoot(p, L, c, dt);
         if (hit) say(p, L->hit, c->pos), L->mine_left = king ? 0 : 6, L->mine_t = 0.4f; /* (hit at the fort: a few mines behind him) */
         if (L->mine_left > 0 && c->speed > 3.0f && (L->mine_t -= dt) <= 0) L->mine_left--, L->mine_t = GOV_MINE_EVERY, drop_mine(v3_sub(c->pos, v3_scale(c->fwd, 7.0f)), 0);
         if ((L->t -= dt) <= 0 && v3_dist_xz(c->pos, p->me) > 220.0f && L->mine_left <= 0) { /* out on the roads (nobody sees him change) */
@@ -402,7 +421,7 @@ static void lord_update(Play *p, Lord *L, f32 dt) {
         }
         break;
     case GV_ROAM:
-        shoot(p, L, c, dt);
+        if (!king) shoot(p, L, c, dt);
         if (hit) { /* hit: off home, slowly, by the roads */
             say(p, L->hit, c->pos);
             c->cruise = GOV_FLEE_CRUISE;
@@ -412,8 +431,7 @@ static void lord_update(Play *p, Lord *L, f32 dt) {
         }
         break;
     case GV_FLEE:
-        if (king) shoot(p, L, c, dt); /* (no mines: he shoots behind him all the way) */
-        else if (c->speed > 3.0f && (L->mine_t -= dt) <= 0) {
+        if (!king && c->speed > 3.0f && (L->mine_t -= dt) <= 0) {
             L->mine_t = GOV_MINE_EVERY;
             drop_mine(v3_sub(c->pos, v3_scale(c->fwd, 7.0f)), 0);
         }
@@ -425,7 +443,7 @@ static void lord_update(Play *p, Lord *L, f32 dt) {
         }
         break;
     case GV_HOME:
-        shoot(p, L, c, dt);
+        if (!king) shoot(p, L, c, dt);
         if ((L->quiet_t += dt) > GOV_QUIET) {
             traffic_goal_off(t, L->ti);
             c->cruise = L->cruise;
@@ -463,6 +481,7 @@ void governor_hijacked(Peds *ps, Traffic *t, int ti, Vec3 out) {
     side.y = 0;
     int pi = peds_angry_driver(ps, out, v3_norm(side), k_lord[KIND(L)].drv, 1);
     if (pi >= 0) ps->p[pi].brawl_t = 20.0f;
+    L->aim = L->warn = L->hold = 0;
     L->again = 1;
     L->st = GV_WAIT, L->t = GOV_AGAIN, L->ti = -1;
     LOG("%s: Redbeard took his car", NAME(L));
@@ -529,10 +548,12 @@ int governor_own_mine(Play *p) {
     return 1;
 }
 
-void governor_car_glow(Vec3 car, f32 now) {
+void governor_car_glow(Vec3 car, f32 now, int king) { /* white; the king's blue */
     f32 pulse = 0.85f + 0.15f * sinf(now * 3.0f);
-    atmos_wglow(v3_add(car, v3(0, 2.6f, 0)), 10.5f * pulse, 0.85f, 260.0f);
-    atmos_wglow(v3_add(car, v3(0, 2.2f, 0)), 5.5f * pulse, 1.0f, 200.0f);
+    void (*glow)(Vec3, f32, f32, f32) = king ? atmos_bglow : atmos_wglow;
+    glow(v3_add(car, v3(0, 2.6f, 0)), (king ? 13.0f : 10.5f) * pulse, king ? 1.0f : 0.85f, 260.0f);
+    if (king) glow(v3_add(car, v3(0, 3.4f, 0)), 9.0f * pulse, 1.0f, 240.0f);
+    glow(v3_add(car, v3(0, 2.2f, 0)), 5.5f * pulse, 1.0f, 200.0f);
 }
 
 /* shots in the air: the flash at the muzzle, a burning ball with a tail for each */
@@ -548,7 +569,8 @@ static void lord_draw(const Play *p, const Lord *L, f32 t) {
     if (L->st != GV_WAIT && L->ti >= 0 && p->traffic && L->ti < p->traffic->n && p->traffic->cars[L->ti].active && p->traffic->cars[L->ti].gov == KIND(L) + 1) {
         Vec3 c = v3_add(p->traffic->cars[L->ti].pos, p->traffic->cars[L->ti].boff);
         if (v3_dist_xz(c, p->eye) < 280.0f) {
-            governor_car_glow(c, t);
+            governor_car_glow(c, t, KIND(L) == L_KING);
+            if (L->warn > 0) atmos_yglow(L->sh_a, 1.0f + 5.0f * (0.45f - L->warn), 1.0f, 260.0f);
             if (M.m_crown) {
                 f32 cs = cosf(t * 1.6f) * 1.5f, sn = sinf(t * 1.6f) * 1.5f;
                 Mat4 cm = {{cs, 0, -sn, 0, 0, 1.5f, 0, 0, sn, 0, cs, 0, c.x, c.y + 8.6f + 0.3f * sinf(t * 2.4f), c.z, 1}};
@@ -556,7 +578,7 @@ static void lord_draw(const Play *p, const Lord *L, f32 t) {
             }
         }
     }
-    if (L->sh_t > 0) burning(L->sh_a, L->sh_b, L->sh_n, 1.0f - L->sh_t / (KIND(L) == L_KING ? SHOT_KING : SHOT_T));
+    if (L->sh_t > 0) burning(L->sh_a, L->sh_b, L->sh_n, 1.0f - L->sh_t / SHOT_T);
 }
 
 void governor_draw(const Play *p) {

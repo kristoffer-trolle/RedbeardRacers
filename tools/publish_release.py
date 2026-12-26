@@ -1,10 +1,10 @@
 """Puts dist/<version>/ (tools/make_release.py) on GitHub and takes the older releases away. Everything must be committed first.
 
-    python -I tools/publish_release.py ["what is new, one line"]
+    python -I tools/publish_release.py ["what is new, one line"] [--pc]
 
 1. pushes main, makes the release <version> with every file of dist/<version>/ (a draft until all files are up and have the right size)
 2. commits update.txt in the repository's root and pushes it: from now on the games out there find the update
-3. deletes the older releases and their tags
+3. deletes the older releases and their tags (--pc, made with make_release.py --pc: they stay - the other systems' files are there)
 Signs in with what git itself uses for github.com (git credential)."""
 import json
 import os
@@ -47,12 +47,16 @@ def call(method, url, body=None, kind="application/json"):
 
 def main():
     global TOKEN
-    ver = "%d.%d" % update_list.version()[:2]
+    pc = "--pc" in sys.argv
+    note = [a for a in sys.argv[1:] if a != "--pc"]
+    ver = update_list.version()[0]
     d = os.path.join(ROOT, "dist", ver)
     if git("status", "--porcelain"):
         sys.exit("commit everything first")
     if ("version " + ver) not in open(os.path.join(d, "update.txt"), encoding="ascii").read().split("\n"):
         sys.exit("dist/%s is not that version" % ver)
+    if pc != (not os.path.exists(os.path.join(d, "wii-boot.dol"))):
+        sys.exit("dist/%s and --pc do not fit" % ver)
     TOKEN = token()
     if call("GET", API)["private"]:
         sys.exit("the repository is private: the games can't read update.txt or the files")
@@ -61,7 +65,7 @@ def main():
         sys.exit("release %s is out already - count src/core/version.h up" % ver)
     git("push", "origin", "main")
     rel = call("POST", API + "/releases", {"tag_name": ver, "target_commitish": git("rev-parse", "HEAD"), "name": "Redbeard Racers " + ver,
-                                          "body": sys.argv[1] if len(sys.argv) > 1 else "", "draft": True})
+                                          "body": note[0] if note else "", "draft": True})
     for f in sorted(os.listdir(d)):
         if f == "update.txt":
             continue
@@ -75,7 +79,7 @@ def main():
     git("add", "update.txt")
     git("commit", "-m", "Release " + ver)
     git("push", "origin", "main")
-    for r in old:
+    for r in [] if pc else old:
         call("DELETE", API + "/releases/%d" % r["id"])
         if not r["draft"]:
             call("DELETE", API + "/git/refs/tags/" + r["tag_name"])

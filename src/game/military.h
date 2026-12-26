@@ -17,6 +17,9 @@ int military_due(const double *t, int n, double now); /* t: the times of the las
 void military_init(Arena *a);
 void military_update(Play *p, f32 dt);
 void military_draw(const Play *p);
+f32 military_wrap(f32 a);        /* an angle within -pi..pi */
+void military_shell(Play *p, const TrafficCar *c, Vec3 to); /* c's gun fires at a zombie there: nobody else is hurt */
+void military_ball(Play *p, Vec3 at, Vec3 dir); /* the king's cannon (governor.c): hurts Redbeard less than the tank, never the knights */
 void military_hud(const Play *p, int sw, int sh, f32 sc);
 int military_vis(void);          /* the tank's CarVis (-1: none) */
 int military_is_tank(int vis);

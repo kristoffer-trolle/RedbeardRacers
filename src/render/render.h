@@ -40,6 +40,11 @@ extern void (*g_rcap)(const struct Model *m, const Mat4 *world, const Mat4 *bone
 void r_capture(const char *path); /* 20-12 (test, PC only): the triangles drawn until r_capture(NULL) go to this text file (world space) */
 /* the next r_draw_skinned calls are drawn in this colour (shading kept from the vertex colours, no textures); 0 = off */
 void r_skin_tint(u32 rgb);
+/* the next r_draw_skinned calls: the vertices on these bones (a bit each) glow red, textures kept (a hot face); 0 = off */
+void r_skin_blush(unsigned long long bones);
+#define SKIN_BLUSH_G 0.36f
+#define SKIN_BLUSH_B 0.42f
+static inline int r_blush_has(unsigned long long mask, int bone) { return bone < 64 && ((mask >> bone) & 1); }
 /* the next skinned draws see-through: vertex alpha x a/255, no depth writes (255 = normal). Round 47k: the ultra soldier
  * between the camera and Redbeard. */
 void r_skin_alpha(u8 a);

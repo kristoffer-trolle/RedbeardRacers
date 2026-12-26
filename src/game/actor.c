@@ -1287,6 +1287,10 @@ void actor_draw_tilted(Actor *a, f32 roll, f32 lift) {
         int e = a->blink_timer < 0 ? EXPR_BLINK : a->expr;
         if (a->face_tex[e]) a->model->tex[a->face_mat] = a->face_tex[e];
     }
+    unsigned long long blush = 0; /* the head's bones, when it is not our own head */
+    if (a->hot && !tint_on && !draw_head && a->face_mat >= 0)
+        for (int q = 0; q < a->model->h->nparts; q++)
+            if (a->model->parts[q].mat == a->face_mat && a->model->parts[q].count) blush |= 1ull << (a->model->verts[a->model->idx[a->model->parts[q].first]].bone & 63);
     if (a->upper) { /* legs of this figure + a driver's upper body on the hips */
         static Mat4 tmp[MAX_BONES];
         Vec3 hip = v3(a->bones[a->b_root].m[12], a->bones[a->b_root].m[13], a->bones[a->b_root].m[14]);
@@ -1338,7 +1342,11 @@ void actor_draw_tilted(Actor *a, f32 roll, f32 lift) {
                         r_draw_skinned(draw_model, &m, part, a->skel->nbones);
                         if (lg) r_skin_tint(0);
                     }
-                } else r_draw_skinned(draw_model, &m, bones, a->skel->nbones);
+                } else {
+                    if (blush) r_skin_blush(blush);
+                    r_draw_skinned(draw_model, &m, bones, a->skel->nbones);
+                    r_skin_blush(0);
+                }
             }
         if (draw_head && pass == want_head) { /* the minifig head on the helmet bone: 1.5 x (the face 0.2 .. 1.0 up the bone, looking along +x) */
             f32 hs = (a->head_raw ? 1.0f : 1.5f) * (a->head_s > 0 ? a->head_s : 1.0f);
@@ -1351,8 +1359,10 @@ void actor_draw_tilted(Actor *a, f32 roll, f32 lift) {
             static Mat4 one = {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
             Mat4 hdm = hm;
             if (a->head_capsp && a->cap_xf_ok && a->head_raw) hdm = m4_mul(&hm, &a->cap_xf); /* (24-12: as the cap below) */
+            if (a->hot && !tint_on) r_skin_blush(1);
             r_draw_skinned(a->head, &hdm, &one, 1); /* (not r_draw_model: on PC its display list has the texture baked in -
                                                     * every head showed the same face) */
+            r_skin_blush(0);
             a->head->tex[0] = keep;
             if (a->cap && !a->alpha) { /* round 69: the cap (hidden while see-through, like the weapons) */
                 Mat4 cm = hm;

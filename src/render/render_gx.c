@@ -431,6 +431,8 @@ void r_end_2d(void) {
 
 static u32 g_skin_tint;
 void r_skin_tint(u32 rgb) { g_skin_tint = rgb; }
+static unsigned long long g_blush;
+void r_skin_blush(unsigned long long bones) { g_blush = bones; }
 static u8 g_skin_alpha = 255;
 void r_skin_alpha(u8 a) { g_skin_alpha = a; }
 
@@ -439,10 +441,10 @@ void r_draw_skinned(const Model *m, const Mat4 *world, const Mat4 *bones, int nb
     gx_dirty();
     const GXModel *g = (const GXModel *)m->gpu;
     const BrmHeader *h = m->h;
-    u32 need = (u32)ALIGN_UP(h->nverts * 12, 32) + (g_skin_tint || g_skin_alpha < 255 ? (u32)ALIGN_UP(h->nverts * 4, 32) : 0);
+    u32 need = (u32)ALIGN_UP(h->nverts * 12, 32) + (g_skin_tint || g_blush || g_skin_alpha < 255 ? (u32)ALIGN_UP(h->nverts * 4, 32) : 0);
     if (!g) return;
-    int want_col = g_skin_tint || g_skin_alpha < 255;
-    u32 hash = (2166136261u ^ (u32)(uintptr_t)m ^ g_skin_tint * 16777619u) + g_skin_alpha * 2654435761u;
+    int want_col = g_skin_tint || g_blush || g_skin_alpha < 255;
+    u32 hash = (2166136261u ^ (u32)(uintptr_t)m ^ g_skin_tint * 16777619u) + g_skin_alpha * 2654435761u + (g_blush ? 0x9e3779b1u : 0u);
     {
         const u32 *bw = (const u32 *)bones;
         int nw = MIN(nbones, 64) * 16;
@@ -485,10 +487,11 @@ void r_draw_skinned(const Model *m, const Mat4 *world, const Mat4 *bones, int nb
         Vec3 p = m4_point(&bones[v->bone < nbones ? v->bone : 0], v3(v->pos[0] * ps, v->pos[1] * ps, v->pos[2] * ps));
         pos[i * 3] = p.x; pos[i * 3 + 1] = p.y; pos[i * 3 + 2] = p.z;
     }
-    if (!g_skin_tint && g_skin_alpha < 255) { /* see-through: the colours with less alpha */
+    if (!g_skin_tint && (g_blush || g_skin_alpha < 255)) { /* see-through: the colours with less alpha */
         for (u32 i = 0; i < h->nverts; i++) {
             memcpy(&col[i * 4], m->verts[i].rgba, 4);
             col[i * 4 + 3] = (u8)(col[i * 4 + 3] * g_skin_alpha / 255);
+            if (g_blush && r_blush_has(g_blush, m->verts[i].bone)) col[i * 4 + 1] = (u8)(col[i * 4 + 1] * SKIN_BLUSH_G), col[i * 4 + 2] = (u8)(col[i * 4 + 2] * SKIN_BLUSH_B);
         }
     }
     if (g_skin_tint) { /* slime: the vertex colour's brightness times the tint, no textures */

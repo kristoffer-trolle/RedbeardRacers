@@ -6,6 +6,9 @@
 #include <string.h>
 
 #include "render.h"
+#ifdef BRW_GFX
+#include "gfx.h"
+#endif
 #include "font_menu.h"
 
 /* each glyph: 7 rows, low 5 bits used, MSB of the 5 = leftmost pixel */
@@ -96,6 +99,9 @@ void font_init(void) {
         g_slot[(u8)g_glyphs[i].c] = (u8)(i + 1);
     }
     g_font_tex = r_texture_create_rgba(TEX_W, TEX_H, rgba);
+#ifdef BRW_GFX
+    gfx_texture_ui(g_font_tex);
+#endif
     cjk_menu_glyphs();
 }
 
@@ -151,6 +157,9 @@ int font_cjk_load(const u8 *b, int len, u8 *scratch, size_t scratch_size) {
     }
     g_cjk_n = n, g_cjk_w = w, g_cjk_h = h, g_cjk_cols = cols;
     g_cjk_tex = r_texture_create_rgba(w, h, scratch);
+#ifdef BRW_GFX
+    gfx_texture_ui(g_cjk_tex);
+#endif
     return g_cjk_tex != 0;
 }
 

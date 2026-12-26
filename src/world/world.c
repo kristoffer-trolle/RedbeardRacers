@@ -12,7 +12,7 @@
 #define SMALL_DIST 160.0f /* small things (props, lamps, fences) are only drawn this near (3DS: fewer draw calls) */
 #define MID_DIST 200.0f   /* 3DS: medium things too (the palms: 4-5 parts each, ~170 draw calls a frame) */
 #else
-#define SMALL_DIST 340.0f
+#define SMALL_DIST (max_dist > 700.0f ? max_dist * 0.57f : 340.0f) /* (the PC: the view distance can be chosen) */
 #define MID_DIST 1e9f
 #endif
 

@@ -60,6 +60,7 @@ void atmos_yglow(Vec3 p, f32 size, f32 k, f32 range); /* 19-12: the same in yell
 void atmos_yglow_line(Vec3 a, Vec3 b, f32 width, f32 k, f32 range);
 void atmos_wglow(Vec3 p, f32 size, f32 k, f32 range); /* white (Governor Broadside's car) */
 void atmos_rpool(Vec3 p, f32 r);                      /* ... and his red light on the ground round him */
+void atmos_bglow(Vec3 p, f32 size, f32 k, f32 range); /* blue (the king's car) */
 void atmos_oglow_flush(void);
 
 #endif

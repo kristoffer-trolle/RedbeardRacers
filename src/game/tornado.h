@@ -6,8 +6,8 @@
 
 #include "play.h"
 
-#define TORNADO_R 9.0f      /* people within this of him (on foot) */
-#define TORNADO_CAR_R 12.0f /* cars */
+#define TORNADO_R 18.0f     /* people within this of him (on foot) */
+#define TORNADO_CAR_R 24.0f /* cars */
 
 void tornado_init(Arena *a, const char *root);
 void tornado_update(Play *p, f32 dt);

@@ -16,9 +16,10 @@ KEY = os.path.join(ROOT, "local", "update", "sign_key.pem")
 
 
 def version():
+    """("1.1.1", disc) - "1.1" when the patch is 0"""
     s = open(os.path.join(ROOT, "src", "core", "version.h"), encoding="utf-8").read()
-    ma, mi, di = (int(re.search(r"#define %s (\d+)" % k, s).group(1)) for k in ("BRW_VER_MAJOR", "BRW_VER_MINOR", "BRW_DISC"))
-    return ma, mi, di
+    ma, mi, pa, di = (int(re.search(r"#define %s (\d+)" % k, s).group(1)) for k in ("BRW_VER_MAJOR", "BRW_VER_MINOR", "BRW_VER_PATCH", "BRW_DISC"))
+    return "%d.%d" % (ma, mi) + (".%d" % pa if pa else ""), di
 
 
 def openssl():

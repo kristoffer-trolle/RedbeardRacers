@@ -6,7 +6,7 @@
 #include "lang.h"
 #include "../render/render.h"
 
-static const char *k_names[] = {"PISTOL", "AMMO", "HEART", "MINIGUN", "X", "PIRATE", "HELI", "GOLD", "POLICE", "CAR", "FIRE", "OK", "FIST", "SWORD", "BOW", "LASER", "BAZOOKA", "MUSKET", "SLIME", "ICE", "CHEST", "CANNON", "DRAGON", "BUILD", "UP", "DOWN", "FUEL", "SKULL", "STAR", "SAW", "HAT", "FACE", "SHIRT", "LEGS", "MOD", "BOLT", "BOTTLE", "CLOCK", "BANANA", "BRICK", "WARN", "TRASH", "LEFT", "RIGHT", "TURN", "BACK", "ALIEN", "UFO", "ANCHOR", "TREE", "HOOK", "SNAKE", "HELMET", "SHIELD", "CLOVER", "VOLCANO", "METEOR", "CASTLE", "PARROT", "PYRAMID", "ROCKET", "CROWN", "FLAG", "SPHINX", "NOTE", "MUMMY", "WHIP", "WITCH", "BTRON", "ISLAND", "RADIO", "BURGER", "ARMOR", "TOILET", "SINK", "URINAL", "BAT", "PEN", "BRUSH", "PAINT", "KNIGHT", "SAFE", "TANK", "CONE", "WHEEL", "TORNADO"};
+static const char *k_names[] = {"PISTOL", "AMMO", "HEART", "MINIGUN", "X", "PIRATE", "HELI", "GOLD", "POLICE", "CAR", "FIRE", "OK", "FIST", "SWORD", "BOW", "LASER", "BAZOOKA", "MUSKET", "SLIME", "ICE", "CHEST", "CANNON", "DRAGON", "BUILD", "UP", "DOWN", "FUEL", "SKULL", "STAR", "SAW", "HAT", "FACE", "SHIRT", "LEGS", "MOD", "BOLT", "BOTTLE", "CLOCK", "BANANA", "BRICK", "WARN", "TRASH", "LEFT", "RIGHT", "TURN", "BACK", "ALIEN", "UFO", "ANCHOR", "TREE", "HOOK", "SNAKE", "HELMET", "SHIELD", "CLOVER", "VOLCANO", "METEOR", "CASTLE", "PARROT", "PYRAMID", "ROCKET", "CROWN", "FLAG", "SPHINX", "NOTE", "MUMMY", "WHIP", "WITCH", "BTRON", "ISLAND", "RADIO", "BURGER", "ARMOR", "TOILET", "SINK", "URINAL", "BAT", "PEN", "BRUSH", "PAINT", "KNIGHT", "SAFE", "TANK", "CONE", "WHEEL", "TORNADO", "TACO", "ZOMBIE"};
 static const char *k_pic[][10] = {
     {"..........", ".kkkkkkkk.", ".kggggggkk", ".kkkkkkkk.", "....kbbk..", "....kbbk..", "...kbbbk..", "...kbbk...", "...kkkk...", ".........."},
     {"..........", "..y...y...", ".yyy.yyy..", ".yyy.yyy..", ".yyy.yyy..", ".yyy.yyy..", ".bbb.bbb..", ".bbb.bbb..", "..........", ".........."},
@@ -94,6 +94,8 @@ static const char *k_pic[][10] = {
     {"....r.....", "...bbbb...", "..wwwwww..", "..wwwwww..", ".pppppppp.", ".pppppppp.", "..oyoyoy..", "...oyoy...", "....oy....", "....o....."}, /* CONE */
     {"...gggg...", ".gggggggg.", ".ggkyykgg.", "ggkyyyykgg", "ggyywwyygg", "ggyywwyygg", "ggkyyyykgg", ".ggkyykgg.", ".gggggggg.", "...gggg..."}, /* WHEEL */
     {"wwwwwwwwww", "lwwccwwwwl", ".gllllllg.", ".wwwwwccw.", "..gllllg..", "..wwccw...", "...glllg..", "...wwcw...", "....gg....", ".....w...."}, /* TORNADO */
+    {"..........", "...G.r.G..", "..GrGyGrG.", ".oyyyyyyyo", "oyyyyyyyyy", "oyyyyoyyyy", "yyoyyyyyyy", "yyyyyyyoyy", "yyyyyyyyyy", ".........."}, /* TACO */
+    {"..GGGGGG..", ".GGGGGGGG.", "GkkGGGGkkG", "GkrkGGkrkG", "GkkGGGGkkG", "GGGGGGGGGG", ".GGkkkkGG.", ".GkwkkwkG.", "..GkkkkG..", "...GGGG..."}, /* ZOMBIE */
 };
 enum { NICONS = (int)(sizeof k_names / sizeof k_names[0]) };
 /* (round 58: SAW had a name but no picture - drawing it read past the table and the game crashed when the saw was picked up) */

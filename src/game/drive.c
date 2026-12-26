@@ -65,6 +65,9 @@
 #include "bossarrow.h"
 #include "chief.h"
 #include "goblin.h"
+#include "zombie.h"
+#include "outbreak.h"
+#include "taco.h"
 #include "race.h"
 #include "gunn.h"
 #include "safe.h"
@@ -91,7 +94,13 @@
 #endif
 static int g_pause_shot; /* 3DS: a screenshot this frame (L in the pause) */ /* (3DS: a slower GPU and CPU - and a small screen: the fog closes in sooner) */
 #else
+#ifdef BRW_GFX
+#include "gfxmenu.h"
+#include "../render/gfx.h"
+#define VIEW_DIST gfx_view()
+#else
 #define VIEW_DIST 600.0f
+#endif
 #endif
 #define FOG_START 10.0f
 #define ENTER_RANGE 9.0f
@@ -765,7 +774,7 @@ int drive_run(GameCtx *g) {
                 }
             }
         X.cr_t = 8.0f;
-        static const char *vg_name[VG_COUNT] = {"pir", "isl", "adm", "kng", "skl", "spc", "kni", "bas", "str", "mys", "shp", "dem", "pol", "bmb", "rob", "hex", "skd", "gun", "bcm", "bcf"};
+        static const char *vg_name[VG_COUNT] = {"pir", "isl", "adm", "kng", "skl", "spc", "kni", "bas", "str", "mys", "shp", "dem", "pol", "bmb", "rob", "hex", "skd", "gun", "bcm", "bcf", "zom"};
         /* round 69e: the spoken lines stream (voicebank.h): one line per set now, the rest while playing */
 #if defined(__3DS__) && !defined(BRW_N3DS)
         vb_init(a, g->root, 2560u << 10); /* (16-12: 3.5 MB -> 2.5 MB: room for the island) */
@@ -872,6 +881,7 @@ int drive_run(GameCtx *g) {
     burger_init(a); /* 16-12: MC PIRAT */
     MEMMAP("burger_init");
     toilet_init(a); /* 16-12: the public toilet */
+    zombie_init(), outbreak_init(), taco_init(a, g->root);
     MEMMAP("toilet_init");
     gym_init(a); /* 18-12: PIRATFITNESS */
     MEMMAP("gym_init");
@@ -1043,7 +1053,7 @@ int drive_run(GameCtx *g) {
         plat_poll(&in);
         double wall = plat_time();
         f32 dt = (f32)(wall - last);
-        if (g->shot) dt = 1.0f / 60.0f; /* test runs: fixed step, reproducible */
+        if (g->shot) dt = TESTENV("BRW_HZ") ? 1.0f / (f32)atof(TESTENV("BRW_HZ")) : 1.0f / 60.0f; /* test runs: fixed step, reproducible */
         last = wall;
         dt = CLAMP(dt, 0.001f, 1.0f / 20.0f);
         title_input(&in, dt); /* 18-12: the title screen takes the input (a key: down to him, the game starts) */
@@ -1074,6 +1084,11 @@ int drive_run(GameCtx *g) {
 #ifdef __3DS__
             if (in.pressed & BTN_R) g_pause_shot = 1;
             if ((in.pressed & BTN_HELP) && plat_getenv("BRW_C3D_TEST")) r_debug_mode(r_debug_mode(-1) + 1); /* round 62: Select in the pause = next render test mode */ /* 3DS: L in the pause = a screenshot of the game (without the pause screen) on the SD card */
+#endif
+#ifdef BRW_GFX
+            if (TESTENV("BRW_GFXMENU") && frame_no == 62) gfxmenu_show(1); /* test */
+            if (gfxmenu_open()) gfxmenu_input(&in), in.pressed = 0;
+            else if (in.pressed & BTN_HELP) gfxmenu_show(1), in.pressed = 0;
 #endif
             if (in.pressed & (BTN_Y | (wiimote ? BTN_BACK : 0))) break;
             if (in.pressed & (BTN_X | BTN_START)) restart = 1;
@@ -1359,8 +1374,8 @@ int drive_run(GameCtx *g) {
         }
         if (TESTENV("BRW_TEST_DJ") && frame_no == 20 && have_hero && w->dj_on) { G.hero.pos = w->dj_front; dj_open(&ctx); } /* (test) */
         if (TESTENV("BRW_TEST_WC") && frame_no == 20 && have_hero && w->nwc && !G.in_car) { /* test: =0 sink, 1 toilet, 2 urinal */
-            int k = atoi(TESTENV("BRW_TEST_WC")) % 3;
-            G.hero.pos = w->wc[TESTENV("BRW_WC2") ? 1 : 0].at[k];
+            int k = atoi(TESTENV("BRW_TEST_WC")) % 4; /* (3: a grave) */
+            G.hero.pos = k == WC_GRAVE ? v3_add(w->grave[TESTENV("BRW_WC2") ? atoi(TESTENV("BRW_WC2")) : 0], v3(0, 0, -4.0f)) : w->wc[TESTENV("BRW_WC2") ? 1 : 0].at[k];
             toilet_start(&ctx, &G.hero, k);
         }
         if (toilet_active() && (G.in_car || !have_hero || cmb.dead_t > 0)) toilet_update(&ctx, &G.hero, 1e6f); /* (ends it) */
@@ -1459,6 +1474,15 @@ int drive_run(GameCtx *g) {
             int ok = peds_banner_at(&peds, &tm);
             for (int i = 0; i < MAX_STREET && !ok; i++) ok = peds.p[i].sign && peds.p[i].state == PED_WALK && peds_sign_at(&peds, i, &tm, &tmo);
             if (ok) G.hero.pos = m4_point(&tm, v3(2.4f, 0.4f, 0)), G.hero.yaw = atan2f(tm.m[2], -tm.m[0]), in.pressed |= BTN_FIRE;
+        }
+        if (TESTENV("BRW_TRIP") && have_hero && !G.in_car) { /* test: x,z,from,to - somewhere else on foot between those frames, then back again */
+            static Vec3 left;
+            f32 tx = 0, tz = 0;
+            int f0 = 0, f1 = 0;
+            GroundHit g;
+            sscanf(TESTENV("BRW_TRIP"), "%f,%f,%d,%d", &tx, &tz, &f0, &f1);
+            if (frame_no == f0 && world_ground(w, tx, tz, 400.0f, &g)) left = G.hero.pos, G.hero.pos = v3(tx, g.y + 0.5f, tz), G.hero.vel = v3(0, 0, 0), LOG("trip: away");
+            if (frame_no == f1) G.hero.pos = left, G.hero.vel = v3(0, 0, 0), LOG("trip: back");
         }
         if (TESTENV("BRW_DIE_AT") && frame_no == atoi(TESTENV("BRW_DIE_AT"))) { cmb.armor = 0; combat_damage(&cmb, 9999.0f); LOG("test: Redbeard dies"); } /* (19-12) */
         if (TESTENV("BRW_KILL_SELLER") && frame_no % 600 == 200) { /* test: kill the painter once, log him coming back (2 min) */
@@ -1910,6 +1934,14 @@ int drive_run(GameCtx *g) {
             in.pressed &= ~BTN_X;
             if (X.nvo[VG_SHP][0]) speech_say(&X, vb_pick(X.vo[VG_SHP][0], (u32)(now * 10)), 1.2f, 1.0f, 0, -1, 1);
             }
+        } else if ((in.pressed & BTN_X) && !G.in_car && have_hero && peds_shop_shut(&peds, w, G.hero.pos)) { /* its seller is a zombie */
+            snprintf(cmb.msg, sizeof cmb.msg, "[ZOMBIE][X] THE SHOP IS SHUT: THE SELLER IS A ZOMBIE");
+            cmb.msg_t = 3.0f;
+            if (X.cancel) snd_play(X.cancel, 0.8f, 1.0f, 0, 0);
+            in.pressed &= ~BTN_X;
+        } else if ((in.pressed & BTN_X) && !G.in_car && have_hero && taco_near(w, G.hero.pos)) {
+            taco_buy(&ctx);
+            in.pressed &= ~BTN_X;
         } else if ((in.pressed & BTN_X) && !G.in_car && have_hero && gym_near(w, G.hero.pos) >= 0) { /* 18-12: PIRATFITNESS */
             gym_start(&ctx, &G.hero, gym_near(w, G.hero.pos));
             in.pressed &= ~BTN_X;
@@ -1997,6 +2029,8 @@ int drive_run(GameCtx *g) {
             race_update(&ctx, dt); /* 20-12: the island race */
             gunn_update(&ctx, dt); /* 22-12: Ben Gunn's cheeses and their puddles */
             statue_update(&ctx, dt); /* 20-12: the gold statue */
+            zombie_update(&ctx, dt);
+            taco_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
             chief_update(&ctx, dt); /* 19-12: the islanders' chief (after 15 minutes, then every 35) */
             army_update(&ctx, dt); /* 16-12: the knights' army (after 40 minutes, then 30 after the last was beaten) */
@@ -2040,6 +2074,22 @@ int drive_run(GameCtx *g) {
             u32 hb_btn = plat_ctrl() == CTRL_PAD ? BTN_Y : BTN_B;
             static const char *ugd = (const char *)-1; /* test BRW_UG_DRIVE=r: round the cavern at radius r, full gas, log where it sticks */
             if (ugd == (const char *)-1) ugd = TESTENV("BRW_UG_DRIVE");
+            if (TESTENV("BRW_SHOVE") && frame_no >= 60) { /* test: right behind (1) / before (2) a traffic car, and slowly into it */
+                static int sv = -1;
+                static f32 up, far;
+                if (sv < 0 && (sv = traffic_nearest(&traffic, G.car.pos, 1e4f)) >= 0) {
+                    const TrafficCar *tc = &traffic.cars[sv];
+                    f32 q = atoi(TESTENV("BRW_SHOVE")) == 2 ? -1.0f : 1.0f;
+                    G.car.pos = v3_sub(tc->pos, v3_scale(tc->fwd, 14.0f * q)), G.car.yaw = atan2f(-tc->fwd.z * q, tc->fwd.x * q);
+                }
+                if (sv >= 0) {
+                    TrafficCar *tc = &traffic.cars[sv];
+                    if (tc->shove == 0 && far < 1.0f) tc->stun = 0.5f;
+                    up = MAX(up, tc->boff.y), far = MAX(far, fabsf(tc->shove));
+                    in.triggers = 0, in.lx = 0, in.ly = G.car.speed < 14.0f ? 1.0f : 0.0f;
+                    if (fmodf((f32)now, 1.0f) < dt) LOG("shove: car %d up %.1f (most %.1f), aside %.1f (most %.1f), v %.1f; Redbeard v %.1f, %.1f away", sv, tc->boff.y, up, tc->shove, far, tc->speed, G.car.speed, v3_dist_xz(tc->pos, G.car.pos));
+                }
+            }
             if (TESTENV("BRW_GAS")) { /* test: full gas straight ahead, log height and speed (hill climbing) */
                 in.triggers = 0; in.ly = 1; in.lx = 0;
                 if (frame_no % 30 == 0) LOG("gas %d: %.1f %.1f %.1f speed %.1f", frame_no, G.car.pos.x, G.car.pos.y, G.car.pos.z, G.car.speed);
@@ -2808,6 +2858,7 @@ int drive_run(GameCtx *g) {
         ambulance_update(&ctx, wdt); /* 16-12 */
         governor_update(&ctx, wdt); /* 22-12 */
         military_update(&ctx, wdt);
+        outbreak_update(&ctx, wdt);
         { /* Redbeard at the wheel of the tank: its gun */
             static int was;
             int tank = G.in_car && !G.heli && military_is_tank(G.vis), free_fire = plat_ctrl() == CTRL_KEYBOARD || plat_ctrl() == CTRL_NUNCHUK || plat_ctrl() == CTRL_REMOTE;
@@ -4024,9 +4075,10 @@ int drive_run(GameCtx *g) {
         governor_draw(&ctx); /* 22-12: his mines */
         military_draw(&ctx); /* the tank's shells */
         goblin_draw(&ctx);
-        if (G.in_car && !G.heli && governor_is_car(G.vis)) governor_car_glow(G.car.pos, (f32)ctx.now);
+        taco_draw(&ctx);
+        if (G.in_car && !G.heli && governor_is_car(G.vis)) governor_car_glow(G.car.pos, (f32)ctx.now, governor_is_car(G.vis) == 2);
         for (int k = 0; k < G.nparked; k++)
-            if (!G.parked[k].heli && !G.parked[k].burning && governor_is_car(G.parked[k].vis) && v3_dist_xz(G.parked[k].pos, eye) < 280.0f) governor_car_glow(G.parked[k].pos, (f32)ctx.now);
+            if (!G.parked[k].heli && !G.parked[k].burning && governor_is_car(G.parked[k].vis) && v3_dist_xz(G.parked[k].pos, eye) < 280.0f) governor_car_glow(G.parked[k].pos, (f32)ctx.now, governor_is_car(G.parked[k].vis) == 2);
         if (G.burn_t > 0) { /* the burning car */
             Vec3 fp = G.car.pos;
             for (int i = 0; i < G.nparked; i++) if (G.parked[i].burning) fp = G.parked[i].pos;
@@ -4151,6 +4203,7 @@ int drive_run(GameCtx *g) {
         } else if (G.fling_t > 0 && !G.hero.on_ground) {
             actor_draw_tilted(&G.hero, (1.6f - G.fling_t) * 9.0f, 0.8f); /* 17-12: thrown by Basil-Brine - tumbling head over heels */
         } else {
+            taco_pose(&G.hero);
             burger_pose(&G.hero); /* (16-12: as wide as the burgers made him, the arm up while he eats) */
             const char *capf = TESTENV("BRW_CAPHERO"); /* 20-12 (test): Redbeard's triangles to a file (the gold statue) */
             if (capf && frame_no == 100) r_capture(capf);
@@ -4275,6 +4328,7 @@ int drive_run(GameCtx *g) {
         shadow_glow(&ctx); /* 16-12: his red glow */
         shadow_beam(&ctx); /* 17-12: a tall red beam up through him (seen from far, fades out near) */
         brine_glow(&ctx); /* 17-12: Basil-Brine's eyes, his fire ring's glow, his purple beam */
+        zombie_glow(&ctx);
         mutant_glow(&ctx); /* 19-12: the mutant's green glow */
         race_draw(&ctx); /* 20-12: the racers, the gates, the medals */
         statue_glow(&ctx);
@@ -4342,6 +4396,10 @@ int drive_run(GameCtx *g) {
                 }
                 else if (seller >= 0 && !cmb.shop_open)
                     hint = "[GOLD] PRESS {X} TO SHOP";
+                else if (peds_shop_shut(&peds, w, G.hero.pos))
+                    hint = "[ZOMBIE][X] THE SHOP IS SHUT: THE SELLER IS A ZOMBIE";
+                else if (taco_near(w, G.hero.pos))
+                    hint = "[TACO][FIRE] PRESS {X}: EAT A SPICY TACO (FREE)";
                 else if (trophies_near_cage(w, G.hero.pos) >= 0)
                     hint = "[PIRATE] PRESS {X} TO FREE THE PIRATE";
                 else if ((safe_text = safe_hint(&ctx)))
@@ -4350,7 +4408,7 @@ int drive_run(GameCtx *g) {
                     hint = near_hint == GYM_LIFT ? "[FIST] PRESS {X}: LIFT THE BARBELL" : "[LEGS] PRESS {X}: RUN ON THE TREADMILL";
                 else if ((near_hint = toilet_near(w, G.hero.pos)) >= 0) { /* 16-12: the public toilet */
                     int k = near_hint;
-                    hint = k == WC_SINK ? "[SINK] PRESS {X}: WASH HANDS" : k == WC_TOILET ? "[TOILET] PRESS {X}: USE THE TOILET" : "[URINAL] PRESS {X}: PEE";
+                    hint = k == WC_SINK ? "[SINK] PRESS {X}: WASH HANDS" : k == WC_TOILET ? "[TOILET] PRESS {X}: USE THE TOILET" : k == WC_GRAVE ? "[URINAL] PRESS {X}: PEE ON THE GRAVE" : "[URINAL] PRESS {X}: PEE";
                 }
                 else if (math_near(w, G.hero.pos))
                     hint = "[STAR] PRESS {X}: DO SUMS AND GET GOLD";
@@ -4548,6 +4606,12 @@ int drive_run(GameCtx *g) {
 #else
             if (G.paused) { /* the pause screen: dark, PAUSE in the middle, what the buttons do */
 #endif
+#ifdef BRW_GFX
+                if (gfxmenu_open()) gfxmenu_draw(sw, sh, sc);
+                else {
+#else
+                {
+#endif
                 r_quad2d(0, 0, (f32)sw, (f32)sh, 0, 0, 0, 0, 0, 0x00000090);
                 font_draw_shadow("PAUSE", (sw - font_width("PAUSE", sc * 4 * big)) * 0.5f, sh * 0.32f, sc * 4 * big, 0xF2CD37ff);
                 int wiimote = plat_ctrl() == CTRL_NUNCHUK || plat_ctrl() == CTRL_REMOTE; /* (HOME in the pause quits there) */
@@ -4555,6 +4619,9 @@ int drive_run(GameCtx *g) {
                                      "[STAR] L: SCREENSHOT TO THE SD CARD", "SELECT: CHANGE TEST"};
 #ifdef __3DS__
                 int npl = plat_getenv("BRW_C3D_TEST") ? 5 : 4; /* (the render test menu only with BRW_C3D_TEST in env.txt) */
+#elif defined(BRW_GFX)
+                int npl = 4;
+                pl[3] = "[BRUSH] {HELP}: GRAPHICS";
 #else
                 int npl = 3;
 #endif
@@ -4562,6 +4629,7 @@ int drive_run(GameCtx *g) {
                     char t[160];
                     key_text(t, sizeof t, pl[k]);
                     icon_text_draw(t, (sw - icon_text_width(t, sc)) * 0.5f, sh * 0.32f + (36 + k * 14) * sc, sc, 0xffffffff);
+                }
                 }
             }
             if (raids_banner() && !menu_up) { /* a raid: big, yellow, flashing */
@@ -4581,6 +4649,12 @@ int drive_run(GameCtx *g) {
                 font_draw_shadow(ht, (sw - font_width(ht, hs)) * 0.5f, sh * 0.32f, hs, 0xF2CD3700u | a8);
                 icon_text_draw("[GOLD] +2 GOLD", (sw - icon_text_width("[GOLD] +2 GOLD", sc * 2 * big)) * 0.5f, sh * 0.32f + 9 * hs, sc * 2 * big, 0xffffff00u | a8);
             }
+#ifdef BRW_GFX
+            if (gfx_get(GFX_FPS)) {
+                snprintf(buf, sizeof buf, "%.0f fps", gfx_fps());
+                font_draw_shadow(buf, sw - font_width(buf, sc) - 6 * sc, sh - 24 * sc, sc, 0x80ff80ff);
+            }
+#endif
 #ifdef BRW_DEV /* position readout for bug reports : only the local dev build (cmake -DBRW_DEV=ON) */
             snprintf(buf, sizeof buf, "X %d  Y %d  Z %d", (int)lrintf(me.x), (int)lrintf(me.y), (int)lrintf(me.z));
             if (!menu_up) font_draw_shadow(buf, 8 * sc, sh - 12 * sc, sc, 0xd0d0d0ff);

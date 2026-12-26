@@ -1,4 +1,5 @@
-/* The tornado round Redbeard (tornado.h) */
+/* The tornado round Redbeard (tornado.h); while a power-up that comes and goes rests, a little sign of it by his feet: a small
+ * whirl (the tornado), a clock face on the ground (slow time) */
 #include <math.h>
 #include <string.h>
 
@@ -14,7 +15,8 @@
 #define BITS 9
 
 static struct {
-    Model *ring, *bits;
+    Model *ring, *bits, *dial, *hand;
+    f32 rest, clock; /* 0..1: the little whirl / the clock by his feet */
     Sound *wind;
     int ch;
     f32 k;    /* 0..1: how much of it there is (it grows and dies down) */
@@ -54,6 +56,22 @@ void tornado_init(Arena *a, const char *root) {
         }
         T.bits = mb_finish(&mb, "tornado bits");
     }
+    if (mb_begin(&mb, a, 2.0f)) { /* the clock: a rim, twelve marks (flat, radius 1) */
+        for (int k = 0; k < 24; k++) {
+            f32 a0 = 6.2831853f * k / 24, a1 = 6.2831853f * (k + 1) / 24;
+            mb_quad(&mb, v3(cosf(a0) * 0.9f, 0, sinf(a0) * 0.9f), v3(cosf(a1) * 0.9f, 0, sinf(a1) * 0.9f), v3(cosf(a1), 0, sinf(a1)), v3(cosf(a0), 0, sinf(a0)), 0x7ad8ff, 1.0f);
+            mb_quad(&mb, v3(cosf(a0), 0, sinf(a0)), v3(cosf(a1), 0, sinf(a1)), v3(cosf(a1) * 0.9f, 0, sinf(a1) * 0.9f), v3(cosf(a0) * 0.9f, 0, sinf(a0) * 0.9f), 0x7ad8ff, 1.0f);
+            if (k & 1) continue;
+            f32 r = k % 6 ? 0.76f : 0.66f, w = k % 6 ? 0.025f : 0.045f, c = cosf(a0), s = sinf(a0);
+            Vec3 q[4] = {v3(c * r - s * w, 0, s * r + c * w), v3(c * 0.86f - s * w, 0, s * 0.86f + c * w), v3(c * 0.86f + s * w, 0, s * 0.86f - c * w), v3(c * r + s * w, 0, s * r - c * w)};
+            mb_quad(&mb, q[0], q[1], q[2], q[3], 0xffffff, 1.0f), mb_quad(&mb, q[3], q[2], q[1], q[0], 0xffffff, 1.0f);
+        }
+        T.dial = mb_finish(&mb, "slow time clock");
+    }
+    if (mb_begin(&mb, a, 2.0f)) { /* its hand, along x */
+        mb_box(&mb, v3(-0.12f, -0.01f, -0.045f), v3(0.8f, 0.01f, 0.045f), 0xffe060);
+        T.hand = mb_finish(&mb, "slow time hand");
+    }
 }
 
 static void blow(Play *p, f32 dt) {
@@ -71,7 +89,7 @@ static void blow(Play *p, f32 dt) {
         if (world_raycast(w, v3_add(c, v3(0, 2.5f, 0)), v3_add(pd->a.pos, v3(0, 2.5f, 0))) < 0.98f) continue; /* (behind a wall: no wind) */
         Vec3 o = dl > 0.1f ? v3(d.x / dl, 0, d.z / dl) : v3(1, 0, 0);
         o = v3_norm(v3(o.x - 0.45f * o.z, 0, o.z + 0.45f * o.x)); /* (flung off sideways, the way it spins) */
-        int hit = peds_blow(ps, i, w, o, 19.0f, 17.0f, dt);
+        int hit = peds_blow(ps, i, w, o, 27.0f, 24.0f, dt);
         if (hit == 1) {
             T.nped++;
             if (p->sfx->swish) snd_play(p->sfx->swish, 0.8f, 0.8f, 0, 0);
@@ -86,7 +104,7 @@ static void blow(Play *p, f32 dt) {
         f32 dl = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f;
         if (dl > TORNADO_CAR_R || fabsf(d.y) > 6.0f) continue;
         f32 m = t->tank ? 0.35f : 1.0f; /* (a tank is heavy) */
-        t->bvel = v3(d.x / dl * 48.0f * m, 17.0f * m, d.z / dl * 48.0f * m);
+        t->bvel = v3(d.x / dl * 70.0f * m, 21.0f * m, d.z / dl * 70.0f * m);
         t->bspin = (k & 1 ? 9.0f : -9.0f) * m;
         t->speed = 0, t->stun = MAX(t->stun, 1.6f);
         T.ncar++;
@@ -107,10 +125,13 @@ static void blow(Play *p, f32 dt) {
 
 void tornado_update(Play *p, f32 dt) {
     Combat *c = p->cmb;
-    int sel = c->power == PU_TORNADO && p->have_hero && c->dead_t <= 0 && !c->in_menu && !c->title && !giga_active() && !p->pl->swimming;
+    int can = p->have_hero && c->dead_t <= 0 && !c->in_menu && !c->title && !giga_active() && !p->pl->swimming;
+    int sel = c->power == PU_TORNADO && can;
     int on = sel && combat_power_on(c);
     f32 was = T.k;
     T.k = CLAMP(T.k + (on ? 2.2f : -1.6f) * dt, 0.0f, 1.0f);
+    T.rest = CLAMP(T.rest + (sel && !on && T.k < 0.3f ? 3.0f : -4.0f) * dt, 0.0f, 1.0f);
+    T.clock = CLAMP(T.clock + (can && c->power == PU_SLOW && !combat_power_on(c) ? 3.0f : -4.0f) * dt, 0.0f, 1.0f);
     T.turn = fmodf(T.turn + 9.5f * dt, 6.2831853f * 40.0f);
     if (on && was <= 0 && TESTENV("BRW_LOGTORNADO")) LOG("tornado: on at frame %d", p->frame);
     if (!on && was > 0 && T.k <= 0 && TESTENV("BRW_LOGTORNADO"))
@@ -122,10 +143,31 @@ void tornado_update(Play *p, f32 dt) {
     if (on && T.k > 0.35f) blow(p, dt);
 }
 
+static void feet_draw(const Play *p) { /* resting: small, no wind, nobody is thrown */
+    int car = p->pl->in_car;
+    Vec3 c = car ? p->pl->car.pos : p->pl->hero.pos;
+    if (T.rest > 0.02f && T.ring) {
+        f32 s = (car ? 3.6f : 1.35f) * T.rest, H = (car ? 1.9f : 1.7f) * T.rest;
+        r_depth_write(0);
+        for (int k = 0; k < 3; k++) {
+            f32 u = k * 0.5f, r = s * (0.7f + 0.5f * u), a = T.turn * (1.2f - 0.4f * u) + k * 1.7f, cs = cosf(a) * r, sn = sinf(a) * r, h = H * 0.5f;
+            Mat4 m = {{cs, 0, -sn, 0, 0, h, 0, 0, sn, 0, cs, 0, c.x, c.y + 0.1f + H * u * 0.7f, c.z, 1}};
+            r_draw_model(T.ring, &m);
+        }
+        r_depth_write(1);
+    }
+    if (T.clock > 0.02f && T.dial && T.hand) {
+        f32 r = (car ? 4.8f : 1.7f) * T.clock, a = -T.turn * 0.12f, cs = cosf(a) * r, sn = sinf(a) * r, y = c.y + 0.85f;
+        Mat4 m = {{r, 0, 0, 0, 0, 1, 0, 0, 0, 0, r, 0, c.x, y, c.z, 1}}, h = {{cs, 0, -sn, 0, 0, 1, 0, 0, sn, 0, cs, 0, c.x, y + 0.03f, c.z, 1}};
+        r_draw_model(T.dial, &m), r_draw_model(T.hand, &h);
+    }
+}
+
 void tornado_draw(const Play *p) {
+    feet_draw(p);
     if (T.k < 0.02f || !T.ring) return;
     Vec3 c = p->pl->in_car ? p->pl->car.pos : p->pl->hero.pos;
-    f32 s = p->pl->in_car ? 1.7f : 1.0f, H = 11.0f * s * T.k;
+    f32 s = p->pl->in_car ? 2.7f : 1.8f, H = 11.0f * (0.45f + 0.55f * s) * T.k;
     if (T.bits) { /* (solid: before the see-through air) */
         f32 a = T.turn * 0.8f, cs = cosf(a), sn = sinf(a), r = 4.4f * s * T.k;
         Mat4 m = {{cs * r, 0, -sn * r, 0, 0, H * 0.9f, 0, 0, sn * r, 0, cs * r, 0, c.x, c.y + 0.6f, c.z, 1}};

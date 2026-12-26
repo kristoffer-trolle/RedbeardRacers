@@ -1,7 +1,7 @@
 """Makes a release in dist/<version>/ from finished builds (build/, build-wii/, build-3ds/, build-n3ds/, build-android/) and the packs
 (tools/make_pack.py, tools/make_3ds.py). The version: src/core/version.h. No LEGO Racers data goes in.
 
-    python -I tools/make_release.py
+    python -I tools/make_release.py [--pc]     (--pc: a release for the PC only - no console / Android files beside the zip, none in update.txt)
 
   RedbeardRacers-<v>-windows.zip   everything: the PC game, disc/ (for the player's own disc), setup/ (makes the data the first time)
                                    and the Wii + 3DS programs (setup puts them in sdcard/ with their data)
@@ -66,9 +66,34 @@ def check_own(pack, disc_mus):
         sys.exit("%s holds data from the disc: %s" % (pack, bad[:5]))
 
 
+def dlls(exe):
+    """the DLLs a 64-bit Windows program is linked to (its import table)"""
+    d = open(exe, "rb").read()
+    pe = struct.unpack_from("<I", d, 0x3C)[0]
+    n, opt = struct.unpack_from("<H", d, pe + 6)[0], struct.unpack_from("<H", d, pe + 20)[0]
+    secs = [struct.unpack_from("<4I", d, pe + 24 + opt + 40 * i + 8) for i in range(n)]
+
+    def at(rva):
+        return next(rva - va + raw for vs, va, rs, raw in secs if va <= rva < va + max(vs, rs))
+    out, o = [], at(struct.unpack_from("<I", d, pe + 24 + 120)[0])
+    while struct.unpack_from("<I", d, o + 12)[0]:
+        a = at(struct.unpack_from("<I", d, o + 12)[0])
+        out.append(d[a:d.index(b"\0", a)].decode().lower())
+        o += 20
+    return out
+
+
+def check_dlls(exe):
+    """only DLLs every Windows has (and our SDL2.dll): one from the compiler's folder is there on this PC and nowhere else"""
+    bad = [n for n in dlls(exe) if n.startswith("lib") or n.startswith("zlib")]
+    if bad:
+        sys.exit("%s needs %s - link it in" % (exe, ", ".join(bad)))
+
+
 def main():
-    ma, mi, disc = update_list.version()
-    ver = "%d.%d" % (ma, mi)
+    for f in ("build/brw.exe", "Redbeard Racers.exe", "build-test/bra_adpcm.exe"):
+        check_dlls(p(f))
+    ver, disc = update_list.version()
     out = p("dist", ver)
     if os.path.isdir(out):
         shutil.rmtree(out)
@@ -132,6 +157,8 @@ def main():
              ("android", "@", apk, "RedbeardRacers.apk")]
     for plat, src in (("pc", "pc"), ("wii", "wii"), ("3ds", "3ds"), ("n3ds", "3ds")):
         files += [(plat, "data/" + f, os.path.join(G[src], f), src + "-" + f) for f in ("own.bin", "music.bin")]
+    if "--pc" in sys.argv:
+        files = [f for f in files if f[0] == "pc"]
     for _, _, path, name in files:
         b = open(path, "rb").read()
         if name.endswith((".exe", ".dol", ".3dsx")) and BUILD_MARK % ver.encode() not in b:

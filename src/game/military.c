@@ -1,5 +1,6 @@
 /* The military: the tank, its gun and the soldiers beside it (see military.h) */
 #include "military.h"
+#include "outbreak.h"
 #include "race.h"
 #include "../platform/platform.h"
 #include "../render/render.h"
@@ -27,11 +28,13 @@ enum { M_IDLE, M_CALLED, M_OUT, M_LEAVE }; /* nobody / on the way to a road near
 #define SHELL_R 8.0f       /* its blast */
 #define SHELL_DMG 11.0f    /* of Redbeard's 30 at the most */
 #define SHELL_CAR 4.0f
+#define KING_DMG 6.0f      /* the king's cannon ball */
+#define KING_CAR 1.4f
 #define SOLDIER_HP 6
 #define SOLDIER_FIGHT 48.0f
 #define MIL_LOSE 330.0f
 #define BARREL 8.6f        /* the muzzle from the turret's middle */
-#define NSHELL 4
+#define NSHELL 6
 
 static struct {
     int st, ti, vis, last_kills, nk, sol[MIL_SOLDIERS], old_model, beaten, ch, tries;
@@ -62,11 +65,12 @@ int military_vis(void) { return M.vis; }
 int military_is_tank(int vis) { return M.vis >= 0 && vis == M.vis; }
 f32 military_own_yaw(void) { return M.own_yaw; }
 
-static f32 wrap(f32 a) {
+f32 military_wrap(f32 a) {
     while (a > 3.14159265f) a -= 6.2831853f;
     while (a < -3.14159265f) a += 6.2831853f;
     return a;
 }
+#define wrap military_wrap
 static int tank_alive(const Traffic *t) { return M.ti >= 0 && M.ti < t->n && t->cars[M.ti].tank && t->cars[M.ti].active; }
 
 /* the slot is an ordinary car again */
@@ -100,7 +104,7 @@ static int send_tank(Play *p) {
     if (++M.tries < 16 && to.x * c->fwd.x + to.z * c->fwd.z < 0) { *c = keep; return 0; } /* (heading the other way: another road, if there is one) */
     M.tries = 0;
     M.ti = best, M.goal = p->me, M.goal_t = 0;
-    t->tank_yaw = 0;
+    c->tank_yaw = 0;
     return 1;
 }
 
@@ -134,17 +138,17 @@ static void bang_out(Play *p, Vec3 at, Vec3 dir) {
     combat_magic_size(p->cmb, v3_add(at, v3_scale(dir, 0.5f)), 0.8f);
 }
 
-static void burst(Play *p, Vec3 at, int own) {
+static void burst(Play *p, Vec3 at, int own) { /* own 1: Redbeard's, 2: at the zombies (hurts nobody else), 3: the king's */
     Combat *c = p->cmb;
     Peds *ps = p->peds;
-    if (own) { play_blast(p, at, 12.0f, 1.5f); race_blast(at); return; }
+    if (own == 1) { play_blast(p, at, 12.0f, 1.5f); race_blast(at); return; }
     combat_explode_big(c, at, 1.3f);
     f32 d = v3_dist_xz(at, p->me), near = CLAMP(1.0f - d / 180.0f, 0.1f, 1.0f);
     if (p->sfx->boom) snd_play(p->sfx->boom, near, 0.8f, play_pan_of(p, at), 0);
-    if (d < SHELL_R && fabsf(p->me.y - at.y) < 7.0f && c->dead_t <= 0 && !ps->hero_safe) {
+    if (own != 2 && d < SHELL_R && fabsf(p->me.y - at.y) < 7.0f && c->dead_t <= 0 && !ps->hero_safe) {
         f32 k = 1.0f - 0.7f * d / SHELL_R; /* (never the whole of him: SHELL_DMG at the most) */
-        if (p->pl->in_car) c->car_hp -= SHELL_CAR * k, c->car_hurt_t = 0.4f;
-        else combat_damage(c, SHELL_DMG * k);
+        if (p->pl->in_car) c->car_hp -= (own ? KING_CAR : SHELL_CAR) * k, c->car_hurt_t = 0.4f;
+        else combat_damage(c, (own ? KING_DMG : SHELL_DMG) * k);
         combat_kick(c, 0.6f, 0.7f, 0.3f);
         if (TESTENV("BRW_LOGMIL")) LOG("military: a shell hit Redbeard (%.1f away, %.1f), health %.1f", d, SHELL_DMG * k, c->hp);
     }
@@ -153,10 +157,10 @@ static void burst(Play *p, Vec3 at, int own) {
         const Ped *o = &ps->p[k];
         Vec3 q = v3_sub(o->a.pos, at);
         f32 l = sqrtf(q.x * q.x + q.z * q.z) + 1e-3f;
-        if (o->active && o->state != PED_DEAD && !o->guide && o->cop != 2 && l < SHELL_R * 0.75f && fabsf(q.y) < 6.0f) peds_hurt(ps, k, 2, v3(q.x / l, 0, q.z / l), 26.0f);
+        if (o->active && o->state != PED_DEAD && !o->guide && o->cop != 2 && (own != 2 || o->zombie) && !(own == 3 && (o->army || (o->post && p->w->posts[o->post - 1].group == 11))) && l < SHELL_R * 0.75f && fabsf(q.y) < 6.0f) peds_hurt(ps, k, own == 2 ? 5 : 2, v3(q.x / l, 0, q.z / l), 26.0f);
     }
     peds_npc_src = 0, peds_area_src = 0;
-    for (int b = 0; b < p->w->nbrk; b++) {
+    for (int b = 0; b < p->w->nbrk && own != 2; b++) {
         Vec3 q = v3_sub(p->w->brk[b].p, at);
         if (v3_len(q) < SHELL_R * 0.7f) smash_prop(p->w, b, v3_norm(v3(q.x, 0.5f, q.z)), 30.0f);
     }
@@ -169,16 +173,16 @@ static void shells_update(Play *p, f32 dt) {
         int own = M.sh[k].own, hit = 0;
         f32 r = world_raycast(p->w, a, b);
         if (r < 0.999f) b = v3_add(a, v3_scale(v3_sub(b, a), r)), hit = 1;
-        if (!own && v3_len(v3_sub(b, v3_add(p->me, v3(0, 2.0f, 0)))) < (p->pl->in_car ? 4.5f : 2.4f)) hit = 1;
+        if ((!own || own == 3) && v3_len(v3_sub(b, v3_add(p->me, v3(0, 2.0f, 0)))) < (p->pl->in_car ? 4.5f : 2.4f)) hit = 1;
         for (int i = 0; own && i < MAX_PEDS && !hit; i++) {
             const Ped *o = &p->peds->p[i];
-            hit = o->active && o->state != PED_DEAD && !peds_loyal(p->peds, i) && v3_len(v3_sub(b, v3_add(o->a.pos, v3(0, 2.0f, 0)))) < 2.4f;
+            hit = o->active && o->state != PED_DEAD && !peds_loyal(p->peds, i) && (own == 1 || (own == 2 && o->zombie)) && v3_len(v3_sub(b, v3_add(o->a.pos, v3(0, 2.0f, 0)))) < 2.4f;
         }
-        for (int i = 0; i < p->traffic->n && !hit; i++) {
+        for (int i = 0; i < p->traffic->n && !hit && own != 2; i++) {
             const TrafficCar *c = &p->traffic->cars[i];
-            hit = c->active && (own || !c->tank) && v3_len(v3_sub(b, v3_add(c->pos, v3(0, 2.0f, 0)))) < 4.5f;
+            hit = c->active && (own == 3 ? !c->gov : own || !c->tank) && v3_len(v3_sub(b, v3_add(c->pos, v3(0, 2.0f, 0)))) < 4.5f;
         }
-        if (own && race_near(b, 4.5f)) hit = 1;
+        if (own == 1 && race_near(b, 4.5f)) hit = 1;
         M.sh[k].p = b, M.sh[k].t -= dt;
         if (hit || M.sh[k].t <= 0) M.sh[k].t = 0, burst(p, b, own);
     }
@@ -203,8 +207,8 @@ static void soldiers_gone(Peds *ps) {
 }
 
 static void count_kills(Play *p) {
-    int n = p->peds->kills - M.last_kills;
-    M.last_kills = p->peds->kills;
+    int all = p->peds->kills - p->peds->zkills, n = all - M.last_kills; /* (nobody minds the zombies) */
+    M.last_kills = all;
     if (n <= 0 || world_dungeon(p->w, p->me) || p->me.y < -60.0f) return; /* (not for what he does in the dungeon or the mine) */
     for (; n > 0; n--) {
         if (M.nk == MIL_RING) memmove(M.kt, M.kt + 1, sizeof M.kt[0] * (MIL_RING - 1)), M.nk--;
@@ -213,16 +217,15 @@ static void count_kills(Play *p) {
 }
 
 static void gun(Play *p, TrafficCar *c, f32 dt) {
-    Traffic *t = p->traffic;
     M.cool -= dt;
     Vec3 d = v3_sub(p->me, c->pos);
     f32 dl = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f;
     int can = M.st == M_OUT && dl < TANK_SEE && fabsf(d.y) < 25.0f && p->cmb->dead_t <= 0 && !p->peds->hero_safe;
-    f32 hull = atan2f(-c->fwd.z, c->fwd.x), want = can ? wrap(atan2f(-d.z, d.x) - hull) : 0.0f, diff = wrap(want - t->tank_yaw);
-    t->tank_yaw = wrap(t->tank_yaw + CLAMP(diff, -TURN_RATE * dt, TURN_RATE * dt));
+    f32 hull = atan2f(-c->fwd.z, c->fwd.x), want = can ? wrap(atan2f(-d.z, d.x) - hull) : 0.0f, diff = wrap(want - c->tank_yaw);
+    c->tank_yaw = wrap(c->tank_yaw + CLAMP(diff, -TURN_RATE * dt, TURN_RATE * dt));
     if (!can) { M.warn_t = 0; return; }
     Mat4 m = traffic_matrix(c);
-    Vec3 dir, at = muzzle(&m, t->tank_yaw, &dir), to = v3_add(p->me, v3(0, 1.6f, 0));
+    Vec3 dir, at = muzzle(&m, c->tank_yaw, &dir), to = v3_add(p->me, v3(0, 1.6f, 0));
     int sees = world_raycast(p->w, v3_add(c->pos, v3(0, 5.0f, 0)), v3_add(p->me, v3(0, 2.6f, 0))) >= 0.98f;
     if (sees && dl < TANK_KEEP) c->stun = MAX(c->stun, 0.1f); /* (near enough: it stands and shoots) */
     if (M.warn_t > 0) { /* the muzzle glows a moment, then it fires - straight ahead, wherever he has run to */
@@ -231,7 +234,7 @@ static void gun(Play *p, TrafficCar *c, f32 dt) {
         shell(at, dir, 0);
         bang_out(p, at, dir);
         M.cool = FIRE_CD, M.warn_t = 0;
-        if (TESTENV("BRW_LOGMIL")) LOG("military: the tank fires (%.0f away, turret %.2f)", dl, t->tank_yaw);
+        if (TESTENV("BRW_LOGMIL")) LOG("military: the tank fires (%.0f away, turret %.2f)", dl, c->tank_yaw);
         return;
     }
     if (M.cool <= 0 && sees && dl < TANK_FIRE && dl > BARREL && fabsf(diff) < 0.12f) M.warn_t = 0.55f;
@@ -326,7 +329,7 @@ void military_update(Play *p, f32 dt) {
         if (c && v3_dist_xz(o->a.pos, o->goal) > 35.0f && dh > 90.0f) o->a.pos = v3_add(o->goal, v3(0, 0.3f, 0)), o->a.vel = v3(0, 0, 0); /* (held up by a wall, far off) */
     }
     if (TESTENV("BRW_LOGMIL") && p->frame % 60 == 0)
-        LOG("military: state %d tank %d hp %d at %.0f %.0f v %.1f turret %.2f, %.0f from him, %d soldiers", M.st, M.ti, c ? c->hp : 0, at.x, at.z, c ? c->speed : 0, t->tank_yaw, far, left);
+        LOG("military: state %d tank %d hp %d at %.0f %.0f v %.1f turret %.2f, %.0f from him, %d soldiers", M.st, M.ti, c ? c->hp : 0, at.x, at.z, c ? c->speed : 0, c ? c->tank_yaw : 0, far, left);
 sound: { /* the tank's engine: a low rumble */
         int own = p->pl->in_car && military_is_tank(p->pl->vis), on = !own && tank_alive(t) && p->sfx->engine;
         f32 v = on ? 0.5f * MAX(0.0f, 1.0f - v3_dist_xz(t->cars[M.ti].pos, p->me) / 130.0f) : 0.0f;
@@ -338,18 +341,34 @@ sound: { /* the tank's engine: a low rumble */
     }
 }
 
+void military_ball(Play *p, Vec3 at, Vec3 dir) {
+    shell(at, dir, 3);
+    bang_out(p, at, dir);
+}
+
+void military_shell(Play *p, const TrafficCar *c, Vec3 to) {
+    Mat4 m = traffic_matrix(c);
+    Vec3 dir, at = muzzle(&m, c->tank_yaw, &dir);
+    f32 l = MAX(v3_dist_xz(to, at), 4.0f);
+    dir = v3_norm(v3(dir.x, CLAMP((to.y - at.y) / l, -0.6f, 0.45f), dir.z));
+    shell(at, dir, 2);
+    bang_out(p, at, dir);
+}
+
 void military_blown(Combat *c, TrafficCar *tc) {
     combat_drop_gold(c, v3_add(tc->pos, v3(5.0f, 0, 0)), MIL_GOLD);
+    if (tc->tank > 1) { outbreak_tank_lost(tc); return; }
     LOG("military: the tank blew up at %.0f %.0f", tc->pos.x, tc->pos.z);
     slot_back(tc);
 }
 
 void military_hijacked(Peds *ps, Traffic *t, int ti, Vec3 out) {
     if (ti < 0 || ti >= t->n || !t->cars[ti].tank) return;
+    M.own_yaw = t->cars[ti].tank_yaw;
+    if (t->cars[ti].tank > 1) { outbreak_tank_lost(&t->cars[ti]); return; }
     int s = peds_spawn_soldier(ps, out, 0, SOLDIER_HP); /* its driver: out, and after him with the others */
     for (int k = 0; k < MIL_SOLDIERS && s >= 0; k++) if (M.sol[k] < 0 || !ps->p[M.sol[k]].active) { M.sol[k] = s, s = -1; }
     if (s >= 0) ps->p[s].active = 0; /* (all three still about: they are enough) */
-    M.own_yaw = t->tank_yaw;
     slot_back(&t->cars[ti]);
     LOG("military: Redbeard took the tank");
 }
@@ -387,7 +406,7 @@ void military_draw(const Play *p) {
     }
     if (M.warn_t > 0 && tank_alive(p->traffic)) {
         Mat4 m = traffic_matrix(&p->traffic->cars[M.ti]);
-        Vec3 dir, at = muzzle(&m, p->traffic->tank_yaw, &dir);
+        Vec3 dir, at = muzzle(&m, p->traffic->cars[M.ti].tank_yaw, &dir);
         atmos_rglow(at, 1.0f + 3.0f * (0.55f - M.warn_t), 1.0f, 260.0f);
     }
 }

@@ -52,10 +52,10 @@ set(BRW_SOURCES
   src/game/trophies.c
   src/game/raids.c
   src/game/shadow.c
-  src/game/brine.c src/game/radiostation.c src/game/burger.c src/game/armor.c src/game/mathclass.c src/game/ambulance.c src/game/army.c src/game/plate.c src/game/toilet.c src/game/gym.c src/game/bossarrow.c src/game/chief.c src/game/mutant.c src/game/goblin.c src/game/race.c src/game/gunn.c src/game/tornado.c src/game/safe.c
+  src/game/brine.c src/game/radiostation.c src/game/burger.c src/game/armor.c src/game/mathclass.c src/game/ambulance.c src/game/army.c src/game/plate.c src/game/toilet.c src/game/gym.c src/game/bossarrow.c src/game/chief.c src/game/mutant.c src/game/goblin.c src/game/race.c src/game/gunn.c src/game/tornado.c src/game/zombie.c src/game/taco.c src/game/safe.c
     src/game/statue.c
     src/game/weather.c
-    src/game/governor.c src/game/military.c
+    src/game/governor.c src/game/military.c src/game/outbreak.c
   src/game/volcano.c
   src/game/foley.c
   src/game/giga.c
@@ -113,7 +113,10 @@ endif()
 
 add_executable(brw ${BRW_SOURCES}
   src/render/render_gl.c
+  src/render/gfx_pc.c
+  src/game/gfxmenu.c
   src/platform/platform_sdl.c)
+target_compile_definitions(brw PRIVATE BRW_GFX) # the graphics menu
 target_include_directories(brw PRIVATE "$<$<COMPILE_LANGUAGE:C>:${CMAKE_SOURCE_DIR}/src/vendor/bearssl>")
 
 # the ripper in C (the Android TV build makes its data with it) as a PC tool, to check it against tools/ripper/rip.py
@@ -133,7 +136,9 @@ if(WIN32)
   target_sources(brw PRIVATE win/brw.rc)
   target_include_directories(brw PRIVATE "$<$<COMPILE_LANGUAGE:C>:${SDL2_ROOT}/include>") # (not for windres: its preprocessor breaks on the spaces in the path)
   target_link_directories(brw PRIVATE "${SDL2_ROOT}/lib")
-  target_link_libraries(brw PRIVATE mingw32 SDL2main SDL2 opengl32 bearssl ws2_32 advapi32 m)
+  # (the compiler's own libraries built in: a PC without it does not have their DLLs - only SDL2.dll goes along)
+  target_link_libraries(brw PRIVATE mingw32 SDL2main "${SDL2_ROOT}/lib/libSDL2.dll.a" opengl32 bearssl ws2_32 advapi32 m)
+  target_link_options(brw PRIVATE -static)
   add_custom_command(TARGET brw POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
     "${SDL2_ROOT}/bin/SDL2.dll" $<TARGET_FILE_DIR:brw>)
   # "Redbeard Racers.exe" in the project folder (instead of play.bat): starts build-dev/brw.exe (else build/), passes the arguments on

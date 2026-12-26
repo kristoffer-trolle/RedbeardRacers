@@ -11,7 +11,7 @@
 #include "../platform/platform.h"
 #include "play.h"
 
-enum { WC_SINK, WC_TOILET, WC_URINAL };
+enum { WC_SINK, WC_TOILET, WC_URINAL, WC_GRAVE /* a headstone in the cemetery (World.grave): all over it - and a zombie comes up */ };
 
 void toilet_init(Arena *a);                         /* the drops, splashes, cloud */
 void toilet_init_sound(Arena *a, const char *root); /* the running water */

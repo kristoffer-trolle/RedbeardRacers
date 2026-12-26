@@ -8,7 +8,19 @@
 #define CEM_HZ 25.0f
 #define CEM_GATE 4.0f /* half a gate's width */
 static int g_cem_on;
+static f32 g_cem_path[2][4]; /* the pavements to the road and the promenade (world x, z of both ends): kept clear too */
+static int cem_on_path(f32 wx, f32 wz, f32 margin) {
+    for (int k = 0; k < 2; k++) {
+        const f32 *q = g_cem_path[k];
+        f32 sx = q[2] - q[0], sz = q[3] - q[1], l2 = sx * sx + sz * sz;
+        if (l2 < 1.0f) continue;
+        f32 t = CLAMP(((wx - q[0]) * sx + (wz - q[1]) * sz) / l2, 0.0f, 1.0f), dx = q[0] + sx * t - wx, dz = q[1] + sz * t - wz, r = CW_HW + MIN(margin, 2.5f);
+        if (dx * dx + dz * dz < r * r) return 1;
+    }
+    return 0;
+}
 static int cem_in(f32 wx, f32 wz, f32 margin) {
+    if (g_cem_on && cem_on_path(wx, wz, margin)) return 1;
     return g_cem_on && fabsf(wx - CEM_X) < CEM_HX + margin && fabsf(wz - CEM_Z) < CEM_HZ + margin;
 }
 static f32 cem_h(f32 x, f32 z) { return isl_h(CEM_X + x - g_ic.x, CEM_Z + z - g_ic.z); } /* (local to the middle; the height is the world's) */
@@ -217,11 +229,36 @@ static void cemetery(void) {
                 if (d < bd && (dx * dir[k][0] + dz * dir[k][1]) / d > 0.6f && fabsf(g_w->walk[i].y - cem_h(gx - CEM_X, gz - CEM_Z)) < 6.0f) bd = d, to[k] = g_w->walk[i];
             }
         }
-        if (!mb_begin(&mb, g_a, 90.0f)) return;
+        memset(g_cem_path, 0, sizeof g_cem_path);
+        { /* the north gate: a pavement to the road by the pirates' base; the east gate: to the promenade by the beach */
+            f32 gx = CEM_X, gz = CEM_Z - CEM_HZ, bd = 230.0f * 230.0f;
+            int b = -1;
+            for (int p = 0; p < g_npath; p++) {
+                f32 dx = g_ic.x + g_path[p].x - gx, dz = g_ic.z + g_path[p].z - gz, d = dx * dx + dz * dz;
+                if (!g_path[p].tunnel && !g_path[p].board && fabsf(dx) < 14.0f && dz < -10.0f && d < bd) bd = d, b = p; /* (straight north, between the houses) */
+            }
+            if (b >= 0) {
+                f32 l = sqrtf(bd), rx = g_ic.x + g_path[b].x, rz = g_ic.z + g_path[b].z, t = (ROAD_HW - 1.0f) / l;
+                to[0] = v3(rx + (gx - rx) * t, 0, rz + (gz - rz) * t);
+            }
+            gx = CEM_X + CEM_HX, gz = CEM_Z, bd = 90.0f * 90.0f, b = -1;
+            for (int p = 0; p < g_ncw; p++) {
+                f32 dx = g_ic.x + g_cw[p].x - gx, dz = g_ic.z + g_cw[p].z - gz, d = dx * dx + dz * dz;
+                if (g_cw[p].y > -999.0f && dx > 4.0f && d < bd) bd = d, b = p;
+            }
+            if (b >= 0) to[3] = v3(g_ic.x + g_cw[b].x, 0, g_ic.z + g_cw[b].z);
+            for (int k = 0; k < 2; k++) {
+                int q = k ? 3 : 0;
+                g_cem_path[k][0] = CEM_X + dir[q][0] * CEM_HX, g_cem_path[k][1] = CEM_Z + dir[q][1] * CEM_HZ, g_cem_path[k][2] = to[q].x, g_cem_path[k][3] = to[q].z;
+            }
+        }
+        if (!mb_begin(&mb, g_a, 250.0f)) return;
+        f32 reach = 40.0f;
         int nfp = g_nfp; /* (not kept in the list of paths: it would change what the scattering does elsewhere) */
         for (int k = 0; k < 4; k++) {
             f32 gx = dir[k][0] * CEM_HX, gz = dir[k][1] * CEM_HZ;
             footpath(&mb, o, to[k].x - g_ic.x, to[k].z - g_ic.z, o.x + gx, o.z + gz);
+            reach = MAX(reach, sqrtf((to[k].x - CEM_X) * (to[k].x - CEM_X) + (to[k].z - CEM_Z) * (to[k].z - CEM_Z)) + 6.0f);
             g_w->walk_brk[g_w->nwalk - 1] = 0; /* (on through the gate) */
             footpath(&mb, o, o.x + gx, o.z + gz, o.x + dir[k][0] * 5.0f, o.z + dir[k][1] * 5.0f);
             if (plat_getenv("BRW_SITES")) LOG("cemetery: gate %d at %.0f %.0f, path to %.0f %.0f", k, CEM_X + gx, CEM_Z + gz, to[k].x, to[k].z);
@@ -230,7 +267,7 @@ static void cemetery(void) {
         for (int k = 0; k < 4; k++) footpath(&mb, o, o.x + cn[k][0], o.z + cn[k][1], o.x + cn[k + 1][0], o.z + cn[k + 1][1]);
         g_nfp = nfp;
         Model *m = mb_finish(&mb, "cemetery paths");
-        if (m) add_inst(m, m4_translate(v3(CEM_X, 0, CEM_Z)), v3(CEM_X, cem_h(0, 0), CEM_Z), 75.0f);
+        if (m) add_inst(m, m4_translate(v3(CEM_X, 0, CEM_Z)), v3(CEM_X, cem_h(0, 0), CEM_Z), reach);
     }
     for (int k = 0; k < 4; k++) { /* street lamps by the crossing (before it is cleared) */
         f32 x = (k & 1) ? 8.2f : -8.2f, z = (k & 2) ? 8.2f : -8.2f, by = g_by;
@@ -243,20 +280,20 @@ static void cemetery(void) {
     if (!mb_begin(&mb, g_a, 60.0f)) return;
     cem_fence(&mb);
     int n = 0;
+    g_w->ngrave = 0;
+    g_w->cem_c = v3(CEM_X, cem_h(0, 0), CEM_Z);
     for (int qx = -1; qx <= 1; qx += 2)
         for (int qz = -1; qz <= 1; qz += 2)
-            for (int i = 0; i < 4; i++)
-                for (int j = 0; j < 3; j++) {
-                    f32 x = qx * (6.6f + i * 5.5f), z = qz * (8.6f + j * 6.4f) + (qz > 0 ? 1.5f : 0.6f);
-                    if (i == 0 && j == 0) continue;                      /* the lamps, room round the monument */
-                    if (qx > 0 && qz > 0 && i >= 1 && j >= 1) continue;  /* the mausoleum */
-                    if (qx < 0 && qz < 0 && i == 3 && j == 2) continue;  /* a dead tree */
-                    if (qx > 0 && qz < 0 && i == 3 && j == 2) continue;
-                    if (qx < 0 && qz > 0 && i == 0 && j == 2) continue;
+            for (int i = 0; i < 2; i++)
+                for (int j = 0; j < 2; j++) { /* few and well apart: each one is a place to stand at (World.grave) */
+                    f32 x = qx * (10.5f + i * 9.0f), z = qz * (8.8f + j * 9.6f) + (qz > 0 ? 3.4f : 0.8f);
+                    if (qx > 0 && qz > 0 && j == 1) continue;           /* the mausoleum */
+                    if (qx < 0 && qz > 0 && i == 0 && j == 1) continue; /* a dead tree */
                     int kind = (int)cem_rnd(0, 6.99f);
-                    int open = qx < 0 && qz > 0 && i == 2 && j == 1;
+                    int open = qx < 0 && qz > 0 && i == 1 && j == 1;
                     cem_grave(&mb, x + cem_rnd(-0.25f, 0.25f), z, 1.0f, kind >= 5 ? 0 : kind, open ? 0 : 1 + (cem_rnd(0, 1) < 0.35f));
                     n++;
+                    if (!open && g_w->ngrave < (int)(sizeof g_w->grave / sizeof *g_w->grave)) g_w->grave_hw[g_w->ngrave] = kind == 1 || kind == 4 ? 0.4f : 0.95f, g_w->grave[g_w->ngrave++] = v3(CEM_X + x, cem_h(x, z), CEM_Z + z);
                     if (open) { /* an open grave: a dark hole in a rim of planks, the earth beside it, a spade in it */
                         f32 gz = z - 2.9f, g = cem_h(x, gz);
                         mb_box(&mb, v3(x - 1.4f, g - 0.6f, gz - 2.1f), v3(x + 1.4f, g + 0.2f, gz + 2.1f), 0x6a4c30);

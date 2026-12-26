@@ -2070,6 +2070,72 @@ static void big_burger(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* a LEGO-
     for (int k = 0; k < 6; k++) /* sesame */
         mb_box(mb, v3(x + sp[k][0] * r - r * 0.06f, y + r * 1.35f, z + sp[k][1] * r - r * 0.04f), v3(x + sp[k][0] * r + r * 0.06f, y + r * 1.4f, z + sp[k][1] * r + r * 0.04f), 0xF4F0E0);
 }
+static void big_taco(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* a folded shell standing on its round side, filled; r = half its length */
+    static const u32 fill[5] = {0x4b9f4a, 0xC91A09, 0xF2CD37, 0x6a3c20, 0x4b9f4a};
+    const int N = 12;
+    for (int k = 0; k < N; k++) {
+        f32 u0 = -1.0f + 2.0f * k / N, u1 = u0 + 2.0f / N, um = (u0 + u1) * 0.5f, lo = 1.0f - sqrtf(MAX(0.0f, 1.0f - um * um));
+        for (int s = -1; s <= 1; s += 2) mb_box(mb, v3(x + u0 * r, y + lo * r, z + (s > 0 ? 0.2f : -0.36f) * r), v3(x + u1 * r, y + r, z + (s > 0 ? 0.36f : -0.2f) * r), k & 1 ? 0xE8B040 : 0xDFA436);
+        mb_box(mb, v3(x + u0 * r, y + (lo + 0.05f) * r, z - 0.2f * r), v3(x + u1 * r, y + r * (1.1f + 0.1f * ((k * 7) % 3)), z + 0.2f * r), fill[(k * 3) % 5]);
+    }
+}
+static void taco_cactus(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 h) { /* in a clay pot */
+    const u32 G1 = 0x3a8a3a, G2 = 0x2f7432;
+    mb_box(mb, v3(x - 0.8f, y, z - 0.8f), v3(x + 0.8f, y + 1.3f, z + 0.8f), 0xB8602c);
+    mb_box(mb, v3(x - 0.95f, y + 1.1f, z - 0.95f), v3(x + 0.95f, y + 1.5f, z + 0.95f), 0xC87038);
+    mb_box(mb, v3(x - 0.5f, y + 1.4f, z - 0.5f), v3(x + 0.5f, y + h, z + 0.5f), G1);
+    mb_box(mb, v3(x + 0.5f, y + h * 0.5f, z - 0.3f), v3(x + 1.5f, y + h * 0.5f + 0.6f, z + 0.3f), G2);
+    mb_box(mb, v3(x + 0.95f, y + h * 0.5f + 0.6f, z - 0.3f), v3(x + 1.5f, y + h * 0.85f, z + 0.3f), G2);
+    mb_box(mb, v3(x - 1.4f, y + h * 0.62f, z - 0.3f), v3(x - 0.5f, y + h * 0.62f + 0.6f, z + 0.3f), G2);
+    mb_box(mb, v3(x - 1.4f, y + h * 0.62f + 0.6f, z - 0.3f), v3(x - 0.85f, y + h * 0.95f, z + 0.3f), G2);
+    mb_box(mb, v3(x - 0.25f, y + h, z - 0.25f), v3(x + 0.25f, y + h + 0.3f, z + 0.25f), 0xF478B4);
+    cbox(v3(x - 0.9f, y, z - 0.9f), v3(x + 0.9f, y + h, z + 0.9f));
+}
+/* the SPICY TACO stand: an open kiosk with a counter to the street, a striped awning, a giant taco on its roof, cactuses. The queue
+ * stands along the counter (World.taco_*, taco.c) */
+static f32 g_taco_lx = 1e9f, g_taco_lz = 1e9f; /* the site (local), set by worldgen */
+static void taco_stand(MeshBuilder *mb) {
+    const f32 X = 10.0f, Z0 = -1.0f, Z1 = 8.0f, H = 9.5f, T = 0.7f;
+    const u32 WALL = 0xF29A2E, RED = 0xC91A09, GRN = 0x2A8A3A, WHT = 0xF4F4F0;
+    f32 by = g_by + 0.12f;
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z1 - T), v3(X, by + H, Z1), WALL, 8.0f); /* the back and the sides, open to the street */
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z0), v3(-X + T, by + H, Z1 - T), WALL, 8.0f);
+    solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, Z0), v3(X, by + H, Z1 - T), WALL, 8.0f);
+    solid(mb, v3(0, 0, 0), t_house, v3(-X + T, by, Z0), v3(X - T, by + 3.0f, Z0 + 1.6f), RED, 8.0f); /* the counter */
+    mb_box(mb, v3(-X, by + 3.0f, Z0 - 0.5f), v3(X, by + 3.3f, Z0 + 1.9f), 0xF2CD37);
+    for (int k = 0; k < 10; k++) mb_box(mb, v3(-X + T + k * 1.86f, by + 1.1f, Z0 - 0.06f), v3(-X + T + k * 1.86f + 0.93f, by + 2.0f, Z0), k & 1 ? WHT : GRN); /* a band of tiles */
+    solid(mb, v3(0, 0, 0), t_house, v3(-X - 0.6f, by + H, Z0 - 0.6f), v3(X + 0.6f, by + H + 0.6f, Z1 + 0.6f), 0x9a5a28, 8.0f);
+    for (int k = 0; k < 10; k++) { /* the awning: green, white, red */
+        f32 x0 = -X - 0.6f + k * (2 * X + 1.2f) / 10, x1 = x0 + (2 * X + 1.2f) / 10;
+        u32 c = k % 3 == 0 ? GRN : k % 3 == 1 ? WHT : RED;
+        mb_quad(mb, v3(x0, by + H, Z0 - 0.6f), v3(x0, by + H - 1.5f, Z0 - 4.6f), v3(x1, by + H - 1.5f, Z0 - 4.6f), v3(x1, by + H, Z0 - 0.6f), c, 1.0f);
+        mb_quad(mb, v3(x1, by + H - 0.05f, Z0 - 0.6f), v3(x1, by + H - 1.55f, Z0 - 4.6f), v3(x0, by + H - 1.55f, Z0 - 4.6f), v3(x0, by + H - 0.05f, Z0 - 0.6f), c, 0.6f);
+        mb_box(mb, v3(x0, by + H - 2.2f, Z0 - 4.7f), v3(x1, by + H - 1.5f, Z0 - 4.55f), c);
+    }
+    mb_box(mb, v3(-X, by + H + 0.6f, Z0 - 0.4f), v3(X, by + H + 4.4f, Z0 + 0.1f), GRN); /* the name on the roof's edge, the taco over it */
+    mb_box(mb, v3(-X + 0.3f, by + H + 0.9f, Z0 - 0.45f), v3(X - 0.3f, by + H + 4.1f, Z0 - 0.4f), 0xF2CD37);
+    sign_letters(mb, "SPICY TACO", 0.0f, by + H + 1.45f, Z0 - 0.45f, 0.44f, RED);
+    big_taco(mb, 0.0f, by + H + 0.6f, 4.2f, 6.2f);
+    for (int k = 0; k < 2; k++) mb_box(mb, v3(-3.0f + k * 5.4f, by + H + 0.6f, 3.0f), v3(-2.4f + k * 5.4f, by + H + 2.2f, 5.4f), 0x5a3418); /* (what it rests in) */
+    for (int k = 0; k < 4; k++) big_taco(mb, 0.5f + k * 2.0f, by + 3.3f, Z0 + 0.8f, 0.75f); /* on the counter, two bottles of sauce */
+    mb_box(mb, v3(-8.2f, by + 3.3f, Z0 + 0.4f), v3(-7.6f, by + 4.7f, Z0 + 1.0f), RED), mb_box(mb, v3(-8.05f, by + 4.7f, Z0 + 0.55f), v3(-7.75f, by + 5.1f, Z0 + 0.85f), WHT);
+    mb_box(mb, v3(-7.2f, by + 3.3f, Z0 + 0.4f), v3(-6.6f, by + 4.7f, Z0 + 1.0f), GRN), mb_box(mb, v3(-7.05f, by + 4.7f, Z0 + 0.55f), v3(-6.75f, by + 5.1f, Z0 + 0.85f), WHT);
+    mb_box(mb, v3(-7.0f, by + 5.0f, Z1 - T - 0.1f), v3(7.0f, by + 8.0f, Z1 - T), 0x1c1c22); /* the board: chillies */
+    for (int k = 0; k < 6; k++) {
+        f32 x = -5.6f + k * 2.2f;
+        mb_box(mb, v3(x - 0.25f, by + 5.7f, Z1 - T - 0.2f), v3(x + 0.25f, by + 7.1f, Z1 - T - 0.1f), RED);
+        mb_box(mb, v3(x - 0.55f, by + 5.4f, Z1 - T - 0.2f), v3(x + 0.05f, by + 5.8f, Z1 - T - 0.1f), RED);
+        mb_box(mb, v3(x - 0.1f, by + 7.1f, Z1 - T - 0.2f), v3(x + 0.1f, by + 7.5f, Z1 - T - 0.1f), GRN);
+    }
+    taco_cactus(mb, -13.2f, by, 1.0f, 5.6f), taco_cactus(mb, 13.2f, by, 1.0f, 6.6f);
+    add_post(v3(-6.0f, by, Z0 + 3.6f), 0, -1, POST_CUSTOMER, shop_group(), 0); /* he who sells them */
+    if (g_cxf) {
+        g_w->taco_p = m4_point(g_cxf, v3(-6.0f, by, Z0 - 2.4f));
+        g_w->taco_q = v3_sub(m4_point(g_cxf, v3(-5.0f, by, Z0 - 2.4f)), g_w->taco_p);
+        g_w->taco_on = 1;
+        if (plat_getenv("BRW_SITES")) LOG("taco stand: buy at %.1f %.1f %.1f, the queue goes %.2f %.2f", g_w->taco_p.x, g_w->taco_p.y, g_w->taco_p.z, g_w->taco_q.x, g_w->taco_q.z);
+    }
+}
 static void burger_bar(MeshBuilder *mb, u32 rgb) {
     (void)rgb;
     const f32 X = 16, Z = 11, H = 15, T = 0.8f, D = 4.0f; /* (16-12: H 11 -> 15, the camera went through the roof) */
@@ -2940,6 +3006,12 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
             rnd();
             wind_shop(&mb, rgb);
             g_bld_what = "wind shop";
+            break;
+        }
+        if (fabsf(lx - g_taco_lx) < 1.0f && fabsf(lz - g_taco_lz) < 1.0f) { /* the taco stand (the house's own 3 rnd()) */
+            rnd(), rnd(), rnd();
+            taco_stand(&mb);
+            g_bld_what = "taco stand";
             break;
         }
         if (fabsf(lx - g_radio_lx) < 1.0f && fabsf(lz - g_radio_lz) < 1.0f) { /* 16-12: Radio Bricks (the house's own 3 rnd()) */

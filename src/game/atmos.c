@@ -22,9 +22,9 @@ static Model *g_space[SPACE_LV]; /* round 54: the starry night dome over the Ice
 static void draw_billboard(const Model *m, Vec3 c, Vec3 dir_to_cam, f32 r);
 Vec3 g_atmos_eye; /* set by the game each frame (glows face the camera) */
 #define OG_LV 4
-#define OG_COL 5
+#define OG_COL 6
 #define OG_MAX 48
-static Model *g_og_disc[OG_COL][OG_LV], *g_og_strip[OG_COL][OG_LV]; /* [0 orange, 1 neon green (round 59: Blacktron), 2 red (16-12: Shadow Redbeard), 3 yellow (19-12: the chief), 4 white (Governor Broadside)] */
+static Model *g_og_disc[OG_COL][OG_LV], *g_og_strip[OG_COL][OG_LV]; /* [0 orange, 1 neon green (round 59: Blacktron), 2 red (16-12: Shadow Redbeard), 3 yellow (19-12: the chief), 4 white (Governor Broadside), 5 blue (the king)] */
 static Model *g_pool_r; /* 16-12: Shadow Redbeard's red light on the ground (additive, after the tint) */
 static struct { Vec3 a, b; f32 size; int lv, line, col; } g_og[OG_MAX];
 static int g_nog;
@@ -307,7 +307,7 @@ void atmos_init(Arena *a) {
      * and the dark): a soft disc and a strip (x -1..1, y 0..1) - OG_LV strengths (no per-draw colour on the Wii) */
     for (int col = 0; col < OG_COL; col++)
     for (int lv = 0; lv < OG_LV; lv++) {
-        static const u32 k_mid[OG_COL] = {0xFF7A10u, 0x9CFF20u, 0xFF1808u, 0xFFD820u, 0xD8E8FFu}, k_in[OG_COL] = {0xFFA040u, 0xD8FF60u, 0xFF5030u, 0xFFF8A0u, 0xFFFFFFu}, k_out[OG_COL] = {0x00FF6000u, 0x0060FF00u, 0x00FF0000u, 0x00FFD000u, 0x00B0D0FFu};
+        static const u32 k_mid[OG_COL] = {0xFF7A10u, 0x9CFF20u, 0xFF1808u, 0xFFD820u, 0xD8E8FFu, 0x2060FFu}, k_in[OG_COL] = {0xFFA040u, 0xD8FF60u, 0xFF5030u, 0xFFF8A0u, 0xFFFFFFu, 0x70B0FFu}, k_out[OG_COL] = {0x00FF6000u, 0x0060FF00u, 0x00FF0000u, 0x00FFD000u, 0x00B0D0FFu};
         u32 A = (u32)(150.0f * (f32)(lv + 1) / OG_LV);
         u32 mid = (A / 2) << 24 | k_mid[col], in = A << 24 | k_in[col], out = k_out[col];
         mb_begin(&mb, a, 1.2f);
@@ -327,7 +327,7 @@ void atmos_init(Arena *a) {
                 mb_quad4(&mb, q2, uv, c2);
             }
         }
-        g_og_disc[col][lv] = mb_finish(&mb, col == 4 ? "white glow disc" : col == 3 ? "yellow glow disc" : col == 2 ? "red glow disc" : col ? "green glow disc" : "orange glow disc");
+        g_og_disc[col][lv] = mb_finish(&mb, col == 5 ? "blue glow" : col == 4 ? "white glow disc" : col == 3 ? "yellow glow disc" : col == 2 ? "red glow disc" : col ? "green glow disc" : "orange glow disc");
         mb_begin(&mb, a, 1.2f);
         mb.alpha_rgb = 1;
         static const f32 xs[3] = {-1.0f, 0.0f, 1.0f}, ys[4] = {0.0f, 0.12f, 0.88f, 1.0f};
@@ -347,7 +347,7 @@ void atmos_init(Arena *a) {
                 u32 c2[4] = {c[0], c[3], c[2], c[1]};
                 mb_quad4(&mb, q2, uv, c2);
             }
-        g_og_strip[col][lv] = mb_finish(&mb, col == 4 ? "white glow strip" : col == 3 ? "yellow glow strip" : col == 2 ? "red glow strip" : col ? "green glow strip" : "orange glow strip");
+        g_og_strip[col][lv] = mb_finish(&mb, col == 5 ? "blue glow" : col == 4 ? "white glow strip" : col == 3 ? "yellow glow strip" : col == 2 ? "red glow strip" : col ? "green glow strip" : "orange glow strip");
     }
     mb_begin(&mb, a, 1.2f); /* (red, on the ground) */
     mb.alpha_rgb = 1;
@@ -601,6 +601,7 @@ void atmos_rglow(Vec3 p, f32 size, f32 k, f32 range) { og_add(p, p, size, k, ran
 void atmos_yglow(Vec3 p, f32 size, f32 k, f32 range) { og_add(p, p, size, k, range, 0, 3); }
 void atmos_yglow_line(Vec3 a, Vec3 b, f32 width, f32 k, f32 range) { og_add(a, b, width, k, range, 1, 3); }
 void atmos_wglow(Vec3 p, f32 size, f32 k, f32 range) { og_add(p, p, size, k, range, 0, 4); }
+void atmos_bglow(Vec3 p, f32 size, f32 k, f32 range) { og_add(p, p, size, k, range, 0, 5); }
 void atmos_rpool(Vec3 p, f32 r) { og_add(p, p, r, 1.0f, 1e9f, 2, 2); }
 void atmos_oglow_flush(void) {
     if (!g_nog) return;

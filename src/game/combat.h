@@ -33,8 +33,8 @@ typedef struct {
     int in_menu; /* in a shop / the designer: he can't be hurt (combat_damage) */
     int title;   /* 18-12: the title screen is on (title.c): nothing hurts him */
     f32 safe_t;  /* 16-12: just back on his feet (start again / knocked out): nothing hurts him for a while (he blinks gold) */
-    Vec3 nf_a[4], nf_b[4];  /* round 62: soldiers' flamethrowers (drawn while nf_t > 0) */
-    f32 nf_t[4];
+    Vec3 nf_a[8], nf_b[8];  /* round 62: soldiers' flamethrowers (drawn while nf_t > 0) */
+    f32 nf_t[8], nf_w[8]; /* (nf_w: how thick, 1 = a flamethrower) */
     struct { Vec3 p, v; f32 t; } molo[6];  /* round 66: activists' molotov cocktails in the air */
     struct { Vec3 p; f32 t; } mfire[6];    /* ... and the fires where they broke */
     f32 mf_tick;                           /* (standing in one: a burn every 0.5 s) */
@@ -82,7 +82,7 @@ typedef struct {
     f32 rumble, rumble_t;   /* a controller rumble asked for: strength 0..1 and seconds (the game sends it on) */
     Vec3 fx_at; f32 fx_sc; /* where the power-up effects go (him, or his car when he drives) and how big (set by the game) */
 } Combat;
-#define ARMOR_HP 32.0f /* 16-12: the armour's health (his own: HERO_HP 21) */
+#define ARMOR_HP 64.0f /* the armour's health (his own: HERO_HP 21) */
 #define ARMOR_PRICE 7
 #define CAR_HP 5.2f /* (10 until round 30, 5 in round 30, 6.5 until round 41: -20 %) */
 #define PAINT_PRICE 2 /* the paint shop (14-12: 2, before 3) */
@@ -117,6 +117,7 @@ int combat_gunshop_have(const Combat *c, const World *w, int i); /* 21-12: a pow
 const char *combat_wpn_name(int wpn);                     /* "[PISTOL] PISTOL" */
 void combat_tracer(Combat *c, Vec3 a, Vec3 b);
 void combat_npc_flame(Combat *c, Vec3 a, Vec3 b);
+void combat_thin_flame(Combat *c, Vec3 a, Vec3 b); /* the same, a thin one */
 void combat_molotov(Combat *c, Vec3 from, Vec3 to); /* round 66: an activist lobs a burning bottle at 'to' */ /* round 62: a designed soldier's flamethrower burst */
 void combat_arrow(Combat *c, Vec3 a, Vec3 b); /* an islander's arrow flying from a to b */
 void combat_laser(Combat *c, Vec3 a, Vec3 b); /* a green laser beam (the space people's laser guns) */

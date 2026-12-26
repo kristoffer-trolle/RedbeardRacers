@@ -42,6 +42,7 @@ extern char g_plat_lang[4];
 void plat_loading_start(void); /* 21-12: the loading screen (slideshow) starts - after the language menu */
 void plat_poll(Input *in);
 void plat_swap(void);
+void plat_fullscreen(int on); /* PC */
 double plat_time(void); /* seconds */
 void plat_size(int *w, int *h);
 void plat_set_title(const char *title);

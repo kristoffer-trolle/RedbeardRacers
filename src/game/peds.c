@@ -1,4 +1,5 @@
 #include "peds.h"
+#include "goblin.h"
 #include "gunn.h"
 #include "lang.h"
 #include "blocktext.h"
@@ -113,6 +114,7 @@ static int g_bas0 = -1, g_nbas;
 static int street_kind(const Peds *ps);
 static int g_nice; /* round 51: Ice Planet figures g_ice0 .. +g_nice (the first one is the frozen man in the space base) */
 static int g_btr0 = -1, g_nbtr;
+static int g_zom = -1; /* the zombie's figure */
 static int g_gob = -1; /* 20-12: the treasure goblin's figure */
 static int g_mut = -1; /* 19-12: the Blacktron mutant's figure */ /* round 58: Blacktron (raider 3 = storming the Ice Planet base, 4 = roaming the planet; group 20 = the ice cave) */
 static int g_ice0 = -1, g_hatfig = -1, g_spc0 = -1, g_nspc; /* round 47g: the Ice Planet figure, the hat + peg leg figure (no group yet) */
@@ -349,6 +351,24 @@ u32 peds_body_texture(u32 shirt, int print) {
                 if (in && oct < 8.4f) col = 0x8CE03A;               /* Blacktron green */
                 if (fx < 2.0f && fy < 13.0f) col = print == BODY_BLACKTRON_MUT ? 0xF2F2EE : 0x161616; /* the arms (sampled ~(1,8)); the mutant's white (vertex colours) */
             }
+            if (print == BODY_ZOMBIE) { /* an open olive jacket with a torn collar, a sea-green shirt in rags, brown at the waist */
+                const u32 olive = 0x8E8E3C, shirt_ = 0x86B8A6, fold = 0x2E6A62, ink = 0x14181A, skin = 0xBCE070, waist = 0x4E2E24;
+                f32 ax = fabsf(dx), t, edge = 6.0f + yy * 0.05f + (yy > 4.0f && yy < 11.0f ? 2.2f - 0.9f * fabsf(yy - 7.5f) + (fmodf(yy, 2.4f) < 1.2f ? 0.5f : -0.4f) : 0.0f);
+                if (dx < 0 && yy > 4.0f && yy < 11.0f) edge -= 0.7f;
+                col = olive;
+                if (ax < edge + 0.75f) col = ink;
+                if (ax < edge) {
+                    f32 rag = 26.3f + 1.4f * sinf(dx * 1.7f) + (fmodf(dx + 40.0f, 3.1f) < 1.2f ? 1.0f : 0.0f);
+                    col = yy < rag ? shirt_ : yy < rag + 0.6f ? ink : waist;
+                    if (yy > rag + 2.4f && fabsf(yy - rag - 2.6f - dx * 0.06f) < 0.3f) col = ink;
+                    f32 neck = ax * ax / 26.0f + yy * yy / 14.0f; /* the bare neck in the shirt's opening */
+                    if (neck < 1.45f && yy < 6.0f) col = ink;
+                    if (neck < 1.0f) col = skin;
+                    if (seg_dist(dx, yy, -3.0f, 9.5f, 1.0f, 13.0f, &t) < 0.5f || seg_dist(dx, yy, 1.0f, 13.0f, 4.8f, 12.2f, &t) < 0.5f ||
+                        seg_dist(dx, yy, -4.6f, 16.0f, -1.0f, 19.5f, &t) < 0.45f || seg_dist(dx, yy, 0.5f, 21.0f, 4.5f, 19.0f, &t) < 0.45f) col = fold;
+                } else if (seg_dist(ax, yy, 12.2f, 13.0f, 10.8f, 22.0f, &t) < 0.45f || seg_dist(ax, yy, 10.8f, 22.0f, 11.6f, 32.0f, &t) < 0.45f) col = fold; /* the jacket's creases */
+                if (fx < 2.5f) col = olive; /* (the arms, the sides and the back) */
+            }
             if (print == BODY_CAMO) col = camo(fx, fy);
             if (print == BODY_SWIM) {
                 const u8 *c = art_rgb(ART_BODY_SWIM) + ((63 - y) * 64 + x) * 3; /* (the picture has its top row first) */
@@ -356,7 +376,7 @@ u32 peds_body_texture(u32 shirt, int print) {
                 col = (u32)c[0] << 16 | (u32)c[1] << 8 | c[2];
             }
             if ((print == BODY_SWIM || print == BODY_BAREARM) && fx < 2.0f && fy < 13.0f) col = yellow; /* the arms */
-            if (fx < 2.0f && fy >= 18.0f && fy < 27.0f) col = print == BODY_BLACKTRON ? 0x161616 : print == BODY_BLACKTRON_MUT ? 0xF2F2EE : yellow; /* the hands */
+            if (fx < 2.0f && fy >= 18.0f && fy < 27.0f) col = print == BODY_BLACKTRON ? 0x161616 : print == BODY_BLACKTRON_MUT ? 0xF2F2EE : print == BODY_ZOMBIE ? 0xBCE070 : yellow; /* the hands */
             u8 *q = &px[(y * 64 + x) * 4];
             q[0] = (u8)(col >> 16); q[1] = (u8)(col >> 8); q[2] = (u8)col; q[3] = 255;
         }
@@ -463,6 +483,46 @@ u32 peds_goblin_face(int look) {
             q[0] = (u8)acc[0], q[1] = (u8)acc[1], q[2] = (u8)acc[2], q[3] = 255;
         }
     return made[look] = r_texture_create_rgba(64, 64, px);
+}
+
+/* the zombie: a lime-green head with darker creases, round red eyes with a glint, a crooked open mouth with a few teeth */
+u32 peds_zombie_face(int blink) {
+    static u32 made[2];
+    blink &= 1;
+    if (made[blink]) return made[blink];
+    static u8 px[64 * 64 * 4];
+    const u32 skin = 0xBCE070, crease = 0x82B45C, shade = 0x4E8E62, ink = 0x101410, red = 0xF01818, white = 0xF4F4EC;
+    for (int y = 0; y < 64; y++)
+        for (int x = 0; x < 64; x++) {
+            f32 acc[3] = {0, 0, 0};
+            for (int s2 = 0; s2 < 4; s2++) {
+                f32 px0 = x + 0.25f + 0.5f * (s2 & 1), py0 = y + 0.25f + 0.5f * (s2 >> 1), t;
+                f32 dx = px0 - 32.0f, ax = fabsf(dx), mx = 32.0f - ax; /* (the left half's x: mirrored) */
+                u32 c = skin;
+                if (seg_dist(mx, py0, 14.0f, 17.0f, 22.0f, 14.5f, &t) < 0.9f || seg_dist(mx, py0, 22.0f, 14.5f, 30.0f, 17.0f, &t) < 0.9f || /* the brow */
+                    seg_dist(mx, py0, 13.0f, 23.0f, 17.0f, 20.0f, &t) < 0.8f || seg_dist(mx, py0, 29.0f, 20.0f, 30.5f, 25.0f, &t) < 0.8f ||
+                    seg_dist(mx, py0, 9.0f, 33.0f, 12.0f, 40.0f, &t) < 0.9f || seg_dist(mx, py0, 12.0f, 40.0f, 13.0f, 46.0f, &t) < 0.8f || /* the cheeks */
+                    seg_dist(mx, py0, 19.0f, 41.0f, 17.0f, 48.0f, &t) < 0.8f) c = crease;
+                f32 ex = mx - 22.5f, ey = py0 - 29.0f, r2 = ex * ex + ey * ey;
+                { f32 hx = ex / 7.6f, hy = (ey - 1.6f) / 6.8f; if (hx * hx + hy * hy < 1.0f) c = crease; }
+                if (ey > 4.0f && r2 < 7.6f * 7.6f && ex < 5.0f) c = shade; /* (dark under the eyes) */
+                if (blink) { if (seg_dist(mx, py0, 18.0f, 30.0f, 27.0f, 30.0f, &t) < 1.1f) c = ink; }
+                else if (r2 < 5.5f * 5.5f) {
+                    c = r2 < 3.9f * 3.9f ? red : ink;
+                    f32 gx = px0 - (dx < 0 ? 22.5f : 41.5f) + 0.8f, gy = ey + 1.4f;
+                    if (gx * gx + gy * gy < 1.2f * 1.2f) c = white;
+                }
+                { f32 u = dx / 10.0f, top = 43.0f + 3.6f * u * u, bot = 51.0f + 2.0f * u * u; /* the mouth, its corners down */
+                  if (ax < 10.0f && py0 > top && py0 < bot) {
+                      c = ink;
+                      if (py0 > top + 3.4f && py0 < bot - 1.4f && ((dx > -5.5f && dx < -0.8f) || (dx > 1.2f && dx < 5.0f))) c = white;
+                  } }
+                for (int ch = 0; ch < 3; ch++) acc[ch] += (f32)((c >> (16 - ch * 8)) & 255) * 0.25f;
+            }
+            u8 *q = &px[((63 - y) * 64 + x) * 4];
+            q[0] = (u8)acc[0], q[1] = (u8)acc[1], q[2] = (u8)acc[2], q[3] = 255;
+        }
+    return made[blink] = r_texture_create_rgba(64, 64, px);
 }
 
 u32 peds_mutant_face(int blink) {
@@ -727,6 +787,7 @@ static void kinds_wear_parts(Peds *ps, Arena *a, const char *root) {
         else if (k >= g_kni0 && k < g_kni0 + g_nkni) part = "helmet2";
         else if (k >= g_oct0 && k < g_oct0 + g_noct) part = "mh_hair";
         else if (g_ice0 >= 0 && k > g_ice0 && k < g_ice0 + g_nice) part = "mh_hair1";
+        else if (k == g_zom) continue;
         else if (k == g_paed) part = "gh_hair2";
         else if (g_bch0 >= 0 && k == g_bch0) part = "mh_hair";
         else if (g_bch0 >= 0 && k == g_bch0 + 1) part = "gh_hair";
@@ -1291,6 +1352,20 @@ static void peds_init_kinds(Peds *ps, Arena *a, const char *root) {
             g_gob = k;
         }
     }
+    { /* the zombie: our drawn face and torso, plain dark brown legs, bald */
+        int k = add_kind(ps, a, root, "menudata/circuit7/rr1.brm", NULL);
+        if (k >= 0) {
+            Actor *ak = &ps->kind[k];
+            actor_retexture_tex(ak, a, "rr_chst", peds_body_texture(0, BODY_ZOMBIE));
+            actor_retexture(ak, a, "rr_leg", "menudata/partdb/leg_brwn.brt");
+            give_head(ak, "lh");
+            ak->head_tex[0] = peds_zombie_face(0);
+            ak->head_tex[1] = peds_zombie_face(1);
+            g_kvoice[k] = VG_ZOM;
+            snprintf(g_klabel[k], sizeof g_klabel[0], "zombie");
+            g_zom = k;
+        }
+    }
     { /* round 69e: Skuddi - like the skeleton, with the Dannebrog cap
        * (parts ID 127); only at his post on the volcano's perch */
         int k = add_kind(ps, a, root, "menudata/circuit7/rr1.brm", NULL);
@@ -1517,10 +1592,20 @@ static int seller_role(int role) {
            role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_WINDMAN || role == POST_PLATER ||
            role == POST_ARMORER || role == POST_TEACHER || role == POST_DJ || role == POST_RADIOTECH; /* (18-12: the armour smith, the maths teacher, the DJ, Radio Bricks' men too - the player ran one over) */
 }
+/* whoever serves in a shop, a bar or at a stand (also those who sit, or stand there as customers do) */
+static int serves(const World *w, int p) {
+    Vec3 at = w->posts[p].pos;
+    if (seller_role(w->posts[p].role)) return 1;
+    if (w->posts[p].role == POST_CUSTOMER) for (int k = 0; k < w->nice; k++) if (v3_dist2_xz(w->ice_p[k], at) < 9.0f * 9.0f) return 1;
+    if (w->posts[p].role == POST_CUSTOMER && w->taco_on && v3_dist2_xz(w->taco_p, at) < 8.0f * 8.0f) return 1;
+    if (w->posts[p].role == POST_SEAT && w->burger_on && v3_dist2_xz(w->burger_p, at) < 6.0f * 6.0f) return 1;
+    return 0;
+}
+#define SELLER_HP 10 /* 5 x the others': not killed by accident */
 /* a post's person is dead / gone: how long the place stays empty */
 static void post_gone(Peds *ps, int post) {
     if (post <= 0 || post > MAX_POSTS) return;
-    ps->post_wait[post - 1] = ps->last_w && seller_role(ps->last_w->posts[post - 1].role) ? SELLER_WAIT : 300.0f;
+    ps->post_wait[post - 1] = ps->last_w && serves(ps->last_w, post - 1) ? SELLER_WAIT : 300.0f;
     if (ps->last_w && (ps->last_w->posts[post - 1].pad & 16)) ps->post_wait[post - 1] = RADIO_GUARD_WAIT; /* (the pirate radio's guards: soon back) */
 }
 
@@ -1553,6 +1638,8 @@ static void reset_ped(Ped *pd, const Actor *kind) {
     pd->seated = 0;
     pd->army = 0;
     pd->goblin = 0, pd->gob_t = 0;
+    pd->hunt = pd->zombie = pd->zserve = pd->zgoal_on = pd->tq = pd->burn_npc = 0, pd->zpost = pd->zfoe = 0;
+    pd->rise_t = pd->zlook_t = pd->zbite_t = pd->taco_t = pd->fart_t = 0;
     pd->stun_t = 0;
     pd->mob = pd->guide = pd->nursery = pd->dhelp = 0;
     pd->dmg_mul = 0;
@@ -1990,7 +2077,7 @@ static void update_posts(Peds *ps, const World *w, Vec3 hero, f32 dt) {
     for (int p = 0; p < w->nposts && p < MAX_POSTS; p++) {
         int pi = ps->post_ped[p] - 1;
         f32 d = dist2(w->posts[p].pos, hero);
-        if (d > (POST_NEAR + 60.0f) * (POST_NEAR + 60.0f) || seller_role(w->posts[p].role) || (w->posts[p].pad & 16) ||
+        if (d > (POST_NEAR + 60.0f) * (POST_NEAR + 60.0f) || serves(w, p) || (w->posts[p].pad & 16) ||
             w->posts[p].group == GROUP_PIRATES) ps->post_wait[p] -= dt; /* (16-12: his pirate friends - in the base, and the ones he
                                                                          * freed who moved in there - are back 5 min after they died, wherever he is) */ /* only while he is
                                                                                      * away (sellers: always) */
@@ -2122,8 +2209,11 @@ static void update_posts(Peds *ps, const World *w, Vec3 hero, f32 dt) {
         if (role == POST_COP) pd->pcop = 1, pd->hp = 3; /* 18-12: police on the beat who stand at the station: they step in when
                                                       * someone is attacked nearby (peds_hurt) */
         if (ps->angry[w->posts[p].group & 63] > 0 && pd->armed) pd->hostile = 1;
+        if (serves(w, p)) pd->hp = SELLER_HP;
+        if (ps->post_shut[p] && TESTENV("BRW_LOGZOMBIE")) LOG("zombie: a new seller at post %d", p);
+        ps->post_shut[p] = 0;
         ps->post_ped[p] = slot + 1;
-        pd->nohurt = w->radio_on && w->radio_pirate && p == w->radio_post;
+        pd->nohurt = (w->radio_on && w->radio_pirate && p == w->radio_post) || (w->posts[p].role == POST_CUSTOMER && w->taco_on && v3_dist2_xz(w->taco_p, w->posts[p].pos) < 8.0f * 8.0f); /* (the taco seller: all that fire around him) */
         pd->skuddi = grp == GROUP_PIRATES && (w->posts[p].pad & 128) ? 1 : grp == GROUP_PIRATES && (w->posts[p].pad & 8) ? 2 : 0; /* (2: Ben Gunn - the same: fixed, turns to Redbeard, own lines) */
         if (grp == GROUP_PIRATES && !pd->skuddi) pd->a.yaw = frnd(0, 6.28f);
     }
@@ -2268,6 +2358,7 @@ void peds_ignite(Peds *ps, int i) {
     if (pd->frozen_t > 0) { pd->frozen_t = 0; pd->a.tint = 0; } /* (the ice melts at once) */
     pd->slimed_t = 3.5f; /* (round 52: burns 3.5 s, then dies) */
     pd->burning = 1;
+    pd->burn_npc = peds_npc_src != 0;
     pd->slime_turn = 0;
     pd->a.tint = 0xffa060; /* glowing in the fire */
     pd->a.sit = 0;
@@ -2707,7 +2798,7 @@ int peds_hire_gunn(Peds *ps, int from) {
     for (int i = 0; i < MAX_STREET; i++) { /* a free street slot, else the street pedestrian furthest away */
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post || pd->racebomb) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post || pd->racebomb) continue;
         f32 d = dist2(pd->a.pos, at);
         if (d > far) { far = d; slot = i; }
     }
@@ -2734,7 +2825,7 @@ int peds_hire(Peds *ps, const World *w, Vec3 hero) {
     for (int i = 0; i < MAX_STREET; i++) { /* a free slot, else the street pedestrian furthest away */
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post) continue;
         f32 d = dist2(pd->a.pos, hero);
         if (d > far) { far = d; slot = i; }
     }
@@ -2761,7 +2852,7 @@ int peds_hire_ice(Peds *ps, Vec3 hero) {
     for (int i = 0; i < MAX_STREET; i++) {
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post) continue;
         f32 d = dist2(pd->a.pos, hero);
         if (d > far) { far = d; slot = i; }
     }
@@ -2788,7 +2879,7 @@ int peds_hire_ultra(Peds *ps, Vec3 hero) {
     for (int i = 0; i < MAX_STREET; i++) {
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post) continue;
         f32 d = dist2(pd->a.pos, hero);
         if (d > far) { far = d; slot = i; }
     }
@@ -2809,7 +2900,7 @@ int peds_hire_ultra(Peds *ps, Vec3 hero) {
  * its hat (then the face row does nothing), face = a partdb face on our head, body = a partdb chest or one of our printed
  * ones, legs = partdb legs, weapon = any of Redbeard's. Each figure lives in its own small arena that is reset when the slot
  * is built again - the preview has one, the soldiers CUSTOM_SLOTS (a dead soldier's figure stays until the corpse is gone). */
-#define CUSTOM_SLOTS 5 /* (CUSTOM_MAX + 2 for corpses) */
+#define CUSTOM_SLOTS 6 /* (CUSTOM_MAX + 2 for corpses) */
 #define DES_MEM (48 * 1024) /* (a racer head + hat: ~18.7 KB; 19-12: + the mutant's body copy ~19 KB) */
 static Actor g_rr1base, *g_des;      /* the plain rr1 figure; g_des[0] = the preview, 1.. = the soldiers */
 static Arena g_des_ar[CUSTOM_SLOTS + 1];
@@ -2844,7 +2935,7 @@ static const struct { const char *pre, *name; } k_des_face[] = {
     {"bk", "BLACK KNIGHT"}, {"rk", "THE KING"}, {"rh", "ROBIN HOOD"}, {"kk", "KING KAHUKA"}, {"tc", "THE CHIEF"}, {"il", "THE ISLANDER"},
     {"pm", "THE PHARAOH"}, {"ww", "THE WITCH"}, {"sb", "SAM SINISTER"}, {"gm", "GYPSY MOTH"}, {"ad", "ALIEN"}, {"ap", "ASTRONAUT"},
     {"nh", "SPACE PILOT"}, {"cc", "ICE MAN"}, {"rr", "ROCKET RACER"}, {"vv", "VERONICA"}, {"sk", "SKELETON"},
-    {"#hd", "BLACKTRON"}, {"#bg", "BEN GUNN"}, {"#by", "BABY"}, {"#mu", "MUTANT"}, {"#go", "GOLD GOBLIN"}}; /* (#: our drawn faces - des_face_tex; 19-12) */
+    {"#hd", "BLACKTRON"}, {"#bg", "BEN GUNN"}, {"#by", "BABY"}, {"#mu", "MUTANT"}, {"#go", "GOLD GOBLIN"}, {"#zo", "ZOMBIE"}}; /* (#: our drawn faces - des_face_tex; 19-12) */
 #define NDES_FACE ((int)(sizeof k_des_face / sizeof *k_des_face))
 static const struct { const char *pre, *name; } k_des_chest[] = {
     {"bj", "PIRATE CAPTAIN"}, {"cr", "REDBEARD"}, {"rh", "LEATHER JACKET"}, {"sb", "BLACK AND RED"}, {"al", "RED COAT"}, {"gb", "GOVERNOR"},
@@ -2860,7 +2951,7 @@ static const struct { u32 rgb; int print; const char *name; } k_des_print[] = {
     {0xF478B4, BODY_PLAIN, "PINK SHIRT"}, {0x8CD028, BODY_PLAIN, "LIME SHIRT"}, {0x6E4020, BODY_PLAIN, "BROWN SHIRT"},
     {0x8A8E94, BODY_PLAIN, "GREY SHIRT"}, {0x222226, BODY_FIST, "FIST@shirt"},
     {0xF0F0EC, BODY_RAINBOW, "RAINBOW"}, {0x1E50B8, BODY_IMPERIAL, "IMPERIAL"}, {0xC81E1E, BODY_STAR, "STAR"},
-    {0, BODY_BLACKTRON, "BLACKTRON"}, {0xF4F4F4, BODY_CROSS, "AMBULANCE"}, {0, BODY_BLACKTRON_MUT, "MUTANT"}}; /* (19-12; MUTANT: + the
+    {0, BODY_BLACKTRON, "BLACKTRON"}, {0xF4F4F4, BODY_CROSS, "AMBULANCE"}, {0, BODY_BLACKTRON_MUT, "MUTANT"}, {0, BODY_ZOMBIE, "ZOMBIE"}}; /* (19-12; MUTANT: + the
     * green arm side and the 2nd arm - actor_mutant_model) */
 #define NDES_PRINT ((int)(sizeof k_des_print / sizeof *k_des_print))
 static const struct { const char *tex, *name; } k_des_legs[] = {
@@ -2886,7 +2977,7 @@ static void des_face_tex(Actor *k, int f) {
     const char *p = k_des_face[f % NDES_FACE].pre;
     if (p[0] != '#') return;
     for (int b = 0; b < 2; b++)
-        k->head_tex[b] = p[1] == 'h' ? peds_hard_face(b) : p[1] == 'm' ? peds_mutant_face(b) : p[1] == 'g' ? peds_goblin_face(b) : p[2] == 'g' ? peds_beard_face(b) : peds_baby_face(b);
+        k->head_tex[b] = p[1] == 'h' ? peds_hard_face(b) : p[1] == 'm' ? peds_mutant_face(b) : p[1] == 'g' ? peds_goblin_face(b) : p[1] == 'z' ? peds_zombie_face(b) : p[2] == 'g' ? peds_beard_face(b) : peds_baby_face(b);
 }
 static u32 des_knit_tex(void) { /* Ben Gunn's blue knit cap (as his figure's) */
     static u32 t;
@@ -3343,7 +3434,7 @@ int peds_hire_custom(Peds *ps, Vec3 hero, const u8 sel[DES_ROWS]) {
     for (int i = 0; i < MAX_STREET; i++) {
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post) continue;
         f32 d = dist2(pd->a.pos, hero);
         if (d > far) { far = d; slot = i; }
     }
@@ -3373,7 +3464,7 @@ int peds_angry_driver(Peds *ps, Vec3 p, Vec3 dir, const char *driver, int armed)
     for (int i = 0; i < MAX_STREET; i++) {
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post || pd->has_goal) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->post || pd->has_goal) continue;
         f32 d = dist2(pd->a.pos, p);
         if (d > far) { far = d; slot = i; }
     }
@@ -3403,7 +3494,7 @@ int peds_spawn_freed(Peds *ps, Vec3 p, Vec3 home) {
     for (int i = 0; i < MAX_STREET; i++) { /* a free slot, else the ordinary pedestrian furthest away */
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->cop || pd->post || pd->demo || pd->squad || pd->held || pd->freed) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->cop || pd->post || pd->demo || pd->squad || pd->held || pd->freed) continue;
         f32 d = dist2(pd->a.pos, p);
         if (d > far) { far = d; slot = i; }
     }
@@ -3430,7 +3521,7 @@ int peds_spawn_raider(Peds *ps, int faction, Vec3 p, Vec3 goal, int against) {
     for (int i = 0; i < MAX_STREET; i++) { /* a free slot, else the ordinary pedestrian furthest away */
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->cop || pd->post || pd->demo || pd->squad || pd->held || pd->freed || pd->raider || pd->band) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->cop || pd->post || pd->demo || pd->squad || pd->held || pd->freed || pd->raider || pd->band) continue;
         f32 d = dist2(pd->a.pos, p);
         if (d > far) { far = d; slot = i; }
     }
@@ -3457,7 +3548,7 @@ int peds_spawn_cop(Peds *ps, Vec3 p, f32 yaw) {
     for (int i = 0; i < MAX_STREET; i++) { /* a free slot, else the ordinary pedestrian furthest away */
         Ped *pd = &ps->p[i];
         if (!pd->active) { slot = i; break; }
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->cop || pd->medic || pd->post || pd->demo || pd->squad || pd->held) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->cop || pd->medic || pd->post || pd->demo || pd->squad || pd->held) continue;
         f32 d = dist2(pd->a.pos, p);
         if (d > far) { far = d; slot = i; }
     }
@@ -3482,7 +3573,7 @@ static int free_street_slot(Peds *ps, Vec3 p) {
     for (int i = 0; i < MAX_STREET; i++) { /* a free slot, else the ordinary pedestrian furthest away */
         Ped *pd = &ps->p[i];
         if (!pd->active) return i;
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->racebomb || pd->merc || pd->cop || pd->medic || pd->post || pd->demo || pd->squad || pd->held || pd->state != PED_WALK) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->racebomb || pd->merc || pd->cop || pd->medic || pd->post || pd->demo || pd->squad || pd->held || pd->state != PED_WALK) continue;
         f32 d = dist2(pd->a.pos, p);
         if (d > far) { far = d; slot = i; }
     }
@@ -4452,7 +4543,7 @@ static int boss_slot(Peds *ps, Vec3 p) { /* a street slot for a boss: a free one
     for (int i = 0; i < MAX_STREET; i++) {
         Ped *pd = &ps->p[i];
         if (!pd->active) return i;
-        if (pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->cop || pd->post || pd->demo || pd->squad || pd->held || pd->freed || pd->raider || pd->band) continue;
+        if (pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->cop || pd->post || pd->demo || pd->squad || pd->held || pd->freed || pd->raider || pd->band) continue;
         f32 d = dist2(pd->a.pos, p);
         if (d > far) { far = d; slot = i; }
     }
@@ -4641,7 +4732,7 @@ int peds_spawn_mutant(Peds *ps, Vec3 p, f32 yaw, int hp, Vec3 home) {
 }
 
 /* 20-12: the treasure goblin's mind - potters about near where he came; Redbeard near (or a hit): runs away from him, snarling,
- * zig-zagging a little (goblin.c makes him vanish after GOBLIN_FLEE s of it) */
+ * round what is in the way (goblin.c goblin_steer; it also makes him vanish after GOBLIN_FLEE s of it) */
 static void goblin_walk(Peds *ps, int i, const World *w, Vec3 hero, f32 dt) {
     Ped *pd = &ps->p[i];
     Actor *a = &pd->a;
@@ -4654,11 +4745,11 @@ static void goblin_walk(Peds *ps, int i, const World *w, Vec3 hero, f32 dt) {
     }
     if (pd->goblin == 2) {
         pd->gob_t += dt;
-        f32 wob = sinf(pd->gob_t * 1.7f + (f32)i) * 0.55f;
-        f32 mx = dx / d - dz / d * wob, mz = dz / d + dx / d * wob, l = sqrtf(mx * mx + mz * mz) + 1e-4f;
+        f32 mx, mz;
+        int jump = goblin_steer(w, a, hero, pd->gob_t, dt, &mx, &mz);
         face(a, atan2f(-mz, mx), dt);
-        a->speed_mul = 0.968f; /* (a running Redbeard - 27 - just catches him; a car easily) */
-        actor_update(a, w, mx / l, mz / l, 1, 0, dt);
+        a->jump_mul = 1.3f, a->speed_mul = 0.968f; /* (a running Redbeard - 27 - just catches him; a car easily) */
+        actor_update(a, w, mx, mz, 1, jump, dt);
         return;
     }
     f32 gx = pd->goal.x - a->pos.x, gz = pd->goal.z - a->pos.z, gl = sqrtf(gx * gx + gz * gz);
@@ -4672,6 +4763,197 @@ static void goblin_walk(Peds *ps, int i, const World *w, Vec3 hero, f32 dt) {
     a->speed_mul = 0.55f;
     if (gl > 1.0f) actor_update(a, w, gx / gl, gz / gl, 0, 0, dt);
     else actor_update(a, w, 0, 0, 0, 0, dt);
+}
+
+/* ---- zombies (zombie.c: how many, the far ones, cars, the voices) ---- */
+#define ZOM_EYE_FWD 0.66f
+#define ZOM_EYE_SIDE 0.19f
+#define ZOM_HP 4          /* twice the others' */
+#define ZOM_SEE 60.0f
+#define ZOM_WALK 0.36f    /* slow: anyone who runs gets away */
+#define ZOM_BASE_R 95.0f  /* they keep out of the pirates' base (all shot there) */
+static int in_base(const World *w, Vec3 p, f32 r) { return v3_dist2_xz(w->base_c, p) < r * r && fabsf(p.y - w->base_c.y) < 40.0f; }
+static void make_zombie(Peds *ps, Ped *pd) { /* (keeps where he stands) */
+    Vec3 pos = pd->a.pos;
+    f32 yaw = pd->a.yaw;
+    reset_ped(pd, &ps->kind[g_zom]);
+    pd->a.pos = pos, pd->a.yaw = yaw;
+    pd->active = 1, pd->zombie = 1;
+    pd->hp = pd->hp0 = ZOM_HP;
+    pd->hostile = pd->berserk = 1; /* (the pirates, the police and the soldiers go for it) */
+    pd->home = pos;
+    pd->wi = nearest_walk(ps->last_w, pos), pd->dir = (rnd() & 1) ? 1 : -1;
+}
+int peds_spawn_zombie(Peds *ps, Vec3 p, f32 yaw, f32 rise) {
+    if (g_zom < 0 || !ps->last_w) return -1;
+    int slot = boss_slot(ps, p);
+    if (slot < 0) return -1;
+    Ped *pd = &ps->p[slot];
+    if (pd->active && pd->demo_gid) ps->dg[pd->demo_gid - 1].ok = 0;
+    pd->a.pos = p, pd->a.yaw = yaw;
+    make_zombie(ps, pd);
+    pd->rise_t = rise;
+    return slot;
+}
+/* may this one be bitten at all? */
+static int zombie_food(const Peds *ps, int k) {
+    const Ped *o = &ps->p[k];
+    return o->active && (o->state == PED_WALK || o->state == PED_LIE) && o->hp > 0 && !o->zombie && !o->shadow && !o->goblin && !o->army && !o->mob && !o->guide &&
+           !o->nursery && !o->nohurt && !o->skuddi && !o->seated && !o->riding && !o->held && o->frozen_t <= 0 && o->slimed_t <= 0;
+}
+/* bitten to death: he gets up again as one of them (never a pirate, a soldier or anyone special); 0: he just dies */
+static int zombie_turn(Peds *ps, int k) {
+    Ped *pd = &ps->p[k];
+    if (peds_loyal(ps, k) || pd->cop || pd->medic || pd->big || pd->raider || pd->bomber || ps->nzombie >= ps->zombie_max) return 0;
+    int post = pd->post, sv = post && serves(ps->last_w, post - 1);
+    event(ps, PEV_DIE, k, pd->a.pos, pd->a.pos, 0);
+    if (post) post_gone(ps, post), ps->post_ped[post - 1] = 0;
+    if (pd->demo_gid) ps->dg[pd->demo_gid - 1].ok = 0;
+    f32 roll = (rnd() & 1) ? 1.5707963f : -1.5707963f;
+    make_zombie(ps, pd);
+    ps->nzombie++;
+    pd->state = PED_LIE, pd->roll = roll, pd->timer = 2.5f;
+    if (post) pd->zpost = post, pd->zserve = (u8)sv, pd->home = ps->last_w->posts[post - 1].pos;
+    if (sv) ps->post_shut[post - 1] = 1;
+    LOG("zombie: ped %d is one now at %.0f %.0f (post %d, shop %d; %d of %d)", k, pd->a.pos.x, pd->a.pos.z, post - 1, sv, ps->nzombie, ps->zombie_max);
+    return 1;
+}
+int peds_shop_shut(const Peds *ps, const World *w, Vec3 p) {
+    for (int k = 0; k < w->nposts && k < MAX_POSTS; k++)
+        if (ps->post_shut[k] && v3_dist2_xz(w->posts[k].pos, p) < 9.0f * 9.0f && fabsf(w->posts[k].pos.y - p.y) < 6.0f) return 1;
+    return 0;
+}
+static void zombie_walk(Peds *ps, int i, const World *w, Vec3 hero, Car *car, f32 dt) {
+    Ped *pd = &ps->p[i];
+    Actor *a = &pd->a;
+    a->dance = 0, a->sit = 0, a->aim = 0, a->cheer = 0;
+    a->hold2 = 0.85f + 0.12f * sinf(ps->age * 1.7f + (f32)i); /* both arms out in front of it */
+    a->punch = MAX(0.0f, a->punch - dt * 2.0f);
+    a->speed_mul = 1.0f;
+    pd->flee_t = 0, pd->talk = 0, pd->wait = 0, pd->armed = 0, pd->foe = 0;
+    pd->hostile = pd->berserk = 1;
+    pd->zbite_t -= dt;
+    if (pd->rise_t > 0) { pd->rise_t -= dt; actor_update(a, w, 0, 0, 0, 0, dt); return; }
+    if ((pd->zlook_t -= dt) <= 0) { /* who is nearest (and to be seen)? */
+        pd->zlook_t = frnd(0.5f, 0.8f);
+        int cand[3] = {0, 0, 0}, was = pd->zfoe;
+        f32 cd[3] = {ZOM_SEE * ZOM_SEE, ZOM_SEE * ZOM_SEE, ZOM_SEE * ZOM_SEE};
+        int inb = in_base(w, a->pos, ZOM_BASE_R);
+        for (int k = -1; k < MAX_PEDS; k++) {
+            if (k < 0 ? (ps->hero_safe || car != NULL) : !zombie_food(ps, k)) continue;
+            Vec3 o = k < 0 ? hero : ps->p[k].a.pos;
+            f32 d = dist2(o, a->pos);
+            if (d >= cd[2] || fabsf(o.y - a->pos.y) > 7.0f || (!inb && in_base(w, o, ZOM_BASE_R) && d > 14.0f * 14.0f)) continue;
+            if (pd->zserve && dist2(o, pd->home) > 30.0f * 30.0f) continue;
+            int at = 2;
+            while (at > 0 && d < cd[at - 1]) cd[at] = cd[at - 1], cand[at] = cand[at - 1], at--;
+            cd[at] = d, cand[at] = k < 0 ? -1 : k + 1;
+        }
+        pd->zfoe = 0;
+        for (int c = 0; c < 3 && !pd->zfoe && cand[c]; c++) {
+            Vec3 o = cand[c] < 0 ? hero : ps->p[cand[c] - 1].a.pos;
+            if (cd[c] < 5.0f * 5.0f || world_raycast(w, v3_add(a->pos, v3(0, 3.6f, 0)), v3_add(o, v3(0, 3.6f, 0))) > 0.96f) pd->zfoe = cand[c];
+        }
+        if (pd->zfoe > 0 && pd->zfoe != was && cd[0] < 14.0f * 14.0f) { /* some see it coming and run */
+            Ped *o = &ps->p[pd->zfoe - 1];
+            if (!o->post && !o->armed && o->flee_t <= 0 && !peds_loyal(ps, pd->zfoe - 1) && !o->tq && (rnd() % 3u) == 0) { o->flee_t = frnd(3, 5); event(ps, PEV_FLEE, pd->zfoe - 1, o->a.pos, o->a.pos, 0); }
+        }
+    }
+    int k = pd->zfoe - 1;
+    if (pd->zfoe > 0 && !zombie_food(ps, k)) pd->zfoe = 0;
+    if (pd->zfoe < 0 && (ps->hero_safe || car)) pd->zfoe = 0;
+    Vec3 to;
+    f32 stop = 0.5f, pace = ZOM_WALK;
+    if (pd->zfoe) {
+        to = pd->zfoe < 0 ? hero : ps->p[k].a.pos;
+        f32 dx = to.x - a->pos.x, dz = to.z - a->pos.z, d = sqrtf(dx * dx + dz * dz) + 1e-3f;
+        f32 reach = pd->zfoe > 0 && ps->p[k].post && serves(w, ps->p[k].post - 1) ? 5.0f : 2.7f; /* (over the counter) */
+        if (d < reach && fabsf(to.y - a->pos.y) < 4.0f) {
+            face(a, atan2f(-dz, dx), dt);
+            actor_update(a, w, 0, 0, 0, 0, dt);
+            pd->prog_t = 0;
+            if (pd->zbite_t > 0) return;
+            pd->zbite_t = 1.0f;
+            a->punch = 1.0f;
+            if (pd->zfoe < 0) { event(ps, PEV_STAB, i, a->pos, hero, 1); return; }
+            Ped *o = &ps->p[k];
+            if (o->hp <= 1 && zombie_turn(ps, k)) { pd->zfoe = 0, pd->zlook_t = 1.0f; return; }
+            g_attacker = i;
+            peds_hurt(ps, k, 1, v3(0, 0, 0), 0);
+            g_attacker = -1;
+            if (o->active && o->hp > 0 && o->state == PED_WALK && !o->armed) o->stun_t = 1.1f, o->flee_t = 0; /* (held fast) */
+            return;
+        }
+        stop = 0;
+    } else if (pd->zgoal_on) {
+        to = pd->zgoal, stop = 3.0f;
+    } else if (pd->zserve) {
+        to = pd->home, stop = 5.0f; /* (hangs about his shop) */
+    } else { /* along the pavements, like the living - but never into the base */
+        to = w->walk[pd->wi];
+        if (dist2(to, a->pos) < 3.0f * 3.0f || dist2(to, a->pos) > 60.0f * 60.0f) {
+            if (dist2(to, a->pos) > 60.0f * 60.0f) pd->wi = nearest_walk(w, a->pos);
+            else advance(pd, w);
+            if (in_base(w, w->walk[pd->wi], ZOM_BASE_R) && v3_dist2_xz(w->walk[pd->wi], w->base_c) < v3_dist2_xz(a->pos, w->base_c)) {
+                pd->dir = -pd->dir;
+                advance(pd, w), advance(pd, w);
+            }
+            to = w->walk[pd->wi];
+        }
+    }
+    f32 dx = to.x - a->pos.x, dz = to.z - a->pos.z, d = sqrtf(dx * dx + dz * dz) + 1e-3f;
+    if (d <= stop) { actor_update(a, w, 0, 0, 0, 0, dt); return; }
+    if ((pd->prog_t += dt) > 1.5f) { /* not getting anywhere: round it, to one side and then the other */
+        if (dist2(a->pos, pd->prog_pos) < 1.2f * 1.2f) {
+            pd->detour_t = 1.6f, pd->detour_side = pd->detour_side == 1 ? -1 : 1, pd->detour_ang = frnd(1.1f, 1.9f) * (f32)pd->detour_side;
+            if (!pd->zfoe && !pd->zserve && (rnd() & 1)) advance(pd, w);
+        }
+        pd->prog_t = 0, pd->prog_pos = a->pos;
+    }
+    dx /= d, dz /= d;
+    if (pd->detour_t > 0) {
+        pd->detour_t -= dt;
+        f32 c = cosf(pd->detour_ang), s = sinf(pd->detour_ang), x = dx * c - dz * s;
+        dz = dx * s + dz * c, dx = x;
+    }
+    pace *= 0.8f + 0.35f * MAX(0.0f, sinf(ps->age * 2.6f + (f32)i * 1.3f)); /* (it staggers along) */
+    face(a, atan2f(-dz, dx), dt);
+    actor_update(a, w, dx * pace, dz * pace, 0, 0, dt);
+}
+int peds_zombie_eyes(const Peds *ps, int i, Vec3 eye[2]) {
+    const Ped *pd = &ps->p[i];
+    const Actor *a = &pd->a;
+    if (!pd->active || !pd->zombie || pd->state != PED_WALK || pd->rise_t > 1.0f || pd->frozen_t > 0 || a->b_head < 0 || !a->skel) return 0;
+    Mat4 m = actor_matrix(a), hb = m4_mul(&m, &a->bones[a->b_head]);
+    if (pd->rise_t > 0) hb.m[13] -= MIN(1.0f, pd->rise_t / 2.6f) * 5.2f; /* (still coming up: peds_draw) */
+    f32 up = (0.05f + 0.64f) * 1.5f;
+    for (int s = 0; s < 2; s++) eye[s] = m4_point(&hb, v3(ZOM_EYE_FWD, up, s ? ZOM_EYE_SIDE : -ZOM_EYE_SIDE));
+    return 1;
+}
+
+/* a flame from a to b: who stands in it burns (not his own pirates, not the people in the shops) */
+void peds_spit_fire(Peds *ps, Vec3 a, Vec3 b, int by) {
+    Vec3 d = v3_sub(b, a);
+    f32 l2 = v3_dot(d, d), l = sqrtf(l2) + 1e-3f;
+    int npc0 = peds_npc_src;
+    if (by >= 0) peds_npc_src = 1;
+    for (int k = 0; k < MAX_PEDS; k++) {
+        const Ped *o = &ps->p[k];
+        if (k == by || !o->active || o->state != PED_WALK || peds_loyal(ps, k) || o->nursery || o->guide || o->medic || o->cop == 2 || (o->post && ps->last_w && serves(ps->last_w, o->post - 1))) continue;
+        Vec3 q = v3_sub(v3_add(o->a.pos, v3(0, 1.8f, 0)), a);
+        f32 t = v3_dot(q, d) / l2;
+        if (t < 0.05f || t > 1.04f) continue;
+        Vec3 off = v3_sub(q, v3_scale(d, t));
+        f32 r = 1.3f + t * l * 0.06f;
+        if (off.x * off.x + off.z * off.z < r * r && fabsf(off.y) < 3.5f) peds_ignite(ps, k);
+    }
+    peds_npc_src = npc0;
+}
+int peds_calm_walker(const Peds *ps, int i) {
+    const Ped *q = &ps->p[i];
+    return i < MAX_STREET && q->active && q->state == PED_WALK && q->hp > 0 && !q->merc && !q->post && !q->squad && !q->demo && !q->hostile && !q->has_goal && !q->raider && !q->freed &&
+           !q->shadow && !q->goblin && !q->zombie && !q->army && !q->mob && !q->guide && !q->nursery && !q->medic && !q->cop && !q->pcop && !q->convert && !q->band && !q->block && !q->bomber &&
+           !q->berserk && !q->foe && !q->held && !q->riding && !q->seated && !q->skuddi && !q->a.sit && q->flee_t <= 0 && q->brawl_t <= 0 && q->argue_t <= 0 && q->slimed_t <= 0 && q->frozen_t <= 0;
 }
 
 int peds_spawn_goblin(Peds *ps, Vec3 p, f32 yaw) {
@@ -4820,7 +5102,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
         rr = (rr + 1) % MAX_STREET;
         Ped *q = &ps->p[rr];
         if (q->active && q->state == PED_WALK && !q->merc && !q->post && !q->squad && !q->demo && !q->hostile && !q->has_goal &&
-            !(q->raider && q->raider != 4) && !q->freed && !q->shadow && !q->goblin && !q->army && !q->mob && !q->guide && !q->nursery && !q->medic && !q->cop) { /* (a raid sets out as a crowd: all six were gone within a second) */
+            !(q->raider && q->raider != 4) && !q->freed && !q->shadow && !q->goblin && !q->zombie && !q->tq && !q->army && !q->mob && !q->guide && !q->nursery && !q->medic && !q->cop) { /* (a raid sets out as a crowd: all six were gone within a second) */
             f32 dh = dist2(q->a.pos, hero);
             still[rr] = dist2(q->a.pos, last[rr]) < 4.0f ? still[rr] + dt * MAX_STREET : 0;
             last[rr] = q->a.pos;
@@ -4898,9 +5180,9 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
             f32 dd = d.x * d.x + d.z * d.z;
             behind = dd > 170.0f * 170.0f && (d.x * g_peds_view.x + d.z * g_peds_view.z) < -0.3f * sqrtf(dd);
         }
-        if (pd->active && (pd->cop || (pd->raider && pd->raider != 4) || pd->freed || pd->shadow || pd->army || pd->mob || pd->guide || pd->nursery || pd->racebomb)) behind = 0; /* (raids.c sends raiders home itself; a freed pirate runs home) */
+        if (pd->active && (pd->cop || (pd->raider && pd->raider != 4) || pd->freed || pd->shadow || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->racebomb)) behind = 0; /* (raids.c sends raiders home itself; a freed pirate runs home) */
         if (i >= STREET_ON && i < MAX_STREET && !pd->active) continue; /* (3DS: fewer street people) */
-        if (i < MAX_STREET && !(pd->active && (pd->merc || pd->cop || (pd->raider && pd->raider != 4) || pd->freed || pd->shadow || pd->medic || pd->army || pd->mob || pd->guide || pd->nursery || pd->racebomb)) && (!pd->active || behind || dist2(pd->a.pos, hero) > PED_DROP * PED_DROP)) {
+        if (i < MAX_STREET && !(pd->active && (pd->merc || pd->cop || (pd->raider && pd->raider != 4) || pd->freed || pd->shadow || pd->zombie || pd->medic || pd->army || pd->mob || pd->guide || pd->nursery || pd->racebomb)) && (!pd->active || behind || dist2(pd->a.pos, hero) > PED_DROP * PED_DROP)) {
             if (pd->active && pd->demo_gid) ps->dg[pd->demo_gid - 1].ok = 0;
             pd->active = 0;
             spawn(ps, pd, w, hero);
@@ -5018,9 +5300,27 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
                 continue;
             }
             if (pd->goblin) { goblin_walk(ps, i, w, hero, dt); continue; }
+            if (pd->zombie && pd->slimed_t <= 0 && pd->frozen_t <= 0) { zombie_walk(ps, i, w, hero, car, dt); continue; }
+            if (pd->tq && pd->slimed_t <= 0 && pd->frozen_t <= 0) { /* in the queue at the taco stand (taco.c) */
+                if (pd->flee_t > 0 || pd->foe || pd->hostile || pd->hero_foe_t > 0) pd->tq = 0;
+                else {
+                    f32 gx = pd->goal.x - a->pos.x, gz = pd->goal.z - a->pos.z, gl = sqrtf(gx * gx + gz * gz) + 1e-3f, k = CLAMP(gl / 2.5f, 0.3f, 0.5f);
+                    a->aim = a->punch = 0, pd->talk = 0;
+                    if (gl < 0.6f) { face(a, pd->goal_yaw, dt); actor_update(a, w, 0, 0, 0, 0, dt); }
+                    else actor_update(a, w, gx / gl * k, gz / gl * k, 0, 0, dt);
+                    continue;
+                }
+            }
             if (pd->cop == 2 && pd->slimed_t <= 0 && pd->frozen_t <= 0) { /* a soldier: at Redbeard when military.c says so, else beside the tank */
                 pd->flee_t = 0, pd->foe = 0;
                 if (pd->hostile) { fight(ps, i, w, hero, -1, car, dt); continue; }
+                if (pd->hunt) { /* after a zombie: shoots, and steps back from one that is close */
+                    const Actor *z = &ps->p[pd->hunt - 1].a;
+                    f32 zx = a->pos.x - z->pos.x, zz = a->pos.z - z->pos.z, zl = sqrtf(zx * zx + zz * zz) + 1e-3f;
+                    if (zl < 6.0f && a->aim < 0.5f) { actor_update(a, w, zx / zl, zz / zl, 1, 0, dt); if (zl > 5.0f) a->aim = 0.5f; continue; }
+                    fight(ps, i, w, z->pos, pd->hunt - 1, NULL, dt);
+                    continue;
+                }
                 f32 gx = pd->goal.x - a->pos.x, gz = pd->goal.z - a->pos.z, gl = sqrtf(gx * gx + gz * gz) + 1e-3f, k = CLAMP(gl / 4.0f, 0.0f, 1.0f);
                 a->aim = MAX(0.0f, a->aim - dt * 3);
                 if (gl < 0.8f) { face(a, pd->goal_yaw, dt); actor_update(a, w, 0, 0, 0, 0, dt); }
@@ -5062,8 +5362,11 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
                     g_attacker = -1;
                     if (pd->burning) a->tint = 0x3a3430; /* (burnt black) */
                     g_no_grudge = 1;
+                    int npc0 = peds_npc_src;
+                    if (pd->burning && pd->burn_npc) peds_npc_src = 1;
                     peds_hurt(ps, i, 99, v3(cosf(a->yaw), 0, -sinf(a->yaw)), 3.0f);
                     g_no_grudge = 0;
+                    peds_npc_src = npc0;
                     g_attacker = ga;
                     if (pd->hp > 0) a->tint = 0, a->cheer = 0, pd->burning = 0; /* (Ben Gunn has more health than that: he lives - clean again) */
                     if (TESTENV("BRW_LOGSLIME")) LOG("slimed ped %d died at %.0f %.0f", i, a->pos.x, a->pos.z);
@@ -5799,7 +6102,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
                     if (pd->hp <= 0) {
                         pd->state = PED_DEAD;
                         pd->dead_t = DEAD_TIME;
-                        if (pd->hero_dmg) ps->kills++; /* only Redbeard's kills (the police, the radio) */
+                        if (pd->hero_dmg) ps->kills++, ps->zkills += pd->zombie != 0; /* only Redbeard's kills (the police, the radio) */
                         post_gone(ps, pd->post); /* back only after 5 min away from the base */
                     } else {
                         pd->state = PED_LIE;
@@ -5838,7 +6141,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
                 /* 16-12: who the ambulance may bring back - never Shadow Redbeard (nor other special people: soldiers, the big
                  * and the small, the drowned and those gone in the ice, Skuddi; 17-12: Basil-Brine = shadow 2) */
                 if (pd->gunn) ps->gunn_hired = 0; /* (20-12: Ben Gunn fell - back on his island later, to be hired again) */
-                ps->corpse[c].revive = !(pd->shadow || pd->goblin || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->custom || pd->icemerc || pd->big || pd->mini || pd->drowned ||
+                ps->corpse[c].revive = !(pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->custom || pd->icemerc || pd->big || pd->mini || pd->drowned ||
                                          pd->vanish || pd->skuddi || pd->medic || pd->army || pd->mob || pd->guide || pd->nursery || pd->riding || a->draw_scale > 0);
                 if (pd->shadow == 2 && TESTENV("BRW_LOGBRINE")) LOG("brine: his body lies at %.0f %.0f (corpse %d, revive %d)", a->pos.x, a->pos.z, c, ps->corpse[c].revive);
                 ps->corpse[c].voice = (u8)pd->voice;
@@ -5925,7 +6228,7 @@ void peds_draw(Peds *ps, Vec3 eye, Vec3 view_dir) {
             Vec3 c = v3_sub(pd->a.pos, ps->club_c);
             if (fabsf(v3_dot(c, ps->club_ax)) > ps->club_hx + 2.0f || fabsf(v3_dot(c, ps->club_az)) > ps->club_hz + 2.0f || fabsf(c.y) > 14.0f) continue;
         }
-        f32 sink = pd->frozen_t > 0 && pd->frozen_t < ICE_MELT ? (1.0f - pd->frozen_t / ICE_MELT) * 4.8f : 0.0f; /* melting */
+        f32 sink = pd->frozen_t > 0 && pd->frozen_t < ICE_MELT ? (1.0f - pd->frozen_t / ICE_MELT) * 4.8f : pd->rise_t > 0 ? MIN(1.0f, pd->rise_t / 2.6f) * 5.2f : 0.0f; /* melting; coming up out of the ground */
         pd->a.pos.y -= sink;
         if (pd->state != PED_DEAD && pd->state != PED_LIE) { /* see-through while they stand between the camera and Redbeard (round 62: his
                                                        * soldiers; 19-12 (3): everyone - a flock of activists hid him) */

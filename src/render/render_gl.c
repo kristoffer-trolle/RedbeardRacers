@@ -2,6 +2,7 @@
  * Each model is compiled into one display list at load time (same idea as GX
  * display lists on Wii): drawing a model = one glCallList. */
 #include "render.h"
+#include "gfx.h"
 
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
@@ -25,10 +26,13 @@ void r_init(int w, int h) {
     glShadeModel(GL_SMOOTH);
     glHint(GL_PERSPECTIVE_CORRECTION_HINT, GL_NICEST);
     glFogi(GL_FOG_MODE, GL_LINEAR);
-    r_resize(w, h);
+    glViewport(0, 0, w, h);
 }
 
-void r_resize(int w, int h) { glViewport(0, 0, w, h); }
+void r_resize(int w, int h) {
+    gfx_frame(w, h);
+    glViewport(0, 0, (int)((f32)w * gfx_scale() + 0.5f), (int)((f32)h * gfx_scale() + 0.5f));
+}
 
 
 u32 r_texture_create(int w, int h, int fmt, const u8 *px) {
@@ -36,8 +40,8 @@ u32 r_texture_create(int w, int h, int fmt, const u8 *px) {
     GLuint id = 0;
     glGenTextures(1, &id);
     glBindTexture(GL_TEXTURE_2D, id);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
+    gfx_texture(id);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
@@ -243,6 +247,7 @@ void r_tint_screen(u32 rgb) {
 RenderStats r_frame_end(void) { return g_stats; }
 
 int r_read_rgb(u8 *dst, int w, int h) {
+    gfx_resolve();
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, w, h, GL_BGR, GL_UNSIGNED_BYTE, dst);
     return 1;
@@ -252,6 +257,7 @@ int r_screenshot(const char *path, int w, int h) {
     static u8 px[1920 * 1080 * 3];
     if (w * h * 3 > (int)sizeof px) return 0;
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    gfx_resolve();
     glReadPixels(0, 0, w, h, GL_BGR, GL_UNSIGNED_BYTE, px);
     FILE *f = fopen(path, "wb");
     if (!f) return 0;
@@ -264,8 +270,7 @@ int r_screenshot(const char *path, int w, int h) {
 
 u32 r_texture_create_rgba(int w, int h, const u8 *rgba) {
     u32 t = r_texture_create(w, h, 0, rgba);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); /* crisp pixel font */
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    gfx_texture_art(t); /* crisp pixels */
     return t;
 }
 
@@ -308,6 +313,8 @@ void r_end_2d(void) {
 
 static u32 g_skin_tint;
 void r_skin_tint(u32 rgb) { g_skin_tint = rgb; }
+static unsigned long long g_blush;
+void r_skin_blush(unsigned long long bones) { g_blush = bones; }
 static u8 g_skin_alpha = 255;
 void r_skin_alpha(u8 a) { g_skin_alpha = a; }
 /* tinted colours: the vertex colour's brightness times the tint (slime-green figures) */
@@ -346,10 +353,11 @@ void r_draw_skinned(const Model *m, const Mat4 *world, const Mat4 *bones, int nb
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glVertexPointer(3, GL_FLOAT, 0, pos);
     glTexCoordPointer(2, GL_SHORT, sizeof(BrmVert), m->verts[0].uv);
-    if (g_skin_tint || g_skin_alpha < 255) {
+    if (g_skin_tint || g_blush || g_skin_alpha < 255) {
         if (g_skin_tint) tint_colours(col, m->verts, h->nverts, g_skin_tint);
         for (u32 i = 0; i < h->nverts; i++) {
             if (!g_skin_tint) memcpy(&col[i * 4], m->verts[i].rgba, 4);
+            if (g_blush && !g_skin_tint && r_blush_has(g_blush, m->verts[i].bone)) col[i * 4 + 1] = (u8)(col[i * 4 + 1] * SKIN_BLUSH_G), col[i * 4 + 2] = (u8)(col[i * 4 + 2] * SKIN_BLUSH_B);
             col[i * 4 + 3] = (u8)(col[i * 4 + 3] * g_skin_alpha / 255);
         }
         glColorPointer(4, GL_UNSIGNED_BYTE, 4, col);

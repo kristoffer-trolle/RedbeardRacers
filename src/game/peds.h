@@ -24,7 +24,7 @@
 
 enum { PED_WALK, PED_FLY, PED_LIE, PED_DEAD };
 /* voice groups (tools/tts/make_lines.py): what a figure says depends on who it is */
-enum { VG_PIR, VG_ISL, VG_ADM, VG_KNG, VG_SKL, VG_RUM, VG_RID, VG_BAS, VG_STR, VG_MYS, VG_SHP, VG_DEM, VG_POL, VG_BMB, VG_ROB, VG_HEX, VG_SKD, VG_GUN, VG_BCM, VG_BCF, VG_COUNT }; /* (round 69: Robin Hood's men, the witch) */
+enum { VG_PIR, VG_ISL, VG_ADM, VG_KNG, VG_SKL, VG_RUM, VG_RID, VG_BAS, VG_STR, VG_MYS, VG_SHP, VG_DEM, VG_POL, VG_BMB, VG_ROB, VG_HEX, VG_SKD, VG_GUN, VG_BCM, VG_BCF, VG_ZOM, VG_COUNT }; /* (round 69: Robin Hood's men, the witch) */
 enum { PEV_HURT, PEV_DIE, PEV_SHOT, PEV_DROP, PEV_FLEE, PEV_COIN, PEV_SHOUT, PEV_PUNCH, PEV_RELOAD, PEV_CHANT, PEV_STAB, PEV_BONK, PEV_HURRA, PEV_BOOM, PEV_CONVERT, PEV_SLIME };
 
 typedef struct {
@@ -126,6 +126,17 @@ typedef struct {
     f32 stun_t; /* 20-12 (no more lying down after every hit): a short stagger - arms flung up, pushed back a little */
     u8 goblin;  /* 20-12: the treasure goblin (goblin.c): 1 = pottering about, 2 = running away (gob_t s so far) */
     f32 gob_t;
+    u8 hunt;    /* a soldier (cop 2): the zombie he is after, + 1 (outbreak.c) */
+    u8 zombie;  /* a zombie (zombie.c): slow, goes for the nearest person and bites; whoever dies of it is one too (not pirates) */
+    u8 zserve;  /* the shop's post + 1 is zpost: stays round it, the shop is shut until he is shot and a new one has come */
+    int zpost;
+    f32 rise_t; /* > 0: coming up out of the ground */
+    int zfoe;   /* who it is after: ped index + 1, -1 = Redbeard, 0 = nobody */
+    f32 zlook_t, zbite_t;
+    Vec3 zgoal; u8 zgoal_on; /* somewhere to go when there is nobody (zombie.c: a car standing still) */
+    f32 taco_t, fart_t; /* taco.c: a spicy taco in him - this long yet, the next flame */
+    u8 tq;      /* taco.c: in the queue at the taco stand: walks to `goal`, faces goal_yaw */
+    u8 burn_npc; /* set on fire by somebody else than Redbeard */
     u8 charge;  /* 17-12: Basil-Brine is charging his fire ring (brine.c sets it): stands still, arms up, shaking */
     f32 lazy_dt; /* 18-12 (speed): time not yet updated - far-off walkers are updated every 2nd / 4th frame with the time saved */
     f32 dive_t; /* 18-12: he just threw himself aside (the police car's siren) - no second dive meanwhile */
@@ -143,13 +154,16 @@ typedef struct {
 typedef struct {
     Ped p[MAX_PEDS];
     Vec3 hero_at;               /* Redbeard (peds_update) - for the see-through ultra soldier */
+    int zombie_hunt; /* the army is after them (outbreak.c): no new ones out there */
+    int nzombie, zombie_max; /* zombies about, near and far (zombie.c counts them), and how many there may be */
+    u8 post_shut[MAX_POSTS]; /* this shop's seller has become a zombie: shut until a new one stands there */
     int hero_safe;      /* 14-12: he is in a shop/menu (drive.c sets it): nobody attacks him, they wait */
     f32 time_k; /* 17-12: the world's slow time (drive.c G.slow_k; 0/1 = normal) - Shadow Redbeard is not slowed by it */
     f32 ride_back, ride_row, ride_side, ride_up, ride_rise; int ride_sit; /* where mercenaries ride (vehicle space; ride_back 0 = on the car's back) - the spaceship */
     Actor kind[MAX_PED_KINDS]; /* loaded figures, copied into the pedestrians */
     int nkinds, nstreet_kinds; /* kinds after nstreet_kinds: gang figures (admirals, islanders) */
     int hits;   /* pedestrians knocked over */
-    int kills;
+    int kills, zkills; /* (zkills: those of them that were zombies) */
     u32 nspawn; /* every 3rd spawn gets a pistol */
     const World *last_w;
     struct { Actor a; f32 roll, t; u8 revive, voice, claimed; } corpse[24]; /* the dead lie on (their pedestrian slot is free again).
@@ -200,7 +214,7 @@ const char *peds_kind_label(const Peds *ps, int k);
  * BODY_RAINBOW (the shirt in rainbow stripes; shirt colour ignored), BODY_IMPERIAL (LEGO torso 973pb0204, the imperial soldier: white with
  * blue triangles in the shirt colour, striped black/olive bandoliers crossing in a grey diamond, olive buttons). Returns a texture handle (r_texture_create_rgba). */
 enum { BODY_PLAIN, BODY_FIST, BODY_RAINBOW, BODY_IMPERIAL, BODY_STAR, BODY_BLACKTRON, BODY_CROSS, BODY_BLACKTRON_MUT,
-       BODY_BAREARM, /* the shirt colour, bare (yellow) arms */ BODY_CAMO, /* army camouflage (shirt colour ignored) */ BODY_SWIM /* the bathing suit (ART_BODY_SWIM), yellow arms - shirt colour ignored */ }; /* (BODY_BLACKTRON_MUT, 19-12: the mutant - white arms + hands, coloured by actor_mutant_model) */ /* (BODY_CROSS, 16-12: the ambulance men - white, a red cross) */ /* (BODY_STAR, round 50: a yellow 5-pointed star;
+       BODY_BAREARM, /* the shirt colour, bare (yellow) arms */ BODY_ZOMBIE, /* the zombie: a ragged olive jacket over a torn shirt, light green hands */ BODY_CAMO, /* army camouflage (shirt colour ignored) */ BODY_SWIM /* the bathing suit (ART_BODY_SWIM), yellow arms - shirt colour ignored */ }; /* (BODY_BLACKTRON_MUT, 19-12: the mutant - white arms + hands, coloured by actor_mutant_model) */ /* (BODY_CROSS, 16-12: the ambulance men - white, a red cross) */ /* (BODY_STAR, round 50: a yellow 5-pointed star;
     * BODY_BLACKTRON, round 58: white, black arms and hands, the green "B" on a black octagon - shirt colour ignored) */
 u32 peds_body_texture(u32 shirt, int print);
 /* round 58, the player's own parts: a "hard" face for our head (angry brows, dot eyes with a white glint, a crooked frown and a short
@@ -236,7 +250,7 @@ enum { MOD_NONE, MOD_SMALLHEAD, MOD_BIG, MOD_FAST, MOD_MINI, MOD_COUNT };
 #define MINI_W 0.8f
 #define MINI_PITCH 1.55f
 f32 peds_pitch_mul(int i); /* voice pitch for ped i (mini figs: high) - speech_say uses it */
-#define CUSTOM_MAX 3   /* designed soldiers at a time (2 before round 69) */
+#define CUSTOM_MAX 4   /* designed soldiers at a time */
 #define CUSTOM_PRICE 12 /* (16-12: 12, not 15) */
 int peds_design_count(int row);
 const char *peds_design_name(int row, int idx, char *buf, int n); /* (weapons: with their icon) */
@@ -307,8 +321,14 @@ int peds_spawn_brine(Peds *ps, Vec3 p, f32 yaw, int hp); /* slot or -1 */
 #define CHIEF_HP 23 /* (20-12: too easy - 4 -> 8 -> 14 -> +30 % 18; 22-12: +30 % 23) */ /* (19-12: 4 pistol shots and he is down - 10 was too hard) */
 #define CHIEF_BOLT 13     /* at Redbeard (hit or miss: chief.c decides) */
 #define CHIEF_BOLT_VIS 14 /* at someone else (the hurt is done already): only the lightning */
+int peds_spawn_zombie(Peds *ps, Vec3 p, f32 yaw, f32 rise); /* rise: seconds it takes to come up out of the ground (0: stands there) */
+int peds_zombie_eyes(const Peds *ps, int i, Vec3 eye[2]);
+int peds_shop_shut(const Peds *ps, const World *w, Vec3 p); /* 1: p is in / at a shop whose seller has become a zombie */
+void peds_spit_fire(Peds *ps, Vec3 a, Vec3 b, int by); /* everyone (not his pirates, not the sellers) along a flame from a to b catches fire; by: ped index, -1 = Redbeard */
+int peds_calm_walker(const Peds *ps, int i); /* an ordinary pedestrian on his way somewhere, nothing going on */
+u32 peds_zombie_face(int blink);
 int peds_spawn_goblin(Peds *ps, Vec3 p, f32 yaw); /* 20-12: Ped.goblin (goblin.c); -1: no room */
-#define GOBLIN_HP 6 /* pistol shots */
+#define GOBLIN_HP 9 /* pistol shots */
 #define GOBLIN_FLEE 10.0f /* s of running away, then gone in a puff of magic */
 int peds_spawn_mutant(Peds *ps, Vec3 p, f32 yaw, int hp, Vec3 home); /* 19-12: Ped.shadow 4 (mutant.c) */
 int peds_spawn_chief(Peds *ps, Vec3 p, f32 yaw, int hp);

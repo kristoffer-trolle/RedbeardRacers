@@ -275,7 +275,7 @@ static const f32 k_user_clear[][3] = {{-1353.0f, -120.0f, 7.0f}, {-1380.0f, -130
                                      {-1727.0f, -106.0f, 5.0f},
                                      {-1567.6f, -463.4f, 2.5f}, {-1567.6f, -439.4f, 2.5f}, {-1560.2f, -426.3f, 2.5f}}; /* (20-12: the 3 palms on the grass by
                                                                                       * the harbour bridge, round -1568 -451) */ /* (18-12: the palm whose crown hung in front of the painted sign) */ /* (16-12: the street lamp in front of the number plate shop) */ /* (round 55f: the barrel + boxes on the volcano plateau - one got stuck in them) */
-#define N_RCLEAR 25
+#define N_RCLEAR 26
 static f32 g_rclear_x[N_RCLEAR] = {1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f}, g_rclear_z[N_RCLEAR] = {1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f}, g_rclear_r[N_RCLEAR]; /* round 60: the jump ramp's ground (no props,
                                                                                      * palms, lamps); round 62: the barracks' */
 static int sky_blocks(f32 x, f32 z, f32 top, f32 r); /* (gen/skyramp.c: under the sky ramp's deck) */
@@ -1040,6 +1040,20 @@ static f32 natural_height(f32 lx, f32 lz) {
 #include "gen/bridges.c"
 #include "gen/dungeon.c"
 #include "gen/mine.c"
+/* the crater's rim: its heights kept (put 0), and put back (1) after the ground beside it has been levelled - whole out to 55 from
+ * the middle, blending into the levelled ground by 63 */
+static void crater_rim(f32 keep[480], int put) {
+    int n = 0;
+    for (int iz = 0; iz < ISL_N; iz++)
+        for (int ix = 0; ix < ISL_N && n < 480; ix++) {
+            f32 vx = -ISL_HALF + ix * ISL_CELL - VOL_X * KS, vz = -ISL_HALF + iz * ISL_CELL - VOL_Z * KS, d = sqrtf(vx * vx + vz * vz);
+            if (d > 63.0f) continue;
+            f32 *h = &g_hd[hf_index(ix, iz)];
+            if (put) *h = keep[n] + (*h - keep[n]) * smooth01((d - 55.0f) / 8.0f);
+            else keep[n] = *h;
+            n++;
+        }
+}
 static void sky_build(void);
 #include "gen/parkhouse.c"
 #include "gen/skyramp.c"
@@ -1412,6 +1426,15 @@ static void island_generate(Vec3 c) {
             g_wind_lx = sites[best].x, g_wind_lz = sites[best].z;
             g_rclear_x[24] = c.x + sites[best].x, g_rclear_z[24] = c.z + sites[best].z, g_rclear_r[24] = 22.0f; /* (no barrels or palms at its door) */
         }
+        best = -1, bd = 20.0f * 20.0f; /* the town house at ~(-2075, -110) is the taco stand */
+        for (int i = 0; i < ns; i++) {
+            f32 dx = c.x + sites[i].x + 2075.0f, dz = c.z + sites[i].z + 110.0f;
+            if (sites[i].kind == 2 && dx * dx + dz * dz < bd) bd = dx * dx + dz * dz, best = i;
+        }
+        if (best >= 0) {
+            g_taco_lx = sites[best].x, g_taco_lz = sites[best].z;
+            g_rclear_x[25] = c.x + sites[best].x, g_rclear_z[25] = c.z + sites[best].z, g_rclear_r[25] = 22.0f;
+        }
         best = -1, bd = 20.0f * 20.0f; /* 16-12: the town house at ~(-1773, -456) is Radio Bricks' studio */
         for (int i = 0; i < ns; i++) {
             f32 dx = c.x + sites[i].x + 1773.0f, dz = c.z + sites[i].z + 456.0f;
@@ -1626,6 +1649,8 @@ static void island_generate(Vec3 c) {
         f32 px = (VOL_X + dx / dl * VOL_R * 0.42f) * KS, pz = (VOL_Z + dz / dl * VOL_R * 0.42f) * KS;
         f32 level = isl_h(px, pz) - 2.0f;
         if (level > 20.0f && ns < 95) {
+            f32 rim[480];
+            crater_rim(rim, 0);
             flatten(px, pz, 24, 24, level);
             { /* the hall's footprint flat too (in the club's frame: z = out from the volcano, down the slope) */
                 f32 ox = px - VOL_X * KS, oz = pz - VOL_Z * KS, ol = sqrtf(ox * ox + oz * oz) + 1e-3f;
@@ -1633,6 +1658,7 @@ static void island_generate(Vec3 c) {
                 g_dj_lx = px, g_dj_lz = pz;
                 flatten_dir(px, pz, g_dj_fx, g_dj_fz, DJ_HX + 2.0f, -DJ_Z0 + 2.0f, DJ_Z1 + 1.0f, level, 8.0f);
             }
+            crater_rim(rim, 1);
             sites[ns++] = (Site){px, pz, 14, 14, 25};
             if (plat_getenv("BRW_SITES")) LOG("volcano plateau at %.0f %.1f %.0f (DJ club, out %.2f %.2f)", c.x + px, level, c.z + pz, g_dj_fx, g_dj_fz);
         }

@@ -10,7 +10,7 @@ static const char *k_names[CTRL_COUNT][NTOK] = { /* (TURN, 22-12: the car builde
     /* PC keyboard */
     {"SPACE", "SHIFT", "E", "Q", "F", "TAB", "G", "THE KEY LEFT OF 1", "T", "ENTER", "F1", "ESC", "W A S D", "I J K L", "W/S", "ESC", "Q", "W", "S", "SHIFT", "T"},
     /* PC pad (Xbox layout) */
-    {"A", "LT", "Y", "B", "RT", "D-PAD LEFT/RIGHT", "RB", "D-PAD UP/DOWN", "X", "START", "LB", "", "LEFT STICK", "RIGHT STICK", "D-PAD UP/DOWN", "BACK", "B", "RT", "LT", "B", "X"},
+    {"A", "LT", "Y", "B", "RT", "D-PAD LEFT/RIGHT", "RB", "D-PAD UP/DOWN", "X", "", "SELECT", "", "LEFT STICK", "RIGHT STICK", "D-PAD UP/DOWN", "START", "B", "RT", "LT", "B", "X"},
     /* GameCube pad */
     {"A", "B", "Y", "B", "R", "D-PAD RIGHT", "L", "D-PAD UP", "X", "", "", "", "STICK", "C-STICK", "STICK UP/DOWN", "START", "X", "R", "L", "B", "X"},
     /* Wii Remote + Nunchuk */

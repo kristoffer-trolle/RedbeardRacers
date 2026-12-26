@@ -11,6 +11,7 @@
 
 #define LANE_SPEED 26.0f
 #define CAR_R 4.5f
+#define SHOVE_SIDE (c->shove_s > 0 ? 8.0f : 11.0f) /* pushed aside: out on the pavement / over in the other lane */
 #define GOV_CAR_K 1.2f
 /* 16-12 (8 cars in a queue down in the desert town while the road at Redbeard was empty): a car that has moved less
  * than STUCK_MOVE in STUCK_TIME s, more than STUCK_FAR from him and out of his view, comes back on a road near him */
@@ -62,7 +63,7 @@ static void lane_pose(const World *w, TrafficCar *c) {
     Vec3 d = v3_norm(v3(b.x - a.x, 0, b.z - a.z));
     if (c->dir < 0) d = v3_scale(d, -1.0f);
     Vec3 right = v3(-d.z, 0, d.x); /* right-hand traffic */
-    c->pos = v3_add(p, v3_scale(right, c->road == w->ip_lroad ? 5.6f + c->pull * 7.0f : 6.5f + c->pull * 10.0f + c->side)); /* middle of the right lane (island roads: 2 x 13, the Ice Planet's 2 x 11);
+    c->pos = v3_add(p, v3_scale(right, c->road == w->ip_lroad ? 5.6f + c->pull * 7.0f : 6.5f + c->pull * 10.0f + c->side + c->shove)); /* middle of the right lane (island roads: 2 x 13, the Ice Planet's 2 x 11);
                                                                                                     * pulled over: out on the pavement (18-12) */
     c->pos.y = p.y;
     GroundHit g; /* round 40 (world check): on the ground itself - at junctions the road's sample height and the ground part
@@ -158,7 +159,7 @@ int traffic_goto(Traffic *t, const World *w, int i, Vec3 goal) {
     }
     if (bg < 0) { if (TESTENV("BRW_LOGAMB")) LOG("traffic %d: no road within 65 of %.0f %.1f %.0f", i, goal.x, goal.y, goal.z); return 0; }
     TrafficCar *c = &t->cars[i];
-    int sl = c->tank ? 2 : c->gov == 2 ? 3 : c->gov ? 1 : 0;
+    int sl = c->tank > 1 ? c->tank + 2 : c->tank ? 2 : c->gov == 2 ? 3 : c->gov ? 1 : 0;
     for (int k = 0; k < w->nlroad; k++)
         if (bg >= w->lroad[k].first && bg < w->lroad[k].first + w->lroad[k].n) t->groad[sl] = k, t->gs[sl] = (f32)(bg - w->lroad[k].first);
     t->goal[sl] = w->lane[bg];
@@ -393,7 +394,7 @@ static void blend_step(const World *w, TrafficCar *c, f32 dt) {
     if (world_ground(w, c->pos.x, c->pos.z, y + 2.5f, &g) && fabsf(g.y - y) < 2.5f) c->pos.y = g.y;
 }
 
-static void collide(Traffic *t, const World *w, Car *player, int i);
+static void collide(Traffic *t, const World *w, Car *player, int i, f32 dt);
 
 static const World *g_tw; /* (14-12: for traffic_draw - cars on the Ice Planet hidden from below) */
 void traffic_update(Traffic *t, const World *w, Car *player, const Vec3 *obst, int nobst, f32 dt) {
@@ -464,6 +465,13 @@ void traffic_update(Traffic *t, const World *w, Car *player, const Vec3 *obst, i
             else c->st_t += dt;
         }
         settle(c, dt);
+        c->knock_t -= dt;
+        if (c->shove_t > 0 || c->shove != 0) { /* shoved aside by Redbeard: over it goes, nose first, waits, and comes back */
+            c->shove_t -= dt;
+            f32 to = c->shove_t > 0 ? (f32)c->shove_s * SHOVE_SIDE : 0.0f, st = (c->shove_t > 0 ? 11.0f : 4.0f) * dt;
+            if (c->shove_t > 0) c->stun = MAX(c->stun, 0.3f);
+            c->shove += CLAMP(to - c->shove, -st, st);
+        }
         if (c->patrol) { /* round and round the base, but brakes, gets knocked about and turns round like the others */
             if (!c->dir) c->dir = 1;
             f32 target = c->cruise * (c->pad_t > 0 ? 1.4f : 1.0f); /* (19-12: a speed pad) */
@@ -491,7 +499,7 @@ void traffic_update(Traffic *t, const World *w, Car *player, const Vec3 *obst, i
             }
             patrol_pose(w, c);
             blend_step(w, c, dt);
-            collide(t, w, player, i);
+            collide(t, w, player, i, dt);
             if (TESTENV("BRW_LOGPATROL")) { /* test: where the patrols are (every second) */
                 static int fr[MAX_TRAFFIC];
                 if (++fr[i] % 60 == 0) LOG("patrol car %d: %.0f %.0f v %.1f dir %d waited %.1f boff %.1f", c->patrol - 1, c->pos.x, c->pos.z, c->speed, c->dir, c->waited, v3_len(c->boff));
@@ -554,7 +562,7 @@ void traffic_update(Traffic *t, const World *w, Car *player, const Vec3 *obst, i
                 c->waited = 0, c->rev_t = 0;
                 lane_pose(w, c);
                 blend_step(w, c, dt);
-                collide(t, w, player, i);
+                collide(t, w, player, i, dt);
                 continue;
             }
         }
@@ -696,12 +704,13 @@ void traffic_update(Traffic *t, const World *w, Car *player, const Vec3 *obst, i
             lane_pose(w, c);
             blend_step(w, c, dt);
         }
-        collide(t, w, player, i);
+        collide(t, w, player, i, dt);
     }
 }
 
 /* never on top of other traffic; bumps with Redbeard's car (both sides react) */
-static void collide(Traffic *t, const World *w, Car *player, int i) {
+static void collide(Traffic *t, const World *w, Car *player, int i, f32 dt) {
+    f32 fk = MIN(dt * 60.0f, 2.0f); /* (this runs every frame: what a touch adds must not grow with the frame rate) */
     TrafficCar *c = &t->cars[i];
     Vec3 fwd = c->fwd;
     /* hard separation from other traffic (never overlap) */
@@ -722,11 +731,12 @@ static void collide(Traffic *t, const World *w, Car *player, int i) {
         }
     }
     /* bump with the player's car: push the player out, AI waits a moment */
+    f32 reach = CAR_R * (1.0f + (player && player->scale > 1.0f ? player->scale : 1.0f)) * (fabsf(c->shove) > 5.0f ? 0.78f : 1.0f); /* (pushed aside: room to get by) */
     if (player && fabsf(player->pos.y - c->pos.y) < DECK_H * (player->scale > 1.0f ? player->scale : 1.0f)) {
         Vec3 d = v3_sub(player->pos, c->pos);
         d.y = 0;
         f32 dd = v3_dot(d, d);
-        if (dd < (CAR_R * (1.0f + (player->scale > 1.0f ? player->scale : 1.0f))) * (CAR_R * (1.0f + (player->scale > 1.0f ? player->scale : 1.0f))) && dd > 1e-4f) {
+        if (dd < reach * reach && dd > 1e-4f) {
             f32 dist = sqrtf(dd);
             Vec3 n = v3_scale(d, 1.0f / dist);
             player->blocked = 1; /* (a car in his way: the stuck-push may help him free) */
@@ -737,18 +747,35 @@ static void collide(Traffic *t, const World *w, Car *player, int i) {
                     player->bump_car = 1;
                     /* both cars react: the AI car is knocked away, hops and spins; ours bounces back */
                     f32 k = player->scale > 1.0f ? 2.0f : 1.0f;
-                    c->bvel = v3_add(c->bvel, v3(-n.x * sp * 0.45f * k, MIN(4.0f + sp * 0.18f, 14.0f) * k, -n.z * sp * 0.45f * k));
-                    c->bspin += (v3_dot(v3_cross(fwd, n), v3(0, 1, 0)) > 0 ? 1.0f : -1.0f) * sp * 0.06f * k;
+                    if (c->knock_t <= 0) { /* (one knock at a time - pressed on for longer it is pushed, below) */
+                        c->bvel = v3_add(c->bvel, v3(-n.x * sp * 0.45f * k, 0, -n.z * sp * 0.45f * k));
+                        if (c->boff.y < 0.5f) c->bvel.y = MAX(c->bvel.y, MIN(4.0f + sp * 0.18f, 14.0f) * k);
+                        c->bspin += (v3_dot(v3_cross(fwd, n), v3(0, 1, 0)) > 0 ? 1.0f : -1.0f) * sp * 0.06f * k;
+                    }
+                    c->knock_t = 0.35f;
                     if (player->on_ground) player->vy = MAX(player->vy, MIN(2.0f + sp * 0.08f, 6.0f));
                 }
-                f32 over = CAR_R * (1.0f + (player->scale > 1.0f ? player->scale : 1.0f)) - dist;
+                f32 over = reach - dist;
                 if (sp <= 16.0f && (c->on_lane || c->patrol)) { /* pushing slowly: Redbeard's car is the stronger - it shoves the other one
                                                   * along its lane (forward, or back if he comes from in front) instead of sticking */
                     f32 al = -v3_dot(n, fwd); /* >0: he pushes it forwards */
                     /* 14-12: stronger - a real shove each touch (it slides away ahead of him), he hardly slows */
-                    route_back(w, c, -(al >= -0.3f ? 1.0f : -1.0f) * (over * 1.3f + 0.25f + sp * 0.03f) * (c->on_lane ? 4.0f : 1.0f)); /* (lane: in samples of 4) */
-                    c->bvel = v3_add(c->bvel, v3(-n.x * 3.0f, 0.6f, -n.z * 3.0f)); /* (and it rocks and hops a little) */
-                    player->pos = v3_add(player->pos, v3_scale(n, over * 0.1f));
+                    route_back(w, c, -(al >= -0.3f ? 1.0f : -1.0f) * (over * 1.3f + (0.25f + sp * 0.03f) * fk) * (c->on_lane ? 4.0f : 1.0f)); /* (lane: in samples of 4) */
+                    c->bvel.x -= n.x * 3.0f * fk, c->bvel.z -= n.z * 3.0f * fk; /* (and it rocks) */
+                    if (c->on_lane && !c->tank) { /* and it is turned aside, off the road on the side it is already on: he gets by */
+                        Vec3 rt = v3(-fwd.z, 0, fwd.x);
+                        if (c->shove_t <= 0 && fabsf(c->shove) < 1.0f) {
+                            c->shove_s = v3_dot(rt, n) > 0.35f ? -1 : 1; /* (he is well over on its right: to the left) */
+                            for (int q = 0; q < 2; q++) { /* not into a wall or over an edge */
+                                Vec3 a = v3_add(c->pos, v3(0, 2.0f, 0)), b = v3_add(a, v3_scale(rt, (f32)c->shove_s * (SHOVE_SIDE + 2.0f)));
+                                GroundHit g;
+                                if (world_raycast(w, a, b) > 0.99f && world_ground(w, b.x, b.z, a.y + 1.0f, &g) && g.y > c->pos.y - 2.5f) break;
+                                c->shove_s = (s8)-c->shove_s;
+                            }
+                        }
+                        c->shove_t = 2.5f;
+                    }
+                    player->pos = v3_add(player->pos, v3_scale(n, over * 0.1f * fk));
                 } else {
                     player->pos = v3_add(player->pos, v3_scale(n, over));
                 }
@@ -756,13 +783,13 @@ static void collide(Traffic *t, const World *w, Car *player, int i) {
                     if (sp > 8.0f) traffic_wreck(c), c->hero_hit = 1;
                     player->speed *= 0.9f;
                 } else {
-                    player->speed = sp > 16.0f ? -player->speed * 0.3f : player->speed * 0.95f; /* (slow: he keeps pushing) */
+                    player->speed = sp > 16.0f ? -player->speed * 0.3f : player->speed * powf(0.95f, fk); /* (slow: he keeps pushing) */
                 }
                 if (c->stun <= 0 && sp > 15.0f) c->hp--, c->hero_hit = 1; /* rammed */
                 c->stun = 1.5f;
             } else if (v3_dot(d, fwd) > 0) { /* player standing still: the AI car must not push into it */
-                if (!route_back(w, c, CAR_R * (1.0f + (player->scale > 1.0f ? player->scale : 1.0f)) - dist)) {
-                    c->pos = v3_sub(c->pos, v3_scale(fwd, CAR_R * (1.0f + (player->scale > 1.0f ? player->scale : 1.0f)) - dist));
+                if (!route_back(w, c, reach - dist)) {
+                    c->pos = v3_sub(c->pos, v3_scale(fwd, reach - dist));
                 }
             }
             c->speed = 0;
@@ -822,6 +849,7 @@ static void car_fresh(TrafficCar *c) {
     c->skid_t = 0;
     c->boff = c->bvel = v3(0, 0, 0);
     c->pull = 0;
+    c->shove = c->shove_t = c->knock_t = 0;
     c->dents = c->hit_t = 0; /* (a recycled wreck: no tumble, no grudge left over) */
     c->byaw = c->bspin = 0;
     c->honked = c->angry = 0;
@@ -972,8 +1000,9 @@ void traffic_recycle(Traffic *t, const World *w, Vec3 player, Vec3 cam_fwd) {
 
 Mat4 traffic_matrix(const TrafficCar *c) {
     Vec3 f = c->fwd;
-    if (c->byaw != 0) { /* spun by a crash */
-        f32 cs = cosf(c->byaw), sn = sinf(c->byaw);
+    f32 yaw = c->byaw + CLAMP(c->shove * 0.075f, -0.6f, 0.6f);
+    if (yaw != 0) { /* spun by a crash, pushed aside */
+        f32 cs = cosf(yaw), sn = sinf(yaw);
         f = v3(f.x * cs - f.z * sn, 0, f.x * sn + f.z * cs);
     }
     Vec3 s = v3_cross(f, v3(0, 1, 0));
@@ -992,11 +1021,11 @@ void traffic_draw(const Traffic *t, const Mat4 *vp, Vec3 eye, f32 max_dist) {
         if (v3_dot(d, d) > max_dist * max_dist || !frustum_sphere(vp, c->pos, 8.0f) || world_planet_hides(g_tw, eye, c->pos)) continue;
         Mat4 m = traffic_matrix(c);
         const CarVis *cv = carvis_get(c->model);
-        if (c->tank) carvis_turret(t->tank_yaw);
+        if (c->tank) carvis_turret(c->tank_yaw);
         if (cv) carvis_spin(-c->roll / MAX(cv->radius, 0.5f)); /* the wheels roll */
         if (c->hit_t > 0 && ((int)(c->hit_t * 20.0f) & 1) == 0) /* round 50: just struck - flashes white */
-            carvis_draw_ex(cv, carvis_flash_body(c->model), c->driver ? NULL : cv, NULL, &m);
-        else if (c->driver || c->amb) /* the driver got out: an empty car (the ambulance: its driver is a figure, ambulance.c) */
+            carvis_draw_ex(cv, carvis_flash_body(c->model), c->driver || c->eaten_t > 0 ? NULL : cv, NULL, &m);
+        else if (c->driver || c->amb || c->eaten_t > 0) /* the driver got out: an empty car (the ambulance: its driver is a figure, ambulance.c) */
             carvis_draw(carvis_get(c->model), &m, 0);
         else if (c->model == t->cr_model && t->pirate_drv >= 0) /* Redbeard's racer, a pirate at the wheel */
             carvis_draw_as(carvis_get(c->model), carvis_get(t->pirate_drv), &m);

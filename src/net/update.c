@@ -57,7 +57,8 @@
 #define PROGRAM "brw.exe"
 #define KEY_SKIP "ESC"
 #endif
-#define MY_VERSION (BRW_VER_MAJOR * 1000 + BRW_VER_MINOR)
+#define VER_NUM(a, b, c) (((a) * 1000 + (b)) * 100 + (c))
+#define MY_VERSION VER_NUM(BRW_VER_MAJOR, BRW_VER_MINOR, BRW_VER_PATCH)
 
 typedef struct { char dst[300]; char url[400]; u32 size; u8 sha[32]; } UpFile;
 enum { U_CHECK, U_NONE, U_DISC, U_LOAD, U_PLACE, U_INSTALL, U_DONE, U_FAILED };
@@ -128,7 +129,7 @@ static void where(const char *dst, char *out, size_t n) {
     snprintf(out, n, "%.*s/%s", (int)(e ? e - root : 0), root, dst);
 }
 static int read_list(char *txt) { /* -> the new state */
-    int maj = 0, min = 0, disc = 0;
+    int maj = 0, min = 0, patch = 0, disc = 0;
     char from[300] = "";
     if (strncmp(txt, "BRWU 1\n", 7) || !signed_ok(txt)) return snprintf(U.err, sizeof U.err, "the update list is not ours"), U_NONE;
     for (char *l = txt, *nl; l && *l; l = nl) {
@@ -136,7 +137,7 @@ static int read_list(char *txt) { /* -> the new state */
         if (nl) *nl++ = 0;
         char plat[16], dst[64], sha[65], id[65], name[80];
         unsigned size;
-        if (!strncmp(l, "version ", 8)) sscanf(l + 8, "%d.%d", &maj, &min);
+        if (!strncmp(l, "version ", 8)) sscanf(l + 8, "%d.%d.%d", &maj, &min, &patch);
         else if (!strncmp(l, "disc ", 5)) disc = atoi(l + 5);
         else if (!strncmp(l, "from ", 5)) snprintf(from, sizeof from, "%s", l + 5);
         else if (sscanf(l, "file %15s %63s %u %64s %64s %79s", plat, dst, &size, sha, id, name) == 6 && !strcmp(plat, PLAT) && U.n < ARRAY_LEN(U.f)) {
@@ -151,9 +152,10 @@ static int read_list(char *txt) { /* -> the new state */
             U.n++, U.total += size;
         }
     }
-    snprintf(U.ver, sizeof U.ver, "%d.%d", maj, min);
+    if (patch) snprintf(U.ver, sizeof U.ver, "%d.%d.%d", maj, min, patch);
+    else snprintf(U.ver, sizeof U.ver, "%d.%d", maj, min);
     LOG("update: this is %s, the newest is %s", BRW_VERSION, U.ver);
-    if (maj * 1000 + min <= MY_VERSION || U.n == 0) return U_NONE;
+    if (VER_NUM(maj, min, patch) <= MY_VERSION || U.n == 0) return U_NONE;
 #ifndef __ANDROID__ /* (Android makes its pack from the disc files itself) */
     char p[300];
     u32 mine = 0;
