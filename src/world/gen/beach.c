@@ -86,7 +86,7 @@ static void bch_shape(const Site *s, int ns) {
 }
 
 /* the furniture: built before the island (no MeshBuilder open) */
-static Model *g_bch_stand;
+static Model *g_bch_stand, *g_bch_guns;
 static Model *g_bch_towel[4], *g_bch_para[4], *g_bch_castle, *g_bch_ball;
 static void bch_models(Arena *a) {
     static const u32 col[4] = {0xC91A09, 0x0055BF, 0xF2CD37, 0xFF6FB0};
@@ -134,6 +134,28 @@ static void bch_models(Arena *a) {
     mb_box(&mb, v3(-1.65f, 10.6f, 3.85f), v3(-0.25f, 11.3f, 5.25f), 0x6a3c20);
     mb_box(&mb, v3(-1.2f, 11.3f, 4.3f), v3(-0.7f, 11.8f, 4.8f), 0xC91A09);
     g_bch_stand = mb_finish(&mb, "ice cream stand");
+    mb_begin(&mb, a, 14.0f); /* a gun stall, like the market's: a counter along z (the customers at -x), posts, a striped awning, guns laid out, a sign */
+    mb_box(&mb, v3(-2.0f, -0.8f, -5), v3(1.6f, 3.0f, 5), 0x8a6038);
+    mb_box(&mb, v3(-2.2f, 3.0f, -5.2f), v3(1.8f, 3.3f, 5.2f), 0xc8a070);
+    for (int p = 0; p < 4; p++) {
+        f32 px = (p & 1) ? 1.7f : -2.1f, pz = (p & 2) ? 4.9f : -4.9f;
+        mb_box(&mb, v3(px - 0.3f, -0.8f, pz - 0.3f), v3(px + 0.3f, 8.0f, pz + 0.3f), 0x5a3a20);
+    }
+    for (int st = 0; st < 6; st++) {
+        f32 z0 = -5.6f + st * (11.2f / 6), z1 = z0 + 11.2f / 6;
+        u32 cc = (st & 1) ? 0xF4F4F4 : 0x262a30;
+        mb_quad(&mb, v3(-3.4f, 7.4f, z0), v3(-3.4f, 7.4f, z1), v3(3.0f, 9.0f, z1), v3(3.0f, 9.0f, z0), cc, 1.0f);
+        mb_quad(&mb, v3(3.0f, 9.0f, z0), v3(3.0f, 9.0f, z1), v3(-3.4f, 7.4f, z1), v3(-3.4f, 7.4f, z0), cc, 0.8f);
+    }
+    for (int k = 0; k < 4; k++) { /* pistols and long guns */
+        f32 z = -3.8f + 2.4f * k, l = (k & 1) ? 1.5f : 0.7f;
+        mb_box(&mb, v3(-0.4f, 3.3f, z - l), v3(0.0f, 3.65f, z + l), (k & 1) ? 0x5a3a20 : 0x3a3c40);
+        mb_box(&mb, v3(-1.2f, 3.3f, z + l - 0.45f), v3(-0.4f, 3.6f, z + l - 0.05f), 0x6a3a18);
+        if (k & 1) mb_box(&mb, v3(-0.35f, 3.32f, z - l - 1.1f), v3(-0.05f, 3.6f, z - l), 0x9aa0a8);
+    }
+    mb_box(&mb, v3(-2.6f, 8.2f, -3.8f), v3(-2.2f, 12.0f, 3.8f), 0x5a3a20);
+    art_decal(&mb, ART_WEAPONS, v3(-2.64f, 10.1f, 0), v3(0, 0, 1), 7.0f, 3.5f);
+    g_bch_guns = mb_finish(&mb, "beach gun stall");
     mb_begin(&mb, a, 6.0f); /* a sand castle with a little flag */
     const u32 S = 0xE0C080, D = 0xC8A468;
     mb_box(&mb, v3(-1.9f, -0.4f, -1.9f), v3(1.9f, 0.7f, 1.9f), D);
@@ -185,9 +207,32 @@ static void bch_person(f32 lx, f32 lz, f32 up, f32 dx, f32 dz, int pose) { /* po
     g_w->posts[g_w->nposts - 1].armed = (u8)pose; /* (a seat's: how he sits) */
     g_w->posts[g_w->nposts - 1].pad = 8; /* (a bather: peds.c) */
 }
+/* a small gun stall a little way along the beach from the ice cream: the seller has the street sellers' menu */
+static Vec3 g_bch_gp[4];
+static int g_nbch_g;
+static void bch_gun_stall(const Site *s, int ns, int a0, int len, Vec3 ice) {
+    for (int q = 0; q < len && g_nbch_g < 4; q++) {
+        int i = (a0 + len / 2 + ((q & 1) ? 1 : -1) * ((q + 1) / 2) + BCH_N) % BCH_N;
+        f32 a = i * 6.2831853f / BCH_N, r = g_brc[i] + (g_br1[i] - g_brc[i]) * 0.42f, x = cosf(a) * r, z = sinf(a) * r, h = isl_h(x, z);
+        if (g_bw[i] < 0.75f || h < 0.6f || h > BCH_TOP + 0.4f || !site_free(s, ns, x, z, 12.0f) || road_dist(x, z) < ROAD_HW + 16.0f) continue;
+        if (v3_dist2_xz(v3(g_ic.x + x, 0, g_ic.z + z), ice) < 34.0f * 34.0f) continue;
+        g_bf.x = x, g_bf.z = z, g_bf.ca = cosf(a), g_bf.sa = sinf(a);
+        bch_piece(g_bch_guns, 0, 0, 1, 0, 0, 0, 0);
+        for (int c = -1; c <= 1; c++) { Vec3 p = bch_at(-0.2f, c * 3.4f); cbox(v3(p.x - 1.7f, p.y - 0.5f, p.z - 1.7f), v3(p.x + 1.7f, p.y + 3.3f, p.z + 1.7f)); }
+        Vec3 p = bch_at(3.4f, 0);
+        if (g_w->nposts < MAX_POSTS - 4) add_post(v3(p.x, p.y + 0.2f, p.z), -g_bf.ca, -g_bf.sa, POST_VENDOR, 1, 0);
+        if (g_w->ncustom < MAX_CUSTOM) {
+            __typeof__(g_w->custom[0]) *cu = &g_w->custom[g_w->ncustom++];
+            cu->kind = CUST_GUN, cu->front = cu->door = bch_at(-9.0f, 0), cu->in = bch_at(-4.0f, 1.8f), cu->till = p;
+        }
+        g_bch_gp[g_nbch_g++] = bch_at(0, 0);
+        if (plat_getenv("BRW_SITES")) LOG("beach gun stall %d: at %.1f %.1f %.1f, faces %.2f %.2f", g_nbch_g - 1, g_bch_gp[g_nbch_g - 1].x, g_bch_gp[g_nbch_g - 1].y, g_bch_gp[g_nbch_g - 1].z, -g_bf.ca, -g_bf.sa);
+        return;
+    }
+}
 /* an ice cream stand on every beach, nearest its middle where there is room: the counter towards the land (the walking lane), the seller behind it */
 static void bch_stands(const Site *s, int ns) {
-    g_w->nice = 0;
+    g_w->nice = g_nbch_g = 0;
     int i0 = 0;
     while (i0 < BCH_N && g_bw[i0] >= 0.75f) i0++; /* (start between two beaches) */
     for (int k = 0; k < BCH_N; k++) {
@@ -211,6 +256,7 @@ static void bch_stands(const Site *s, int ns) {
             }
             g_w->nice++, done = 1;
         }
+        if (done) bch_gun_stall(s, ns, a0, len, g_w->ice_p[g_w->nice - 1]);
         k += len;
     }
 }
@@ -228,6 +274,7 @@ static void bch_life(const Site *s, int ns) {
         lx = x, lz = z;
         int stand = 0;
         for (int q = 0; q < g_w->nice; q++) stand |= v3_dist2_xz(g_w->ice_p[q], v3(g_ic.x + x, 0, g_ic.z + z)) < 15.0f * 15.0f;
+        for (int q = 0; q < g_nbch_g; q++) stand |= v3_dist2_xz(g_bch_gp[q], v3(g_ic.x + x, 0, g_ic.z + z)) < 17.0f * 17.0f;
         if (stand) continue;
         g_bf.x = x, g_bf.z = z, g_bf.ca = cosf(a), g_bf.sa = sinf(a);
         int c = (int)(bch_rnd() * 4) & 3, k = (int)(bch_rnd() * 10);

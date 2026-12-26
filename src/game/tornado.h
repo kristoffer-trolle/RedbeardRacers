@@ -12,5 +12,8 @@
 void tornado_init(Arena *a, const char *root);
 void tornado_update(Play *p, f32 dt);
 void tornado_draw(const Play *p);
+#define TORNADO_NPC_R 8.0f
+void tornado_npc_draw(Vec3 c, f32 k);                /* a smaller one round somebody on the street (k 0..1: how much of it) */
+int tornado_npc_blow(Play *p, int who, f32 dt); /* throws the people round him: how many just now */
 
 #endif

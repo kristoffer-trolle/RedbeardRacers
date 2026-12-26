@@ -2,6 +2,8 @@
 #include "shopping.h"
 #include "burger.h"
 #include "carvis.h"
+#include "toilet.h"
+#include "tornado.h"
 #include "../audio/audio.h"
 #include "../platform/platform.h"
 
@@ -25,22 +27,24 @@
 
 enum { S_FRONT, S_DOOR, S_IN, S_OUT, S_LEFT }; /* on his way to: the shop, in at the door, the goods, the door again, the street */
 static struct {
-    struct { int who, shop, step; f32 t, wait; } s[NSHOPPER];
+    struct { int who, shop, step, spot, ch; f32 t, wait; } s[NSHOPPER]; /* spot: WC_*, ch: its sound */
     int n;
     f32 pick;
     f32 bump[MAX_PEDS];
     struct { f32 t; int ice; } eat[MAX_PEDS];
+    f32 whirl[MAX_PEDS]; /* 0..1: his tornado */
+    f32 went[MAX_STREET];  /* been to the toilet: not again for so long */
 } S;
 
 void shopping_init(void) { memset(&S, 0, sizeof S); }
 
-static const char *k_what[BUY_COUNT] = {"nothing", "jump", "speed", "double health", "giant", "food", "muscles", "a colour"};
+static const char *k_what[BUY_COUNT] = {"nothing", "jump", "speed", "double health", "giant", "food", "muscles", "clothes", "tornado"};
 
 static void effect_off(Peds *ps, int i) {
     Ped *pd = &ps->p[i];
     Actor *a = &pd->a;
     if (pd->buy == BUY_GIANT) peds_set_giant(ps, i, 0);
-    if (pd->buy == BUY_COLOUR || pd->buy == BUY_METAL) a->paint = 0;
+    if (pd->buy == BUY_METAL) a->paint = 0;
     a->fat_body = a->fat_legs = a->fat_head = a->arm_k = a->leg_k = 0, a->speed_mul = a->jump_mul = 0;
     pd->pace = pd->buy_pace, pd->buy = BUY_NONE, pd->buy_t = pd->buy_k = 0;
 }
@@ -53,7 +57,8 @@ static void effect_on(Peds *ps, int i, int what) {
     case BUY_METAL: pd->a.paint = 0xC4CCD4, pd->hp *= 3; break;
     case BUY_GIANT: peds_set_giant(ps, i, 1); break;
     case BUY_FAT: pd->a.speed_mul = 0.7f, S.eat[i].t = EAT_T; break;
-    case BUY_COLOUR: pd->a.paint = k_car_paint[1 + (int)play_rnd(0, CAR_PAINTS - 1.01f)]; break;
+    case BUY_CLOTHES: peds_dress(ps, i, play_rnd(0, 1) < 0.25f ? 1 + (int)play_rnd(0, CAR_PAINTS - 1.01f) : 0); break;
+    case BUY_TORNADO: S.whirl[i] = 0; break;
     }
 }
 
@@ -67,14 +72,23 @@ static void buys(Play *p, int i, int kind) {
         pd->shoot_t = play_rnd(0.5f, 1.5f);
     } else if (kind == CUST_POWER) effect_on(p->peds, i, t ? atoi(t) : power[(int)play_rnd(0, sizeof power - 0.01f)]);
     else if (kind == CUST_GYM) effect_on(p->peds, i, BUY_STRONG);
-    else if (kind == CUST_CLOTHES) effect_on(p->peds, i, BUY_COLOUR);
+    else if (kind == CUST_CLOTHES) effect_on(p->peds, i, BUY_CLOTHES);
+    else if (kind == CUST_WIND) effect_on(p->peds, i, BUY_TORNADO);
     else effect_on(p->peds, i, BUY_FAT), S.eat[i].ice = kind == CUST_ICE;
     f32 v = 1.0f - sqrtf(v3_dist2_xz(pd->a.pos, p->me)) / 50.0f;
     if (v > 0 && p->sfx->coin) snd_play(p->sfx->coin, 0.6f * v, 1.0f, play_pan_of(p, pd->a.pos), 0);
     if (TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d bought %s (gun %d) in shop kind %d", i, k_what[pd->buy], pd->armed, kind);
 }
 
+static void wc_off(Peds *ps, int j) { /* up from the toilet, the water off */
+    Actor *a = &ps->p[S.s[j].who].a;
+    if (S.s[j].ch >= 0) snd_stop(S.s[j].ch);
+    S.s[j].ch = -1;
+    if (S.s[j].wait <= 0 || S.s[j].spot < 0) return;
+    a->sit = 0, a->leg_tint = 0, a->hold2 = 0, a->punch = 0, S.s[j].wait = 0;
+}
 static void drop(Peds *ps, int j) {
+    wc_off(ps, j);
     if (ps->p[S.s[j].who].tq == 2) ps->p[S.s[j].who].tq = 0;
     S.s[j] = S.s[--S.n];
 }
@@ -90,6 +104,7 @@ static void trips(Play *p, f32 dt) {
         if (!pd->active || pd->state == PED_DEAD || pd->hp <= 0 || pd->zombie || S.s[j].t > TRIP_T) { drop(ps, j--); continue; }
         if (pd->tq != 2) { /* frightened, knocked over, in a fight: before the door he forgets it, inside he comes out afterwards */
             if (S.s[j].step <= S_FRONT) { drop(ps, j--); continue; }
+            wc_off(ps, j);
             if (!peds_calm_walker(ps, i)) continue;
             pd->tq = 2;
             if (S.s[j].step < S_OUT) S.s[j].step = S_OUT;
@@ -98,11 +113,14 @@ static void trips(Play *p, f32 dt) {
             if (S.s[j].step == S_FRONT) { drop(ps, j--); continue; }
             S.s[j].step = S_LEFT;
         }
-        const Vec3 at[] = {c->front, c->door, c->in, c->door, c->front};
+        const Vec3 at[] = {c->front, c->door, c->kind == CUST_WC ? toilet_npc_stand(w, c->wc, S.s[j].spot) : c->in, c->door, c->front};
         Vec3 g = at[S.s[j].step];
         pd->goal = g;
         pd->goal_yaw = atan2f(-(c->till.z - g.z), c->till.x - g.x);
+        if (S.s[j].spot >= 0 && S.s[j].wait > 0) continue; /* (busy: shopping_late) */
+        if (S.s[j].spot >= 0 && S.s[j].step == S_IN && toilet_used(c->wc) == S.s[j].spot) S.s[j].step = S_OUT; /* (Redbeard was first) */
         if (v3_dist2_xz(pd->a.pos, g) > 1.3f * 1.3f || fabsf(pd->a.pos.y - g.y) > 5.0f) continue;
+        if (S.s[j].step == S_IN && S.s[j].spot >= 0) { S.s[j].wait = 1e-3f; if (TESTENV("BRW_LOGSHOP")) LOG("shopping: f%d ped %d on toilet %d: %s (%.0f %.0f)", p->frame, i, c->wc, S.s[j].spot == WC_SINK ? "sink" : S.s[j].spot == WC_TOILET ? "toilet" : "urinal", w->wc[c->wc].at[S.s[j].spot].x, w->wc[c->wc].at[S.s[j].spot].z); continue; }
         if (S.s[j].step == S_IN) {
             if ((S.s[j].wait += dt) < CHOOSE_T) { pd->a.cheer = c->kind == CUST_GYM ? 0.5f + 0.5f * sinf((f32)p->now * 6.0f) : 0.0f; continue; } /* (lifting) */
             pd->a.cheer = 0;
@@ -112,6 +130,7 @@ static void trips(Play *p, f32 dt) {
     }
     if (S.n >= NSHOPPER || !w->ncustom || (S.pick -= dt) > 0) return;
     S.pick = play_rnd(1.5f, 4.0f);
+    const char *only = TESTENV("BRW_SHOP_KIND"); /* test: only this kind of shop */
     int nb = 0, shop = -1, seen = 0, best = -1;
     for (int i = 0; i < MAX_STREET; i++) nb += ps->p[i].active && (ps->p[i].buy || ps->p[i].hothead);
     if (nb + S.n >= NBOUGHT) return;
@@ -119,6 +138,7 @@ static void trips(Play *p, f32 dt) {
         int busy = 0;
         for (int j = 0; j < S.n; j++) busy |= S.s[j].shop == k;
         Vec3 f = w->custom[k].front;
+        if (only && w->custom[k].kind != atoi(only)) continue;
         if (busy || v3_dist2_xz(f, p->me) > NEAR * NEAR || fabsf(f.y - p->me.y) > 60.0f || peds_shop_shut(ps, w, w->custom[k].till)) continue;
         if (play_rnd(0, (f32)++seen) < 1.0f) shop = k;
     }
@@ -127,11 +147,13 @@ static void trips(Play *p, f32 dt) {
     seen = 0;
     for (int i = 0; i < MAX_STREET; i++) {
         const Ped *q = &ps->p[i];
-        if (!peds_calm_walker(ps, i) || q->tq || q->buy || q->hothead || q->taco_t > 0 || q->big || q->mini || q->talk || v3_dist2_xz(q->a.pos, f) > SEE * SEE || fabsf(q->a.pos.y - f.y) > 9.0f) continue;
+        if (!peds_calm_walker(ps, i) || q->tq || q->buy || q->hothead || q->taco_t > 0 || q->big || q->mini || q->talk || (w->custom[shop].kind == CUST_WC && S.went[i] > 0) || v3_dist2_xz(q->a.pos, f) > SEE * SEE || fabsf(q->a.pos.y - f.y) > 9.0f) continue;
         if (world_raycast(w, v3_add(q->a.pos, v3(0, 2.5f, 0)), f) < 0.99f) continue; /* (nothing in his way) */
         if (play_rnd(0, (f32)++seen) < 1.0f) best = i;
     }
     if (best < 0) return;
+    S.s[S.n].ch = -1, S.s[S.n].spot = -1;
+    if (w->custom[shop].kind == CUST_WC) S.s[S.n].spot = TESTENV("BRW_WC_SPOT") ? atoi(TESTENV("BRW_WC_SPOT")) : (int)play_rnd(0, 2.99f), S.went[best] = 180.0f;
     S.s[S.n].who = best, S.s[S.n].shop = shop, S.s[S.n].step = S_FRONT, S.s[S.n].t = S.s[S.n].wait = 0, S.n++;
     ps->p[best].tq = 2, ps->p[best].goal = ps->p[best].a.pos;
     if (TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d goes to shop %d (kind %d)", best, shop, w->custom[shop].kind);
@@ -165,6 +187,8 @@ void shopping_update(Play *p, f32 dt) {
     trips(p, dt);
     if (TESTENV("BRW_TEST_BUY") && p->frame == 90) /* test: everyone about has been in this kind of shop */
         for (int i = 0; i < MAX_STREET; i++) if (peds_calm_walker(ps, i) && !ps->p[i].buy) buys(p, i, atoi(TESTENV("BRW_TEST_BUY")));
+    if (TESTENV("BRW_TEST_BUY_KILL") && p->frame == 150) /* test: whoever bought a gun falls */
+        for (int i = 0; i < MAX_STREET; i++) if (ps->p[i].active && ps->p[i].hothead) peds_hurt(ps, i, 99, v3(1, 0, 0), 0);
     if (TESTENV("BRW_TEST_BUY_SHOW") && p->frame >= 90 && p->frame < 90 + atoi(TESTENV("BRW_TEST_BUY_SHOW"))) { /* test: four of them held in front of the camera for so many frames */
         int n = 0;
         for (int i = 0; i < MAX_STREET && n < 4; i++) {
@@ -177,9 +201,10 @@ void shopping_update(Play *p, f32 dt) {
     }
     for (int i = 0; i < MAX_STREET; i++) {
         if (S.bump[i] > 0) S.bump[i] -= dt;
+        if (S.went[i] > 0) S.went[i] -= dt;
         Ped *pd = &ps->p[i];
-        if (!pd->active || !pd->buy) { S.eat[i].t = 0; continue; }
-        if (pd->state == PED_DEAD || pd->hp <= 0) continue;
+        if (!pd->active || !pd->buy) { S.eat[i].t = S.whirl[i] = 0; continue; }
+        if (pd->state == PED_DEAD || pd->hp <= 0) { S.whirl[i] = 0; continue; }
         Actor *a = &pd->a;
         if (S.eat[i].t > 0) {
             S.eat[i].t -= dt;
@@ -188,12 +213,41 @@ void shopping_update(Play *p, f32 dt) {
         if (pd->buy == BUY_FAT) a->fat_body = 1.0f + (BURGER_FULL_BODY - 1.0f) * pd->buy_k, a->fat_legs = 1.0f + (BURGER_FULL_LEGS - 1.0f) * pd->buy_k, a->fat_head = 1.0f + (BURGER_FULL_HEAD - 1.0f) * pd->buy_k;
         if (pd->buy == BUY_STRONG) a->arm_k = 1.0f + 1.4f * pd->buy_k, a->leg_k = 1.0f + 0.5f * pd->buy_k;
         if (pd->buy == BUY_SPEED) a->speed_mul = pd->tq ? 0.0f : 1.15f;
+        if (pd->buy == BUY_TORNADO) { /* 5 s of wind, 6 s of rest */
+            int on = pd->state == PED_WALK && !pd->tq && fmodf(pd->buy_t, 11.0f) > 6.0f && v3_dist2_xz(a->pos, p->me) < 130.0f * 130.0f;
+            S.whirl[i] = CLAMP(S.whirl[i] + (on ? 1.8f : -1.6f) * dt, 0.0f, 1.0f);
+            int n = on && S.whirl[i] > 0.5f ? tornado_npc_blow(p, i, dt) : 0;
+            f32 v = 0.8f - sqrtf(v3_dist2_xz(a->pos, p->me)) / 60.0f;
+            if (n && v > 0 && p->sfx->swish) snd_play(p->sfx->swish, v, 0.8f, play_pan_of(p, a->pos), 0);
+            if (n && TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d's tornado throws %d", i, n);
+        }
         if ((pd->buy_t -= dt) <= 0) { effect_off(ps, i); continue; }
-        if (pd->state == PED_WALK && !pd->tq && pd->buy != BUY_COLOUR && pd->buy != BUY_METAL && pd->frozen_t <= 0 && pd->slimed_t <= 0) bumps(p, i);
+        if (pd->state == PED_WALK && !pd->tq && pd->buy != BUY_CLOTHES && pd->buy != BUY_TORNADO && pd->buy != BUY_METAL && pd->frozen_t <= 0 && pd->slimed_t <= 0) bumps(p, i);
     }
 }
 
+void shopping_late(Play *p, f32 dt) {
+    for (int j = 0; j < S.n; j++) {
+        Ped *pd = &p->peds->p[S.s[j].who];
+        int wc = p->w->custom[S.s[j].shop].wc;
+        if (S.s[j].spot < 0 || S.s[j].wait <= 0 || S.s[j].step != S_IN) continue;
+        if (!pd->active || pd->tq != 2 || pd->state != PED_WALK || pd->hp <= 0) { wc_off(p->peds, j); continue; }
+        if (toilet_npc(p, &pd->a, wc, S.s[j].spot, &S.s[j].wait, &S.s[j].ch, dt)) continue;
+        S.s[j].wait = 0, S.s[j].step = S_OUT;
+        if (TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d done on toilet %d", S.s[j].who, wc);
+    }
+}
+
+void shopping_draw_air(const Play *p) {
+    for (int i = 0; i < MAX_STREET; i++)
+        if (S.whirl[i] > 0 && p->peds->p[i].active && v3_dist2_xz(p->peds->p[i].a.pos, p->eye) < 160.0f * 160.0f) tornado_npc_draw(p->peds->p[i].a.pos, S.whirl[i]);
+}
+
 void shopping_draw(const Play *p) {
+    for (int j = 0; j < S.n; j++) {
+        const Actor *a = &p->peds->p[S.s[j].who].a;
+        if (S.s[j].spot >= 0 && S.s[j].wait > 0 && v3_dist2_xz(a->pos, p->eye) < 45.0f * 45.0f) toilet_npc_draw(p->w, a, p->w->custom[S.s[j].shop].wc, S.s[j].spot, S.s[j].wait);
+    }
     for (int i = 0; i < MAX_STREET; i++) {
         const Ped *pd = &p->peds->p[i];
         if (S.eat[i].t > 0 && pd->active && pd->buy == BUY_FAT && pd->state == PED_WALK && v3_dist2_xz(pd->a.pos, p->eye) < 60.0f * 60.0f) burger_in_hand(&pd->a, S.eat[i].ice, S.eat[i].t / EAT_T);

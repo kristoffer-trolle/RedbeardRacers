@@ -1590,7 +1590,7 @@ static void dance_here(Peds *ps, Ped *pd, const World *w, int dz, f32 dt) { /* (
 #define RADIO_GUARD_WAIT 40.0f /* 16-12: the pirate guards outside Radio Bricks' studio (posts[].pad bit 16) are back after this, wherever he is */
 static int seller_role(int role) {
     return role == POST_VENDOR || role == POST_SHOPKEEPER || role == POST_MERCHANT || role == POST_SMITH || role == POST_OCTAN ||
-           role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_WINDMAN || role == POST_PLATER ||
+           role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_WINDMAN || role == POST_PLATER || role == POST_ARTPAINTER ||
            role == POST_ARMORER || role == POST_TEACHER || role == POST_DJ || role == POST_RADIOTECH; /* (18-12: the armour smith, the maths teacher, the DJ, Radio Bricks' men too - the player ran one over) */
 }
 /* whoever serves in a shop, a bar or at a stand (also those who sit, or stand there as customers do) */
@@ -1676,7 +1676,7 @@ static void reset_ped(Ped *pd, const Actor *kind) {
     pd->racebomb = 0;
     pd->cheese_t = pd->cheese_hurt = 0, pd->gunn = 0;
     pd->icemerc = 0;
-    pd->custom = 0;
+    pd->custom = pd->dress = 0;
     pd->bomb_t = 0;
     pd->shoot_t = pd->flee_t = pd->dead_t = pd->shout_t = 0;
     pd->taunt_t = pd->brawl_t = pd->chase_t = pd->reload_t = 0;
@@ -2578,7 +2578,7 @@ void peds_hurt(Peds *ps, int i, int dmg, Vec3 dir, f32 push) {
         if (pd->armed) { /* pistol, bow, sword, laser or chainsaw: Redbeard can pick it up. (Review 11-12: the minigun (ultra) and the
                           * designed soldiers' bazooka..freeze (armed 5, 7-11) dropped the wrong pickup - the slime pistol, the chainsaw -
                           * or nothing meaningful: now they drop nothing) */
-            int dh = pd->armed <= 4 ? pd->armed : pd->armed == 6 ? 7 : 0;
+            int dh = pd->hothead ? 16 + pd->armed /* (the gun he bought, whichever it is) */ : pd->armed <= 4 ? pd->armed : pd->armed == 6 ? 7 : 0;
             if (dh) event(ps, PEV_DROP, i, a->pos, v3_add(a->pos, v3(cosf(a->yaw) * 2.5f, 0, -sinf(a->yaw) * 2.5f)), dh);
             pd->armed = 0;
         }
@@ -2918,9 +2918,17 @@ int peds_hire_ultra(Peds *ps, Vec3 hero) {
  * ones, legs = partdb legs, weapon = any of Redbeard's. Each figure lives in its own small arena that is reset when the slot
  * is built again - the preview has one, the soldiers CUSTOM_SLOTS (a dead soldier's figure stays until the corpse is gone). */
 #define CUSTOM_SLOTS 6 /* (CUSTOM_MAX + 2 for corpses) */
+/* the people who bought clothes (peds_dress) have slots after the soldiers' */
+#if defined(__3DS__) && !defined(BRW_N3DS)
+#define DRESS_SLOTS 2
+#else
+#define DRESS_SLOTS 6
+#endif
+#define DRESS_MEM (28 * 1024) /* (a racer head + hat; never the mutant's body) */
+#define FIG_SLOTS (1 + CUSTOM_SLOTS + DRESS_SLOTS)
 #define DES_MEM (48 * 1024) /* (a racer head + hat: ~18.7 KB; 19-12: + the mutant's body copy ~19 KB) */
 static Actor g_rr1base, *g_des;      /* the plain rr1 figure; g_des[0] = the preview, 1.. = the soldiers */
-static Arena g_des_ar[CUSTOM_SLOTS + 1];
+static Arena g_des_ar[FIG_SLOTS];
 static int g_des_ok;
 static const char *g_des_root;
 static Model *g_des_visor;
@@ -3179,13 +3187,14 @@ static void des_init(Peds *ps, Arena *a, const char *root) {
     (void)ps;
     g_des_root = root;
     if (!actor_init(&g_rr1base, a, root, "menudata/circuit7/rr1.brm", "zz_")) return;
-    g_des = (Actor *)arena_alloc(a, sizeof(Actor) * (CUSTOM_SLOTS + 1), 16);
+    g_des = (Actor *)arena_alloc(a, sizeof(Actor) * FIG_SLOTS, 16);
     if (!g_des) return;
-    memset(g_des, 0, sizeof(Actor) * (CUSTOM_SLOTS + 1)); /* (the arena isn't zeroed: des_slot_used compares .model) */
-    for (int s = 0; s <= CUSTOM_SLOTS; s++) {
-        void *m = arena_alloc(a, DES_MEM, 32);
+    memset(g_des, 0, sizeof(Actor) * FIG_SLOTS); /* (the arena isn't zeroed: des_slot_used compares .model) */
+    for (int s = 0; s < FIG_SLOTS; s++) {
+        size_t sz = s <= CUSTOM_SLOTS ? DES_MEM : DRESS_MEM;
+        void *m = arena_alloc(a, sz, 32);
         if (!m) return;
-        arena_init(&g_des_ar[s], m, DES_MEM, "soldier figure");
+        arena_init(&g_des_ar[s], m, sz, s <= CUSTOM_SLOTS ? "soldier figure" : "new clothes");
     }
     g_des_visor = actor_visor_model(a);
     for (int c = 0; c < NCAP; c++)
@@ -3432,10 +3441,51 @@ int peds_customs(const Peds *ps) {
 /* is this soldier figure (slot s) still seen anywhere - a living or dying soldier, a corpse? */
 static int des_slot_used(const Peds *ps, int s, int alive_only) {
     for (int i = 0; i < MAX_PEDS; i++)
-        if (ps->p[i].active && ps->p[i].custom == s && (!alive_only || ps->p[i].state != PED_DEAD)) return 1;
+        if (ps->p[i].active && (s > CUSTOM_SLOTS ? ps->p[i].dress : ps->p[i].custom) == s && (!alive_only || ps->p[i].state != PED_DEAD)) return 1;
     for (int c = 0; c < ps->ncorpse && !alive_only; c++)
         if (g_des[s].model && ps->corpse[c].a.model == g_des[s].model) return 1;
     return 0;
+}
+
+/* ped i has been in the clothes shop: something at random from every row - hat, face, top, trousers, now and then all of him in one
+ * colour too. 0: every slot is in use (then only the colour) */
+int peds_dress(Peds *ps, int i, int colour) {
+    Ped *pd = &ps->p[i];
+    int s = 0;
+    if (g_des_ok && !pd->dress && !pd->a.metal_on && pd->a.draw_scale == 0)
+        for (int k = CUSTOM_SLOTS + 1; k < FIG_SLOTS && !s; k++) if (!des_slot_used(ps, k, 0)) s = k;
+    if (!s) { pd->a.paint = k_car_paint[colour ? colour : 1 + (int)(frnd(0, CAR_PAINTS - 1.01f))]; return 0; }
+    static const u8 row[4] = {DES_HAT, DES_FACE, DES_BODY, DES_LEGS};
+    u8 sel[DES_ROWS] = {0};
+#if defined(__3DS__) || defined(GEKKO)
+    /* the textures stay loaded: a handful of each row, drawn once a game, bounds them */
+    static u8 pool[4][8], drawn;
+    if (!drawn) for (int r = 0; r < 4; r++) for (int k = 0; k < 8; k++) pool[r][k] = (u8)frnd(0, (f32)peds_design_count(row[r]) - 0.01f);
+    drawn = 1;
+#endif
+    for (int r = 0; r < 4; r++)
+        for (int n = 0; n < 40; n++) {
+#if defined(__3DS__) || defined(GEKKO)
+            int v = pool[r][(int)frnd(0, 7.99f)];
+#else
+            int v = (int)frnd(0, (f32)peds_design_count(row[r]) - 0.01f);
+#endif
+            sel[row[r]] = (u8)v;
+            if (r == 1 && !strcmp(k_des_face[v].pre, "#zo")) sel[DES_FACE] = 0; /* (nobody dresses up as a zombie) */
+            else if (r == 2 && v >= NDES_CHEST && k_des_print[v - NDES_CHEST].print == BODY_ZOMBIE) sel[DES_BODY] = 0;
+            else if (r >= 2 && des_mutant_parts(r == 2 ? v : 0, r == 3 ? v : 0)) sel[row[r]] = 0;
+            else break;
+        }
+    des_build(s, sel);
+    Actor n = g_des[s], *a = &pd->a;
+    n.pos = a->pos, n.yaw = a->yaw, n.vel = a->vel, n.speed = a->speed, n.on_ground = a->on_ground, n.walk_phase = a->walk_phase, n.anim_time = a->anim_time;
+    n.tick_off = a->tick_off;
+    *a = n;
+    if (colour) a->paint = k_car_paint[colour];
+    pd->dress = (u8)s;
+    if (TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d dressed (slot %d): hat %d face %d top %d trousers %d colour %d, %u of %u bytes", i, s, sel[DES_HAT], sel[DES_FACE], sel[DES_BODY], sel[DES_LEGS], colour,
+                                    (unsigned)g_des_ar[s].used, (unsigned)g_des_ar[s].size);
+    return 1;
 }
 
 int peds_hire_custom(Peds *ps, Vec3 hero, const u8 sel[DES_ROWS]) {
@@ -6180,7 +6230,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
                 /* 16-12: who the ambulance may bring back - never Shadow Redbeard (nor other special people: soldiers, the big
                  * and the small, the drowned and those gone in the ice, Skuddi; 17-12: Basil-Brine = shadow 2) */
                 if (pd->gunn) ps->gunn_hired = 0; /* (20-12: Ben Gunn fell - back on his island later, to be hired again) */
-                ps->corpse[c].revive = !(pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->custom || pd->icemerc || pd->big || pd->mini || pd->drowned ||
+                ps->corpse[c].revive = !(pd->shadow || pd->goblin || pd->zombie || pd->army || pd->mob || pd->guide || pd->nursery || pd->merc || pd->custom || pd->dress || pd->icemerc || pd->big || pd->mini || pd->drowned ||
                                          pd->vanish || pd->skuddi || pd->medic || pd->army || pd->mob || pd->guide || pd->nursery || pd->riding || a->draw_scale > 0);
                 if (pd->shadow == 2 && TESTENV("BRW_LOGBRINE")) LOG("brine: his body lies at %.0f %.0f (corpse %d, revive %d)", a->pos.x, a->pos.z, c, ps->corpse[c].revive);
                 ps->corpse[c].voice = (u8)pd->voice;

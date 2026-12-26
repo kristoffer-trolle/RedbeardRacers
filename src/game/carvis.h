@@ -32,6 +32,10 @@ int carvis_load_all(Arena *a, const char *root); /* returns count */
 /* the paint shop: 0 = own look, 1.. = green red blue yellow black white pink orange purple turquoise lime light-blue brown (solid LEGO colours, shading kept) */
 #define CAR_PAINTS 14 /* (the save file takes up to 16) */
 extern const u32 k_car_paint[CAR_PAINTS];
+/* a picture the player drew (paintsign.c), repeated all over the body: paint CAR_ART + slot */
+#define CAR_ART 32
+#define CAR_ART_N 4
+#define CAR_IS_ART(p) ((p) >= CAR_ART && (p) < CAR_ART + CAR_ART_N)
 Model *carvis_paint_body(int vis, int paint); /* the body in that paint (made once, cached) */
 Model *carvis_metal_driver(int vis);          /* the driver in silver (made once) */
 Model *carvis_flash_body(int vis);            /* the body all white (a car struck by a fist / sword flashes; made once) */

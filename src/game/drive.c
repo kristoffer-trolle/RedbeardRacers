@@ -219,7 +219,7 @@ static void respawn(const World *w, int on_foot) {
 
 /* which menu a seller has (combat.c k_menu): street seller 0, shop 1, pirate merchant 2, smith 3, Octan 4, painter 5 */
 static int post_shop_kind(int role) {
-    return role == POST_MERCHANT ? 2 : role == POST_SMITH ? 3 : role == POST_OCTAN ? 4 : role == POST_PAINTER ? 5 : role == POST_ICEMERCH ? 6 : role == POST_RECRUITER ? 7 : role == POST_TAILOR ? 8 : role == POST_CARBUILDER ? 9 : role == POST_CLOCKMAKER ? 10 : role == POST_PLATER ? 11 : role == POST_WINDMAN ? 12 : role == POST_SHOPKEEPER;
+    return role == POST_MERCHANT ? 2 : role == POST_SMITH ? 3 : role == POST_OCTAN ? 4 : role == POST_PAINTER ? 5 : role == POST_ICEMERCH ? 6 : role == POST_RECRUITER ? 7 : role == POST_TAILOR ? 8 : role == POST_CARBUILDER ? 9 : role == POST_CLOCKMAKER ? 10 : role == POST_PLATER ? 11 : role == POST_WINDMAN ? 12 : role == POST_ARTPAINTER ? 13 : role == POST_SHOPKEEPER;
 }
 
 /* how hard an enemy hits Redbeard: easy round the pirates' base, hard from the admirals (their fort is the
@@ -242,6 +242,29 @@ static int in_garage(const World *w, Vec3 p, f32 margin) {
     return fabsf(d.x * u.x + d.z * u.z) < w->gar_hu + margin && fabsf(-d.x * u.z + d.z * u.x) < w->gar_hv + margin && fabsf(d.y) < 6.0f;
 }
 /* 16-12: the number plate shop - the car standing in its garage (index in G.parked, -1: none) and the one whose plate is being made */
+/* the paint shop where one draws the pattern oneself: the car in its garage, and which of the CAR_ART_N pictures it gets - its own one
+ * again, else one no car wears, else the one of the car furthest away (that car changes too) */
+static int g_art_car = -1;
+static int art_garage_car(const World *w) {
+    int best = -1;
+    f32 bd = 14.0f * 14.0f;
+    for (int k = 0; k < G.nparked && w->art_c.y != 0; k++) {
+        Vec3 d = v3_sub(G.parked[k].pos, w->art_c);
+        if (d.x * d.x + d.z * d.z < bd && fabsf(d.y) < 5.0f && !G.parked[k].burning && G.parked[k].heli < 2) bd = d.x * d.x + d.z * d.z, best = k;
+    }
+    return best;
+}
+static int art_slot(int car, int *fresh) {
+    f32 far[CAR_ART_N];
+    int best = 0;
+    *fresh = !CAR_IS_ART(G.parked[car].paint);
+    if (!*fresh) return G.parked[car].paint - CAR_ART;
+    for (int k = 0; k < CAR_ART_N; k++) far[k] = 1e30f;
+    for (int k = 0; k < G.nparked; k++)
+        if (CAR_IS_ART(G.parked[k].paint)) far[G.parked[k].paint - CAR_ART] = MIN(far[G.parked[k].paint - CAR_ART], v3_dist2_xz(G.parked[k].pos, G.parked[car].pos));
+    for (int k = 1; k < CAR_ART_N; k++) if (far[k] > far[best]) best = k;
+    return best;
+}
 static int g_plate_car = -1;
 static int plate_garage_car(const World *w) {
     int best = -1;
@@ -319,8 +342,20 @@ static void save_collect(const World *w, SaveData *s) {
     s->bill_set = 1;
     s->bank = bank_balance(); /* 19-12: the bank account */
     s->statue = statue_coins(); /* 20-12: the gold statue */
-    s->paint_set = !paintsign_blank(); /* 18-12: the painted sign's picture */
-    for (int r = 0; r < 32 && s->paint_set; r++) paintsign_get_row(r, s->paint[r]);
+    s->art_set = 0;
+    for (int i = 0; i < s->ncars; i++) if (CAR_IS_ART(s->cars[i].paint)) s->art_set |= 1 << (s->cars[i].paint - CAR_ART);
+    for (int k = 0; k < CAR_ART_N; k++)
+        for (int r = 0; r < 32 && (s->art_set >> k & 1); r++) {
+            char hex[PS_CW + 1];
+            paintsign_get_row(1 + k, r, hex);
+            for (int x = 0; x < 32; x++) {
+#define NIB(c) ((c) <= '9' ? (c) - '0' : (c) - 'a' + 10)
+                s->art[k][r][x] = (u8)(NIB(hex[x * 2]) << 4 | NIB(hex[x * 2 + 1]));
+#undef NIB
+            }
+        }
+    s->paint_set = !paintsign_blank(0); /* 18-12: the painted sign's picture */
+    for (int r = 0; r < 32 && s->paint_set; r++) paintsign_get_row(0, r, s->paint[r]);
 }
 
 /* back from the file: only cars the game still has (by prefix) that stand on today's car park */
@@ -329,7 +364,13 @@ static void save_apply(const World *w, const SaveData *s) {
     statue_set_coins(s->statue); /* 20-12 */
     signboard_set(0, s->sign[0], s->sign[1]); /* round 71 */
     if (s->bill_set) signboard_set(1, s->bill[0], s->bill[1]); /* 16-12 (none in the file: its first text, signboard_init) */
-    for (int r = 0; r < 32 && s->paint_set; r++) paintsign_set_row(r, s->paint[r]); /* 18-12 */
+    for (int r = 0; r < 32 && s->paint_set; r++) paintsign_set_row(0, r, s->paint[r]); /* 18-12 */
+    for (int k = 0; k < CAR_ART_N; k++)
+        for (int r = 0; r < 32 && (s->art_set >> k & 1); r++) {
+            char hex[PS_CW + 1];
+            for (int x = 0; x < 32; x++) snprintf(hex + x * 2, 3, "%02x", s->art[k][r][x]);
+            paintsign_set_row(1 + k, r, hex);
+        }
     for (int i = 0; i < s->ndesign; i++) { /* round 70: the built cars first (their cars' prefixes are u<slot>) */
         CbDesign d;
         if (carbuild_decode(s->designs[i].hex, &d)) carbuild_make(s->designs[i].slot, &d);
@@ -852,6 +893,8 @@ int drive_run(GameCtx *g) {
         X.mrc = vb_set("voices_tts/mrc_%d.bra", 32), X.nmrc = vb_count(X.mrc);
         X.ocb[0] = vb_set("voices_tts/ocbhi_%d.bra", 8), X.ocb[1] = vb_set("voices_tts/ocbin_%d.bra", 8);
         X.ocb[2] = vb_set("voices_tts/ocbgold_%d.bra", 8), X.ocb[3] = vb_set("voices_tts/ocbdone_%d.bra", 8);
+        X.apa[0] = vb_set("voices_tts/apahi_%d.bra", 8), X.apa[1] = vb_set("voices_tts/apain_%d.bra", 8); /* the painter who lets one draw */
+        X.apa[2] = vb_set("voices_tts/apagold_%d.bra", 8), X.apa[3] = vb_set("voices_tts/apadone_%d.bra", 8);
         X.opl[0] = vb_set("voices_tts/oplhi_%d.bra", 8), X.opl[1] = vb_set("voices_tts/oplin_%d.bra", 8); /* 16-12: the number plate man */
         X.opl[2] = vb_set("voices_tts/oplgold_%d.bra", 8), X.opl[3] = vb_set("voices_tts/opldone_%d.bra", 8);
         ambulance_set_zap(snd_load(a, g->root, "voices_tts/zap.bra")); /* 16-12: the ambulance's zap + "clear!" */
@@ -1219,7 +1262,7 @@ int drive_run(GameCtx *g) {
             restart = 1;
         }
         if (frame_no % 60 == 59) { /* the save file: written when the car park (or the Octan payment) changed */
-            SaveData now;
+            static SaveData now; /* (big: not on the stack) */
             save_collect(w, &now);
             if (!save_same(&now, &saved) && save_write(&now)) saved = now;
         }
@@ -1402,6 +1445,7 @@ int drive_run(GameCtx *g) {
         if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_CARBUILDER, 7.0f);
         if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_CLOCKMAKER, 9.0f); /* (behind his counter) */
         if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_WINDMAN, 9.0f);
+        if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_ARTPAINTER, 7.0f);
         if (seller < 0 && !G.in_car && have_hero) seller = peds_near_post(&peds, w, G.hero.pos, POST_PLATER, 7.0f); /* 16-12: the number plates */
         if (TESTENV("BRW_TEST_SHOP") && frame_no == (TESTENV("BRW_TEST_SHOP_AT") ? atoi(TESTENV("BRW_TEST_SHOP_AT")) : 2) && !G.in_car) { /* test: walk up to a seller (=2: a shopkeeper within 500 of x,z 0,0) */
             int city = atoi(TESTENV("BRW_TEST_SHOP")) == 2, seat = atoi(TESTENV("BRW_TEST_SHOP")) == 3, best = -1;
@@ -1416,7 +1460,7 @@ int drive_run(GameCtx *g) {
             f32 bd = 1e30f;
             for (int p = 0; p < w->nposts; p++) {
                 int r = w->posts[p].role;
-                if (atoi(TESTENV("BRW_TEST_SHOP")) == 12 ? r != POST_WINDMAN : plt ? r != POST_PLATER : clk ? r != POST_CLOCKMAKER : cbld ? r != POST_CARBUILDER : tail ? r != POST_TAILOR : recr ? r != POST_RECRUITER : icem ? r != POST_ICEMERCH : painter ? r != POST_PAINTER : octan ? r != POST_OCTAN : seat ? r != POST_SEAT : city ? r != POST_SHOPKEEPER || fabsf(w->posts[p].pos.x) > 500 || fabsf(w->posts[p].pos.z) > 500
+                if (atoi(TESTENV("BRW_TEST_SHOP")) == 13 ? r != POST_ARTPAINTER : atoi(TESTENV("BRW_TEST_SHOP")) == 12 ? r != POST_WINDMAN : plt ? r != POST_PLATER : clk ? r != POST_CLOCKMAKER : cbld ? r != POST_CARBUILDER : tail ? r != POST_TAILOR : recr ? r != POST_RECRUITER : icem ? r != POST_ICEMERCH : painter ? r != POST_PAINTER : octan ? r != POST_OCTAN : seat ? r != POST_SEAT : city ? r != POST_SHOPKEEPER || fabsf(w->posts[p].pos.x) > 500 || fabsf(w->posts[p].pos.z) > 500
                          : r != POST_VENDOR && r != POST_SHOPKEEPER && r != POST_MERCHANT) continue;
                 Vec3 d = v3_sub(w->posts[p].pos, G.hero.pos);
                 if (v3_dot(d, d) < bd) { bd = v3_dot(d, d); best = p; }
@@ -1429,6 +1473,7 @@ int drive_run(GameCtx *g) {
                 LOG("shop test: post %d (role %d) at %.0f %.0f", best, w->posts[best].role, w->posts[best].pos.x, w->posts[best].pos.z);
                 if (octan && G.nparked) G.parked[0].pos = v3_add(G.hero.pos, v3(7.0f, 0, 0));
                 if (painter && G.nparked) G.parked[0].pos = v3_add(w->paint_c, v3(0, 0.5f, 0));
+                if (atoi(TESTENV("BRW_TEST_SHOP")) == 13 && G.nparked) G.parked[0].pos = v3_add(w->art_c, v3(0, 0.5f, 0));
                 if (plt && G.nparked) G.parked[0].pos = v3_add(w->plate_c, v3(0, 0.5f, 0)), G.parked[0].yaw = 0;
             }
         }
@@ -1448,7 +1493,7 @@ int drive_run(GameCtx *g) {
             LOG("sign test: hero %.1f %.1f %.1f, sign %.1f %.1f %.1f, near %d", G.hero.pos.x, G.hero.pos.y, G.hero.pos.z, w->sign_at.x, w->sign_at.y, w->sign_at.z, signboard_near(w, G.hero.pos));
             in.pressed |= BTN_X;
         }
-        if (TESTENV("BRW_TEST_SHOP") && seller >= 0 && !cmb.shop_open && !designer_is_open() && !carbuild_is_open() && frame_no < (cmb.shop_kind == 12 ? 170 : 500)) { /* test: open the menu (once) with some gold */
+        if (TESTENV("BRW_TEST_SHOP") && seller >= 0 && !cmb.shop_open && !designer_is_open() && !carbuild_is_open() && !paintsign_is_open() && frame_no < (cmb.shop_kind == 12 ? 170 : cmb.shop_kind == 13 ? 60 : 500)) { /* test: open the menu (once) with some gold */
             cmb.shop_open = 1;
             cmb.gold = 25;
             cmb.shop_sel = 3;
@@ -1457,7 +1502,7 @@ int drive_run(GameCtx *g) {
             if (cmb.shop_kind == 4) { cmb.gold = 60; cmb.shop_sel = 0; }
             if (cmb.shop_kind == 5) { cmb.gold = 10; cmb.shop_sel = 1; } /* (red) */
             if (cmb.shop_kind == 10 || cmb.shop_kind == 12) cmb.shop_sel = 0;
-            if ((cmb.shop_kind >= 7 && cmb.shop_kind <= 9) || cmb.shop_kind == 11) { cmb.shop_open = 0; in.pressed |= BTN_X; } /* (the barracks, the clothes shop: the real way in - {X}) */
+            if ((cmb.shop_kind >= 7 && cmb.shop_kind <= 9) || cmb.shop_kind == 11 || cmb.shop_kind == 13) { cmb.shop_open = 0; in.pressed |= BTN_X; } /* (the barracks, the clothes shop: the real way in - {X}) */
             if (TESTENV("BRW_TEST_GOLD")) cmb.gold = atoi(TESTENV("BRW_TEST_GOLD"));
         }
         if (TESTENV("BRW_TEST_SHOP") && (cmb.shop_kind == 5 || cmb.shop_kind == 10 || cmb.shop_kind == 12) && cmb.shop_open && frame_no == 150) in.pressed |= BTN_X; /* paint test: buy red (10: slow time) */
@@ -1671,6 +1716,7 @@ int drive_run(GameCtx *g) {
         }
         if (paintsign_is_open()) { /* 18-12: painting the big sign over the street */
             if (G.in_car || !have_hero || cmb.dead_t > 0) paintsign_close();
+            if (TESTENV("BRW_TEST_ART") && frame_no == 80) paintsign_test("smile"), in.pressed |= BTN_START;
             if (TESTENV("BRW_TEST_PAINT") && frame_no == 120) paintsign_test("smile");
             if (TESTENV("BRW_TEST_PAINT") && frame_no == 130) in.lx = 0.7f, in.ly = 0.3f; /* (the brush moves a little) */
             if (TESTENV("BRW_TEST_PAINT") && frame_no == 180) in.pressed |= BTN_START;
@@ -1679,7 +1725,22 @@ int drive_run(GameCtx *g) {
             if (ev == 1 && X.confirm) snd_play(X.confirm, 0.5f, 1.4f, 0, 0);
             if (ev == 2 && (s_brush -= dt) <= 0 && X.drill) s_brush = 0.25f, snd_play(X.drill, 0.12f, 2.2f, 0, 0); /* (a soft scratch while painting) */
             if (r == 2 && X.cancel) snd_play(X.cancel, 0.8f, 1.0f, 0, 0);
-            if (r == 1) {
+            if (r == 1 && paintsign_car() >= 0) { /* a car's own paint: paid and on the car (an empty picture: nothing happens) */
+                int k = g_art_car, sl = paintsign_car();
+                g_art_car = -1;
+                if (k >= 0 && k < G.nparked && !paintsign_blank(1 + sl) && cmb.gold >= PAINT_PRICE) {
+                    cmb.gold -= PAINT_PRICE;
+                    G.parked[k].paint = CAR_ART + sl;
+                    paintsign_world_update();
+                    carvis_paint_body(G.parked[k].vis, G.parked[k].paint); /* (made here, not while drawing) */
+                    combat_magic(&cmb, v3_add(G.parked[k].pos, v3(0, 2.0f, 0)));
+                    if (X.drill) snd_play(X.drill, 1.0f, 1.0f, 0, 0);
+                    if (X.apa[3]) speech_say(&X, vb_pick(X.apa[3], (u32)(now * 10)), 1.3f, 1.0f, 0, -1, 1);
+                    cmb.msg_t = 3.0f;
+                    snprintf(cmb.msg, sizeof cmb.msg, "[CAR][PAINT][OK] YOUR PICTURE IS ALL OVER THE CAR!");
+                    LOG("own paint: car %d gets picture %d, gold %d", k, sl, cmb.gold);
+                }
+            } else if (r == 1) {
                 combat_magic(&cmb, w->psign_c);
                 if (X.confirm) snd_play(X.confirm, 0.8f, 1.0f, 0, 0);
                 if (X.coin) snd_play(X.coin, 0.6f, 1.3f, 0, 0);
@@ -1897,6 +1958,24 @@ int drive_run(GameCtx *g) {
                     if (X.cancel) snd_play(X.cancel, 0.8f, 1.0f, 0, 0);
                 } else designer_open_outfit(G.outfit);
             }
+            if (cmb.shop_kind == 13) { /* the painter who lets one draw: the car in his garage, the price, then the canvas */
+                cmb.shop_open = 0;
+                g_art_car = art_garage_car(w);
+                cmb.msg_t = 3.5f;
+                if (g_art_car < 0) snprintf(cmb.msg, sizeof cmb.msg, "[CAR][X] DRIVE THE CAR INTO THE GARAGE FIRST");
+                else if (cmb.gold < PAINT_PRICE) snprintf(cmb.msg, sizeof cmb.msg, T("[GOLD][X] YOU NEED %d MORE GOLD"), PAINT_PRICE - cmb.gold);
+                else cmb.msg_t = 0;
+                VoiceSet *vs = X.apa[g_art_car < 0 ? 1 : cmb.msg_t > 0 ? 2 : 0];
+                if (vs) speech_say(&X, vb_pick(vs, (u32)(now * 10)), 1.3f, 1.0f, 0, -1, 1);
+                if (cmb.msg_t > 0) {
+                    if (X.cancel) snd_play(X.cancel, 0.8f, 1.0f, 0, 0);
+                } else {
+                    int fresh, sl = art_slot(g_art_car, &fresh);
+                    paintsign_open_car(sl, fresh);
+                    if (X.confirm) snd_play(X.confirm, 0.6f, 1.0f, 0, 0);
+                }
+                in.pressed &= ~BTN_X;
+            } else
             if (cmb.shop_kind == 11) { /* 16-12: the number plate shop - the car must stand in its garage, 1 gold */
                 cmb.shop_open = 0;
                 g_plate_car = plate_garage_car(w);
@@ -2781,6 +2860,7 @@ int drive_run(GameCtx *g) {
             giga_buy(&ctx);
         }
         tornado_update(&ctx, dt);
+        shopping_late(&ctx, dt);
         giga_update(&ctx, dt);   /* 16-12: GIGA Redbeard - his size, the stomping, the laughing */
         G.hero.metal_on = cmb.power == PU_METAL;
         g_combat_world = w;
@@ -3339,7 +3419,8 @@ int drive_run(GameCtx *g) {
                     }
                     break;
                 case PEV_DROP:
-                    if (ev->hit == 2) combat_drop_weapon(&cmb, ev->to, WPN_BOW, 8);
+                    if (ev->hit > 16) combat_drop_bought(&cmb, ev->to, ev->hit - 16); /* (the gun he bought in a shop) */
+                    else if (ev->hit == 2) combat_drop_weapon(&cmb, ev->to, WPN_BOW, 8);
                     else if (ev->hit == 1) combat_drop(&cmb, ev->to, 4); /* a dropped pistol: 4 shots (round 55f; 2 from round 41) */
                     else if (ev->hit == 3 && cmb.amm[WPN_KNIFE] <= 0) combat_drop_weapon(&cmb, ev->to, WPN_KNIFE, 1); /* (no more swords once he has one) */
                     else if (ev->hit == 4) combat_drop_weapon(&cmb, ev->to, WPN_LASER, 10);
@@ -4237,6 +4318,7 @@ int drive_run(GameCtx *g) {
         if (have_hero && !G.in_car && !cmb.dead_t) toilet_mirror_draw(&ctx, &G.hero, eye, dt); /* 19-12 (3): the big mirror (last: it draws in front) */
         PMARK(4);
         tornado_draw(&ctx); /* (see-through) */
+        shopping_draw_air(&ctx);
         weather_draw(eye); /* 22-12: the rain (tinted with the rest) */
         { /* the light of the time of day (round 73: slow time tints it a cool blue) */
             u32 tint = day.tint;
@@ -4345,7 +4427,7 @@ int drive_run(GameCtx *g) {
             const Ped *pd = &peds.p[i];
             if (!pd->active || !pd->post || pd->state != PED_WALK || pd->hostile || world_planet_hides(w, eye, pd->a.pos)) continue;
             int role = w->posts[pd->post - 1].role;
-            if (role == POST_VENDOR || role == POST_SHOPKEEPER || role == POST_MERCHANT || role == POST_SMITH || role == POST_OCTAN || role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_WINDMAN || role == POST_PLATER) combat_marker(pd->a.pos, (f32)now);
+            if (role == POST_VENDOR || role == POST_SHOPKEEPER || role == POST_MERCHANT || role == POST_SMITH || role == POST_OCTAN || role == POST_PAINTER || role == POST_ICEMERCH || role == POST_RECRUITER || role == POST_TAILOR || role == POST_CARBUILDER || role == POST_CLOCKMAKER || role == POST_WINDMAN || role == POST_PLATER || role == POST_ARTPAINTER) combat_marker(pd->a.pos, (f32)now);
         }
 
         PMARK(5);
@@ -4398,6 +4480,10 @@ int drive_run(GameCtx *g) {
                 const char *safe_text;
                 if (seller >= 0 && !cmb.shop_open && peds.p[seller].post && w->posts[peds.p[seller].post - 1].role == POST_PLATER) {
                     snprintf(buf, sizeof buf, T("[CAR] PRESS {X}: NEW NUMBER PLATE (%d GOLD)"), PLATE_PRICE); /* 16-12 */
+                    hint = buf;
+                }
+                else if (seller >= 0 && !cmb.shop_open && peds.p[seller].post && w->posts[peds.p[seller].post - 1].role == POST_ARTPAINTER) {
+                    snprintf(buf, sizeof buf, T("[CAR][PAINT] PRESS {X}: DRAW THE CAR'S PAINT (%d GOLD)"), PAINT_PRICE);
                     hint = buf;
                 }
                 else if (seller >= 0 && !cmb.shop_open)
@@ -4772,7 +4858,7 @@ int drive_run(GameCtx *g) {
         }
     }
     { /* the save file once more on the way out (a car parked a moment ago) */
-        SaveData last_s;
+        static SaveData last_s;
         save_collect(w, &last_s);
         plat_bg_wait(); /* (a background read/write still going) */
         if (!save_same(&last_s, &saved)) save_write(&last_s);

@@ -11,6 +11,7 @@
  *   sign <1|2> <text>      (version 5: a line on the sign in front of the base, the rest of the line, UTF-8)
  *   bill <1|2> <text>      (version 6: a line on the billboard - always written, empty too: none = its first text)
  *   paint <row> <64 hex>   (version 8, 18-12: a row of the painted sign over the street - one hex digit a cell's colour)
+ *   art <slot> <row> <64 hex>  (a row of the picture a car is painted with: the car's paint = 32 + slot)
  *   bank <gold>            (version 9, 19-12: the gold in Rødskæg Bank)
  *   statue <n>             (version 10, 20-12: gold coins given to the gold statue, 0..1000)
  * PC: brw_save.txt next to brw.exe (BRW_SAVE=<file> overrides), Wii: sd:/apps/brw/save.txt.
@@ -37,6 +38,7 @@ typedef struct {
     struct { int slot; char hex[700]; } designs[SAVE_MAX_DESIGNS];
     char sign[2][48]; /* round 71: the two lines on the sign in front of the base (UTF-8, "" = empty) - "sign <1|2> <text>" */
     char paint[32][65]; int paint_set; /* 18-12: the painted sign's picture ("paint <row> <hex>"; paint_set = the file had it) */
+    u8 art[4][32][32]; int art_set; /* the cars' own paints (two cells a byte; art_set: a bit a slot) - "art <slot> <row> <hex>" */
     int bank; /* 19-12: the gold in the bank ("bank <n>") */
     int statue; /* 20-12: coins given to the gold statue ("statue <n>") */
     char bill[2][48]; int bill_set; /* 16-12: the billboard's two lines ("bill <1|2> <text>"; bill_set = the file had them) */

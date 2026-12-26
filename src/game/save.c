@@ -65,6 +65,18 @@ int save_read(SaveData *s) {
                 const char *t = strchr(line + 6, ' ');
                 if (r >= 0 && r < 32 && t) { snprintf(s->paint[r], sizeof s->paint[0], "%.64s", t + 1); s->paint[r][strcspn(s->paint[r], "\r\n")] = 0; s->paint_set = 1; }
             }
+            else if (!strncmp(line, "art ", 4)) {
+                int sl, r, at = 0;
+                if (sscanf(line + 4, "%d %d %n", &sl, &r, &at) == 2 && at > 0 && sl >= 0 && sl < 4 && r >= 0 && r < 32 && strspn(line + 4 + at, "0123456789abcdef") == 64) {
+                    const char *t = line + 4 + at;
+                    for (int x = 0; x < 64; x++) {
+                        int h = t[x] <= '9' ? t[x] - '0' : t[x] - 'a' + 10;
+                        if (x & 1) s->art[sl][r][x >> 1] |= (u8)h;
+                        else s->art[sl][r][x >> 1] = (u8)(h << 4);
+                    }
+                    s->art_set |= 1 << sl;
+                }
+            }
             else if (!strncmp(line, "design ", 7) && s->ndesign < SAVE_MAX_DESIGNS) {
                 int sl, at = 0;
                 if (sscanf(line + 7, "%d %n", &sl, &at) == 1 && at > 0 && sl >= 0 && sl < 16) {
@@ -82,7 +94,7 @@ int save_read(SaveData *s) {
                 if (strlen(pre) >= sizeof c.prefix || !finite3(c.pos) || !isfinite(c.yaw) || s->ncars >= SAVE_MAX_CARS) continue;
                 strcpy(c.prefix, pre);
                 c.heli = v == 2 || v == 3 ? v : v != 0; /* (2: the dragon, 3: the Ice Planet spaceship) */
-                c.paint = nf >= 7 && paint >= 0 && paint < 16 ? paint : 0; /* (version 1: no paint) */
+                c.paint = nf >= 7 && ((paint >= 0 && paint < 16) || (paint >= 32 && paint < 36)) ? paint : 0; /* (version 1: no paint) */
                 c.nitro = nf >= 8 && nitro == 1; /* (version 3) */
                 if (nf == 9 && strcmp(plate, "-") && strlen(plate) < sizeof c.plate) { /* (version 7: the plate; the game checks the letters) */
                     for (char *q = plate; *q; q++) if (*q == '_') *q = ' ';
@@ -106,7 +118,7 @@ int save_read(SaveData *s) {
 }
 
 /* the writing itself runs as a background job (round 45: on the Wii's SD card a write + rename can take a moment) */
-static char g_sbuf[16384], g_stmp[600];
+static char g_sbuf[28672], g_stmp[600];
 static const char *g_spath;
 static int g_sn, g_sfails, g_scars;
 static void write_job(void *arg) {
@@ -132,6 +144,12 @@ int save_write(const SaveData *s) {
         if (s->sign[l][0]) n += snprintf(buf + n, sizeof g_sbuf - n, "sign %d %s\n", l + 1, s->sign[l]);
     for (int l = 0; l < 2 && s->bill_set && n < (int)sizeof g_sbuf; l++) n += snprintf(buf + n, sizeof g_sbuf - n, "bill %d %s\n", l + 1, s->bill[l]);
     for (int r = 0; r < 32 && s->paint_set && n < (int)sizeof g_sbuf; r++) n += snprintf(buf + n, sizeof g_sbuf - n, "paint %d %s\n", r, s->paint[r]);
+    for (int k = 0; k < 4 * 32 && n < (int)sizeof g_sbuf - 80; k++) {
+        if (!(s->art_set >> (k >> 5) & 1)) continue;
+        n += snprintf(buf + n, sizeof g_sbuf - n, "art %d %d ", k >> 5, k & 31);
+        for (int x = 0; x < 32; x++) n += snprintf(buf + n, sizeof g_sbuf - n, "%02x", s->art[k >> 5][k & 31][x]);
+        n += snprintf(buf + n, sizeof g_sbuf - n, "\n");
+    }
     for (int i = 0; i < s->ndesign && n < (int)sizeof g_sbuf; i++)
         n += snprintf(buf + n, sizeof g_sbuf - n, "design %d %s\n", s->designs[i].slot, s->designs[i].hex);
     for (int i = 0; i < s->ncars && i < SAVE_MAX_CARS && n < (int)sizeof g_sbuf; i++)
@@ -178,7 +196,7 @@ int save_same(const SaveData *a, const SaveData *b) {
     if (a->heli_paid != b->heli_paid || a->bank != b->bank || a->statue != b->statue || a->ncars != b->ncars || a->nflags != b->nflags || a->ndesign != b->ndesign) return 0;
     if (strcmp(a->sign[0], b->sign[0]) || strcmp(a->sign[1], b->sign[1])) return 0;
     if (a->bill_set != b->bill_set || strcmp(a->bill[0], b->bill[0]) || strcmp(a->bill[1], b->bill[1])) return 0;
-    if (a->paint_set != b->paint_set) return 0;
+    if (a->paint_set != b->paint_set || a->art_set != b->art_set || memcmp(a->art, b->art, sizeof a->art)) return 0;
     for (int r = 0; r < 32 && a->paint_set; r++) if (strcmp(a->paint[r], b->paint[r])) return 0;
     for (int i = 0; i < a->ndesign; i++)
         if (a->designs[i].slot != b->designs[i].slot || strcmp(a->designs[i].hex, b->designs[i].hex)) return 0;

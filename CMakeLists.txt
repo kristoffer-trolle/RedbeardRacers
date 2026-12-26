@@ -131,7 +131,7 @@ if(BRW_DEV)
   target_compile_definitions(brw PRIVATE BRW_DEV)
 endif()
 if(WIN32)
-  # the Windows icon (win/brw.ico, made from our own pixel art): SDL takes the window's icon from the exe's first icon too
+  # the Windows icon (win/brw.ico): SDL takes the window's icon from the exe's first icon too
   enable_language(RC)
   target_sources(brw PRIVATE win/brw.rc win/steam.rc src/platform/steam_pc.c)
   target_compile_definitions(brw PRIVATE BRW_STEAM) # our pictures in the player's Steam library

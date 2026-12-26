@@ -375,6 +375,8 @@ void r_texture_update_rgba(u32 tex, int w, int h, const u8 *rgba) {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 }
 
+void r_texture_repeat(u32 tex) { (void)tex; } /* (every power-of-two one does) */
+
 void r_begin_2d(int w, int h) {
     flush();
     Mat4 o = {{0}}, id = m4_identity(); /* (pixels: 0,0 top-left) */

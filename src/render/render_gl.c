@@ -280,6 +280,8 @@ void r_texture_update_rgba(u32 tex, int w, int h, const u8 *rgba) {
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 }
 
+void r_texture_repeat(u32 tex) { (void)tex; } /* (they all do) */
+
 void r_begin_2d(int w, int h) {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();

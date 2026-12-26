@@ -392,6 +392,7 @@ static void br_draw(f32 u, f32 s, int da) {
     }
 }
 static char g_imp_step[64];
+static int g_imp_again; /* a new version packs its data again: no stick, and the screen says so */
 static void imp_draw(int state, f32 frac, const char *err) {
     int da = !strcmp(g_plat_lang, "da");
     int w = g_w, h = g_h;
@@ -417,9 +418,11 @@ static void imp_draw(int state, f32 frac, const char *err) {
         l3 = da ? "OK / A: åbn      BACK: tilbage" : "OK / A: open      BACK: back";
         break;
     case IS_MAKE:
-        snprintf(buf, sizeof buf, da ? "Laver spildata ... %d %%" : "Making the game data ... %d %%", (int)(frac * 100));
+        if (g_imp_again) snprintf(buf, sizeof buf, da ? "Gør den nye version klar ... %d %%" : "Getting the new version ready ... %d %%", (int)(frac * 100));
+        else snprintf(buf, sizeof buf, da ? "Laver spildata ... %d %%" : "Making the game data ... %d %%", (int)(frac * 100));
         l1 = buf;
-        l2 = da ? "Tag ikke USB-stikket ud." : "Do not take out the USB stick.";
+        if (g_imp_again) l2 = da ? "USB-stikket skal ikke bruges." : "The USB stick is not needed.";
+        else l2 = da ? "Tag ikke USB-stikket ud." : "Do not take out the USB stick.";
         break;
     case IS_DONE:
         l1 = da ? "Færdig! Spillet starter." : "Done! The game starts.";
@@ -664,8 +667,10 @@ static void android_import(void) {
     int state;
     if (!strcmp(ver, RIP_VERSION)) { /* (a new APK: our own data again, no stick needed) */
         LOG("import: new own data (%s -> %s) - packing again", own_was, own_now);
+        g_imp_again = 1;
         imp_draw(IS_MAKE, 0, "");
         if (imp_repack(err, sizeof err)) return;
+        g_imp_again = 0;
         LOG("import failed: %s", err);
         state = IS_FAIL;
     } else {

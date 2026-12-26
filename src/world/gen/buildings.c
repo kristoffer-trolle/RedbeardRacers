@@ -1185,17 +1185,23 @@ static void octan_station(MeshBuilder *mb, f32 r) {
 /* The paint shop (kind 24): a roomy open garage - no door - to drive into, walls striped in the six colours, paint pots
  * on shelves, MALER over the opening; the painter (POST_PAINTER) stands by the opening and paints the car standing
  * inside for a few coins. The opening faces -z (the road). */
-static void paint_shop(MeshBuilder *mb, f32 r) {
+static f32 g_art_lx = 1e9f, g_art_lz = 1e9f; /* the town house at ~(-1538, 258): where one draws the car's pattern oneself (set by worldgen) */
+static void paint_shop(MeshBuilder *mb, f32 r, int own) {
     f32 by = g_by, W = 13.0f, D = 12.0f, H = 9.0f; /* inside: 26 wide, 24 deep */
     { /* concrete floor out to the road (following the ground like the Octan forecourt) */
         const int NX = 8, NZ = 8;
-        f32 z0 = -(r + 10.0f), z1 = D + 1.0f;
+        f32 z0 = -(r + (own ? 14.5f : 10.0f)), z1 = D + 1.0f;
         for (int i = 0; i < NX; i++)
             for (int j = 0; j < NZ; j++) {
                 f32 xa = -W - 1 + 2 * (W + 1) * i / NX, xb = -W - 1 + 2 * (W + 1) * (i + 1) / NX;
                 f32 za = z0 + (z1 - z0) * j / NZ, zb = z0 + (z1 - z0) * (j + 1) / NZ;
                 f32 h[4] = {site_ground(xa, za), site_ground(xa, zb), site_ground(xb, zb), site_ground(xb, za)};
-                for (int k = 0; k < 4; k++) h[k] += fabsf(h[k] - by) > 0.3f ? 0.4f : 0.12f;
+                const f32 px[4] = {xa, xa, xb, xb}, pz[4] = {za, zb, zb, za};
+                if (own) { /* (bumpy ground here: the highest round each corner, or the grass comes through) */
+                    for (int k = 0; k < 4; k++)
+                        for (int s = 0; s < 9; s++) h[k] = MAX(h[k], site_ground(px[k] + (s % 3 - 1) * 2.4f, pz[k] + (s / 3 - 1) * 2.4f));
+                }
+                for (int k = 0; k < 4; k++) h[k] += own && pz[k] < -D + 1.0f ? 0.25f : fabsf(h[k] - by) > 0.3f ? 0.4f : 0.12f;
                 mb_quad(mb, v3(xa, h[0], za), v3(xa, h[1], zb), v3(xb, h[2], zb), v3(xb, h[3], za), ((i + j) & 1) ? 0x8a8a86 : 0x828280, 1.0f);
             }
     }
@@ -1205,7 +1211,7 @@ static void paint_shop(MeshBuilder *mb, f32 r) {
     solid(mb, v3(0, 0, 0), 0, v3(W, by, -D), v3(W + 1, by + H, D), 0xF4F4F4, 8.0f);
     mb_box(mb, v3(-W - 1.5f, by + H, -D - 0.5f), v3(W + 1.5f, by + H + 0.8f, D + 1.5f), 0x3a3c40);
     cbox(v3(-W - 1.5f, by + H, -D - 0.5f), v3(W + 1.5f, by + H + 0.8f, D + 1.5f));
-    roof_cage(v3(0, by + H + 0.8f, 2.0f)); /* 20-12: a cage on the roof */
+    if (!own) roof_cage(v3(0, by + H + 0.8f, 2.0f)); /* 20-12: a cage on the roof */
     static const u32 col[6] = {0x2a9a3a, 0xc8241c, 0x1f5fd0, 0xf2cd37, 0x262626, 0xf0f0f0};
     for (int k = 0; k < 6; k++) { /* the six colours as broad stripes along the walls (inside) and across the front */
         f32 y = by + 1.5f + k * 0.9f;
@@ -1220,12 +1226,28 @@ static void paint_shop(MeshBuilder *mb, f32 r) {
         mb_box(mb, v3(x, by + 2.5f, D - 1.6f), v3(x + 1.0f, by + 3.6f, D - 0.6f), pot[k]);
     }
     mb_box(mb, v3(-11.0f, by + 2.3f, D - 1.8f), v3(11.0f, by + 2.5f, D - 0.4f), 0x6a3a18);
-    { /* MALER on a white board over the opening */
+    if (own) { /* a big picture over the opening (a car full of stars, a brush), two at its sides, patterns on the walls */
+        mb_box(mb, v3(-7.4f, by + H + 0.8f, -D - 0.2f), v3(7.4f, by + H + 8.4f, -D + 0.3f), 0x1c2a44);
+        art_decal(mb, ART_CARPAINT, v3(0, by + H + 4.6f, -D - 0.24f), v3(-1, 0, 0), 14.4f, 7.2f);
+        art_decal(mb, ART_CARPAINT, v3(0, by + 6.4f, D - 0.06f), v3(-1, 0, 0), 9.0f, 4.5f);
+        static const char *k_pat[3] = {"0110011011111111011111100011110000011000", "0010000101000010111110001110001101100100", "1010101001010101101010100101010110101010"};
+        for (int sd = -1; sd <= 1; sd += 2)
+            for (int k = 0; k < 3; k++) { /* 8 x 5 cells: a heart, a zigzag, checks */
+                f32 z0 = -D + 2.5f + k * 6.8f, x = sd * (W + 1.0f);
+                mb_box(mb, v3(MIN(x, x + sd * 0.12f), by + 2.0f, z0 - 0.4f), v3(MAX(x, x + sd * 0.12f), by + 6.2f, z0 + 6.0f), 0xF4F4F4);
+                for (int c = 0; c < 40; c++)
+                    if (k_pat[k][c] == '1') {
+                        f32 z = z0 + (c & 7) * 0.7f, y = by + 5.1f - (f32)(c >> 3) * 0.7f;
+                        mb_box(mb, v3(MIN(x, x + sd * 0.2f), y, z), v3(MAX(x, x + sd * 0.2f), y + 0.7f, z + 0.7f), k == 0 ? 0xc8241c : k == 1 ? 0x1f5fd0 : 0x8a38d0);
+                    }
+            }
+    } else { /* MALER on a white board over the opening */
         mb_box(mb, v3(-7.0f, by + H + 0.8f, -D - 0.2f), v3(7.0f, by + H + 4.0f, -D + 0.3f), 0xF4F4F4);
         sign_letters(mb, "PAINTER", 0, by + H + 1.3f, -D - 0.25f, 0.5f, 0xc8241c);
     }
-    add_post(v3(W - 3.0f, by + 0.2f, -D - 3.0f), 0, -1, POST_PAINTER, 1, 0); /* the painter by the opening */
-    g_w->paint_c = g_cxf ? m4_point(g_cxf, v3(0, by, 0)) : v3(0, by, 0);
+    add_post(v3(W - 3.0f, by + 0.2f, -D - 3.0f), 0, -1, own ? POST_ARTPAINTER : POST_PAINTER, 1, 0); /* the painter by the opening */
+    if (own) g_w->art_c = g_cxf ? m4_point(g_cxf, v3(0, by, 0)) : v3(0, by, 0);
+    else g_w->paint_c = g_cxf ? m4_point(g_cxf, v3(0, by, 0)) : v3(0, by, 0);
 }
 
 /* 16-12: the number plate shop - the town house at ~(-2173, 26) by the harbour made a garage like the painter's
@@ -1367,6 +1389,8 @@ static void public_toilet(MeshBuilder *mb) {
     wc_inside(mb, by, 0);
     if (plat_getenv("BRW_SITES")) LOG("public toilet %d: sink %.1f %.1f %.1f, toilet %.1f %.1f %.1f, urinal %.1f %.1f %.1f", g_w->nwc, WC_NOW.at[0].x, WC_NOW.at[0].y, WC_NOW.at[0].z,
                                       WC_NOW.at[1].x, WC_NOW.at[1].y, WC_NOW.at[1].z, WC_NOW.at[2].x, WC_NOW.at[2].y, WC_NOW.at[2].z);
+    customers(CUST_WC, -Z, 0.0f, 0.0f, 0.0f, 1.0f);
+    if (g_w->ncustom) g_w->custom[g_w->ncustom - 1].wc = (u8)MIN(g_w->nwc, 1);
     if (g_w->nwc < 2) g_w->nwc++;
 }
 /* after the toilet's own model is done (never two MeshBuilders at once): the mirrored room and the mirror's wall + sink */
@@ -1978,6 +2002,7 @@ static void wind_shop(MeshBuilder *mb, u32 rgb) {
         }
     }
     add_post(v3(0, by + 0.15f, 8), 0, -1, POST_WINDMAN, shop_group(), 0);
+    customers(CUST_WIND, -Z, 0.0f, 1.0f, 0.0f, 8.0f);
 }
 
 /* 16-12: Radio Bricks' studio - the town house at ~(-1773, -456). A hollow ground floor with a door to the street, the
@@ -2994,6 +3019,7 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
         if (kind == 2 && fabsf(lx - g_town_lx) < 1.0f && fabsf(lz - g_town_lz) < 1.0f) px = 0; /* (the town tower: its own) */
         if (kind == 2 && fabsf(lx - g_gar_lx) < 1.0f && fabsf(lz - g_gar_lz) < 1.0f) px = 0; /* (the workshop: its own) */
         if (kind == 2 && fabsf(lx - g_bill_lx) < 1.0f && fabsf(lz - g_bill_lz) < 1.0f) px = 0; /* (the billboard: its own platform) */
+        if (kind == 2 && fabsf(lx - g_art_lx) < 1.0f && fabsf(lz - g_art_lz) < 1.0f) px = 0;
         if (kind == 2 && fabsf(lx - g_plate_lx) < 1.0f && fabsf(lz - g_plate_lz) < 1.0f) px = 0; /* (the plate shop: its own floor) */
         if (kind == 2 && ((fabsf(lx - g_gshop_lx) < 1.0f && fabsf(lz - g_gshop_lz) < 1.0f) || (fabsf(lx - g_gshop3_lx) < 1.0f && fabsf(lz - g_gshop3_lz) < 1.0f))) px = 21, pz = 15; /* (17-12: the bigger gun shop; 22-12: the 3rd) */
         if (kind == 10 && fabsf(lx - g_gshop2_lx) < 1.0f && fabsf(lz - g_gshop2_lz) < 1.0f) px = 21, pz = 15; /* (20-12: the 2nd gun shop) */
@@ -3061,6 +3087,12 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
             rnd();
             wind_shop(&mb, rgb);
             g_bld_what = "wind shop";
+            break;
+        }
+        if (fabsf(lx - g_art_lx) < 1.0f && fabsf(lz - g_art_lz) < 1.0f) { /* the second paint shop (the house's own 3 rnd()) */
+            rnd(), rnd(), rnd();
+            paint_shop(&mb, 11.0f, 1);
+            g_bld_what = "pattern paint shop";
             break;
         }
         if (fabsf(lx - g_taco_lx) < 1.0f && fabsf(lz - g_taco_lz) < 1.0f) { /* the taco stand (the house's own 3 rnd()) */
@@ -3188,7 +3220,7 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
     case 20: chapel(&mb); break;
     case 21: restaurant(&mb); break;
     case 22: octan_station(&mb, hx); break;
-    case 24: paint_shop(&mb, hx); break;
+    case 24: paint_shop(&mb, hx, 0); break;
     }
     g_cxf = NULL;
     Model *m = mb_finish(&mb, "building");

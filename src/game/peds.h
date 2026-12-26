@@ -138,6 +138,7 @@ typedef struct {
     u8 tq;      /* taco.c, shopping.c: a customer: walks to `goal`, faces goal_yaw */
     u8 buy;     /* shopping.c: what he bought (BUY_*) and still feels ... */
     f32 buy_t, buy_k, buy_pace; /* ... this long yet; how much of it shows (0-1); his own pace */
+    u8 dress; /* the figure slot of the clothes he bought (peds_dress), 0: his own */
     u8 hothead; /* bought a gun: HOTHEAD_K times as quick to pick a fight and to shoot */
     u8 burn_npc; /* set on fire by somebody else than Redbeard */
     u8 charge;  /* 17-12: Basil-Brine is charging his fire ring (brine.c sets it): stands still, arms up, shaking */
@@ -272,7 +273,8 @@ void peds_outfit_default(u8 sel[OUT_ROWS]);          /* his own hat, coat and pe
 Actor *peds_outfit_preview(const u8 sel[OUT_ROWS]);  /* a copy of him dressed like this (rebuilt when the choice changed) */
 void peds_outfit_wear(Actor *hero, const u8 sel[OUT_ROWS]); /* dresses him (his looks, and who takes him for one of them) */
 /* disguises: hat, top and trousers of one gang = that gang leaves him alone (Ped.pal) until he hurts one of them */
-enum { BUY_NONE, BUY_JUMP, BUY_SPEED, BUY_METAL, BUY_GIANT, BUY_FAT, BUY_STRONG, BUY_COLOUR, BUY_COUNT };
+enum { BUY_NONE, BUY_JUMP, BUY_SPEED, BUY_METAL, BUY_GIANT, BUY_FAT, BUY_STRONG, BUY_CLOTHES, BUY_TORNADO, BUY_COUNT };
+int peds_dress(Peds *ps, int i, int colour); /* new clothes from every row of the clothes shop, colour: a car paint for all of him (0: none) */
 #define HOTHEAD_K 1.5f
 int peds_hero_inside(void); /* he is in a shop (under a roof or in its menu) */
 void peds_set_giant(Peds *ps, int i, int on);

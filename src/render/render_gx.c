@@ -330,6 +330,9 @@ void r_texture_update_rgba(u32 tex, int w, int h, const u8 *rgba) {
     rgba_to_5a3(g_rgba_data[tex - 1], w, h, rgba);
     GX_InvalidateTexAll();
 }
+void r_texture_repeat(u32 tex) {
+    if (tex && tex <= (u32)g_ntex) GX_InitTexObjWrapMode(&g_tex[tex - 1], GX_REPEAT, GX_REPEAT);
+}
 u32 r_texture_create_rgba(int w, int h, const u8 *rgba) {
     if (g_ntex >= MAX_TEX || (w & 3) || (h & 3)) return 0;
     u32 size = (u32)w * h * 2;

@@ -26,6 +26,11 @@ void toilet_draw3d(const World *w, const Actor *hero); /* the stream, the splash
  * him in it (in front of all drawn so far: the depth's near end), then the mirror's wall and him again over that */
 /* (a secret: look into it for 20 s and the light flickers - and Basil stands behind him in the mirror, only there, till it stops) */
 void toilet_mirror_draw(Play *p, Actor *hero, Vec3 eye, f32 dt);
+/* somebody from the street on toilet wc (shopping.c): t s into it, returns 0 when done. After the people's own update */
+int toilet_npc(Play *p, Actor *a, int wc, int k, f32 *t, int *ch, f32 dt);
+void toilet_npc_draw(const World *w, const Actor *a, int wc, int k, f32 t);
+Vec3 toilet_npc_stand(const World *w, int wc, int k); /* where he walks to first */
+int toilet_used(int wc); /* what Redbeard is using in there, -1: nothing */
 void toilet_hud(const Actor *hero, const Mat4 *vp, int sw, int sh); /* the censor block */
 
 #endif

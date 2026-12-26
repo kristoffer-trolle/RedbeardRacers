@@ -66,6 +66,7 @@ typedef struct Sfx {
     VoiceSet *vo[VG_COUNT][2]; /* spoken lines (tools/tts) per voice group: [0] calm, [1] angry - streamed (voicebank.h) */
     int nvo[VG_COUNT][2];
     VoiceSet *drv, *mrc, *dpr;
+    VoiceSet *apa[4]; /* the painter who lets one draw the paint - hello, no car in the garage, no gold, done */
     VoiceSet *opl[4]; /* 16-12: the number plate man - hello, no car in the garage, no gold, done */
     VoiceSet *ocb[4]; /* round 70: the car builder - hello, a car is in the garage, no gold, the car is ready */ /* blocked drivers, hired pirate soldiers, the demonstrators' taunts close up */
     int ndpr;

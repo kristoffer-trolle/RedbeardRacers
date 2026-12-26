@@ -122,6 +122,7 @@ void combat_molotov(Combat *c, Vec3 from, Vec3 to); /* round 66: an activist lob
 void combat_arrow(Combat *c, Vec3 a, Vec3 b); /* an islander's arrow flying from a to b */
 void combat_laser(Combat *c, Vec3 a, Vec3 b); /* a green laser beam (the space people's laser guns) */
 void combat_drop(Combat *c, Vec3 p, int ammo);
+void combat_drop_bought(Combat *c, Vec3 p, int armed);
 void combat_drop_weapon(Combat *c, Vec3 p, int wpn, int ammo);
 void combat_drop_gold(Combat *c, Vec3 p, int coins);
 /* seller's menu: up/down move, buy = take the selected item. Returns 1 when something was bought,

@@ -38,14 +38,14 @@ typedef struct { u16 a, b, c, surf; } CollTri;
 enum { BUILD_CANNON, BUILD_DRAGON, BUILD_SINGER, BUILD_MINIGUN, BUILD_SNIPER, BUILD_SHIP, BUILD_SPEAKER, BUILD_RADIOHOST, BUILD_FENCE, BUILD_GANTRY, BUILD_NEST, BUILD_TYPES }; /* NEST: 20-12, a minigun pirate behind a ring of sandbags in the base */ /* GANTRY: 20-12, a minigun pirate up on a metal gantry over the base's far road */ /* FENCE: 18-12, the base's see-through fence (basefence.c) */ /* SPEAKER: round 72, the party house's power-up (bought) */ /* buildable things (dragon: the flying dragon by the knights' castle, round 39) */
 enum { WSPOT_MUSKET, WSPOT_PISTOL, WSPOT_SLIME, WSPOT_FREEZE, WSPOT_FLAME, WSPOT_SAW, WSPOT_BOW, WSPOT_PISTOL5, WSPOT_COUNT }; /* World.wspot kinds */
 #define MAX_BUILDS 16
-#define MAX_CUSTOM 12
-enum { CUST_GUN, CUST_POWER, CUST_BURGER, CUST_ICE, CUST_CLOTHES, CUST_GYM };
+#define MAX_CUSTOM 20
+enum { CUST_GUN, CUST_POWER, CUST_BURGER, CUST_ICE, CUST_CLOTHES, CUST_GYM, CUST_WIND, CUST_WC };
 #define MAX_CHESTS 32 /* (16-12: + 10 in the dungeon) */ /* (round 59: 12 -> 16, the Blacktron base) */ /* (8 until round 30: the pyramid top got one) */
 /* what the gun shops and the sellers' menus have, {weapon (combat.h WPN_*), gold}: pistol, bow, musket, chainsaw, laser on the back
  * table, minigun, bazooka, slime, freeze, flamethrower on the middle one */
 #define GUN_WARES {{1, 2}, {2, 2}, {7, 2}, {11, 2}, {6, 4}, {3, 8}, {5, 10}, {8, 8}, {9, 7}, {10, 7}}
 #define NGUN_WARES 10
-enum { POST_VENDOR, POST_GANG, POST_SHOPKEEPER, POST_CUSTOMER, POST_MERCHANT, POST_SEAT, POST_SMITH, POST_OCTAN, POST_PAINTER, POST_ICEMERCH, POST_RECRUITER, POST_TAILOR, POST_MECHANIC, POST_CARBUILDER, POST_DANCER, POST_DJ, POST_CLOCKMAKER, POST_RADIOTECH, POST_ARMORER, POST_TEACHER, POST_PLATER, POST_COP, POST_WINDMAN /* sells the tornado power-up */ }; /* COP: 18-12, the officers at the police station (police on the beat who stand there) */ /* PLATER: 16-12, the number plate shop (an Octan man) */ /* TEACHER: 16-12, the maths school */ /* ARMORER: 16-12, the armour smith by the knights' castle */ /* RADIOTECH: 16-12, Radio Bricks' technicians */ /* CLOCKMAKER: round 73, sells slow time */ /* DANCER/DJ: round 72, the party house */ /* MECHANIC: round 70, Octan people strolling round the workshop */ /* TAILOR: round 65, the clothes shop (Redbeard's outfit) */ /* RECRUITER: round 62, the barracks (design your own soldier) */ /* ICEMERCH: round 58g, the Ice Planet soldier seller in the dome */ /* PAINTER: the paint shop */ /* OCTAN: the petrol station man (helicopter conversion) */ /* SMITH: sells the bazooka */ /* SEAT: someone sitting on a bench */
+enum { POST_VENDOR, POST_GANG, POST_SHOPKEEPER, POST_CUSTOMER, POST_MERCHANT, POST_SEAT, POST_SMITH, POST_OCTAN, POST_PAINTER, POST_ICEMERCH, POST_RECRUITER, POST_TAILOR, POST_MECHANIC, POST_CARBUILDER, POST_DANCER, POST_DJ, POST_CLOCKMAKER, POST_RADIOTECH, POST_ARMORER, POST_TEACHER, POST_PLATER, POST_COP, POST_ARTPAINTER /* the painter who lets one draw the car's pattern */, POST_WINDMAN /* sells the tornado power-up */ }; /* COP: 18-12, the officers at the police station (police on the beat who stand there) */ /* PLATER: 16-12, the number plate shop (an Octan man) */ /* TEACHER: 16-12, the maths school */ /* ARMORER: 16-12, the armour smith by the knights' castle */ /* RADIOTECH: 16-12, Radio Bricks' technicians */ /* CLOCKMAKER: round 73, sells slow time */ /* DANCER/DJ: round 72, the party house */ /* MECHANIC: round 70, Octan people strolling round the workshop */ /* TAILOR: round 65, the clothes shop (Redbeard's outfit) */ /* RECRUITER: round 62, the barracks (design your own soldier) */ /* ICEMERCH: round 58g, the Ice Planet soldier seller in the dome */ /* PAINTER: the paint shop */ /* OCTAN: the petrol station man (helicopter conversion) */ /* SMITH: sells the bazooka */ /* SEAT: someone sitting on a bench */
 
 typedef struct {
     Vec3 pos;      /* trigger center */
@@ -158,7 +158,7 @@ typedef struct {
     Vec3 bank_at[2]; int bank_on; Vec3 bank_c[2], bank_ax; /* (bank_c/ax: the whole counter + clerk area - bank_near) */
     /* 19-12: Rødskæg Bank - where he stands at the counter to pay in (0) / take out (1) (gen/bank.c, bank.c) */
     Vec3 gym_at[2], gym_dir[2]; int gym_on; /* 18-12: PIRATFITNESS - where he stands to lift (0) / run on the treadmill (1), facing */
-    Vec3 paint_c; /* the paint shop's garage floor (a car standing within 12 of it gets the paint; y = 0: none) */
+    Vec3 paint_c, art_c; /* the paint shop's garage floor (a car standing within 12 of it gets the paint; y = 0: none) */
     Vec3 base_c, base_ax; /* the pirates' base: centre and its model's x axis (ground plane) */
     f32 base_ha, base_hb; /* 18-12: its palisade's half lengths along base_ax / across (basefence.c) */
     Vec3 base_fl[160]; /* 18-12: the see-through fence's ring just inside the palisade, kept off the roads and pavements (y: the ground's
@@ -217,7 +217,7 @@ typedef struct {
     Vec3 taco_p, taco_q; int taco_on; /* the taco stand: where you buy, which way the queue goes from there (gen/buildings.c, taco.c) */
     f32 grave_hw[24]; /* half as wide as the stone is */
     Vec3 grave[24], cem_c; int ngrave; /* the cemetery: its headstones (foot, the front to -z), its middle (gen/cemetery.c) */
-    struct { Vec3 front, door, in, till; u8 kind; } custom[MAX_CUSTOM]; int ncustom; /* where people on the street go shopping (CUST_*, game/shopping.c): outside, just inside the door, at the goods, whoever serves */
+    struct { Vec3 front, door, in, till; u8 kind, wc; /* (CUST_WC: which of World.wc) */ } custom[MAX_CUSTOM]; int ncustom; /* where people on the street go shopping (CUST_*, game/shopping.c): outside, just inside the door, at the goods, whoever serves */
     Vec3 ice_p[4]; int nice; /* the beaches' ice cream stands: where you buy (gen/beach.c) */
     Vec3 burger_p; int burger_on; /* 16-12: MC PIRAT, the burger bar - where you buy (in front of the counter) */
     int radio_build, radio_pirate; /* 16-12: the pirate host to buy while Radio Bricks is off the air (World.builds), 1 = pirate radio on */

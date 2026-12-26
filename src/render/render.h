@@ -75,6 +75,7 @@ int r_read_rgb(u8 *dst, int w, int h); /* the back buffer as BGR rows, bottom ro
 u32 r_texture_create_rgba(int w, int h, const u8 *rgba);
 /* 21-12: new pixels for a texture from r_texture_create_rgba (the same size, opaque). The 3DS GPU may still read it: r_gpu_wait() first */
 void r_texture_update_rgba(u32 tex, int w, int h, const u8 *rgba);
+void r_texture_repeat(u32 tex); /* one made by r_texture_create_rgba: tiles instead of clamping */
 /* 2D overlay in pixel coordinates (0,0 = top-left). tex 0 = untextured. */
 void r_begin_2d(int w, int h);
 void r_quad2d(f32 x, f32 y, f32 w, f32 h, u32 tex, f32 u0, f32 v0, f32 u1, f32 v1, u32 rgba);

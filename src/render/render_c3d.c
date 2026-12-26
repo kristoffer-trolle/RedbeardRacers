@@ -310,6 +310,9 @@ u32 r_texture_create(int w, int h, int fmt, const u8 *px) {
     C3D_TexSetWrap(t, GPU_REPEAT, GPU_REPEAT);
     return (u32)++g_ntex;
 }
+void r_texture_repeat(u32 tex) {
+    if (tex && tex <= (u32)g_ntex) C3D_TexSetWrap(&g_tex[tex - 1], GPU_REPEAT, GPU_REPEAT);
+}
 u32 r_texture_create_rgba(int w, int h, const u8 *rgba) { return tex_from_rgba(w, h, rgba, 1); }
 
 /* ---- models: drawn straight from the blob (no extra data) ---- */

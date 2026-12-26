@@ -1,4 +1,5 @@
 #include "carvis.h"
+#include "paintsign.h"
 
 #include "../render/render.h"
 #include "../platform/platform.h"
@@ -68,6 +69,71 @@ static Model *recolor(Arena *a, const Model *b, int mode, u32 rgb) {
     return m;
 }
 
+/* a copy of a body with one repeating picture all over it: laid on from the side each face looks to most (box mapping), upright and
+ * never mirrored on the sides, read from behind on the top. One part, one texture - a single draw call. pre: turns the body */
+#define ART_W 5.6f /* the picture's size on the car (64 x 32 cells) */
+#define ART_H 2.8f
+static Model *art_copy(Arena *a, const Model *b, const Mat4 *pre, u32 tex) {
+    if (!a || !b || !tex) return NULL;
+    u32 nv = b->h->nverts, ni = b->h->nidx, n = 0;
+    size_t mark = arena_mark(a);
+    Model *m = (Model *)arena_alloc(a, sizeof *m, 8);
+    BrmHeader *h = (BrmHeader *)arena_alloc(a, sizeof *h, 8);
+    BrmMat *mat = (BrmMat *)arena_alloc(a, sizeof *mat, 4);
+    BrmPart *pt = (BrmPart *)arena_alloc(a, sizeof *pt, 4);
+    u32 *tx = (u32 *)arena_alloc(a, sizeof *tx, 4);
+    u16 *ix = (u16 *)arena_alloc(a, sizeof(u16) * ni, 32);
+    /* the work table: which copy of a vertex looks along +-x, y, +-z (5 ways; 0xffff: none yet) */
+    u16 *map = (u16 *)malloc(sizeof(u16) * nv * 5);
+    if (!m || !h || !mat || !pt || !tx || !ix || !map) goto fail;
+    memset(map, 0xff, sizeof(u16) * nv * 5);
+    f32 ps = 1.0f / (f32)(1 << b->h->pos_frac);
+#define ART_P(i) (pre ? m4_point(pre, v3(b->verts[i].pos[0] * ps, b->verts[i].pos[1] * ps, b->verts[i].pos[2] * ps)) \
+                      : v3(b->verts[i].pos[0] * ps, b->verts[i].pos[1] * ps, b->verts[i].pos[2] * ps))
+    u32 t = 0;
+    for (int p = 0; p < b->h->nparts; p++)
+        for (u32 i = b->parts[p].first; i + 2 < b->parts[p].first + b->parts[p].count; i += 3, t += 3) {
+            Vec3 q0 = ART_P(b->idx[i]), nn = v3_cross(v3_sub(ART_P(b->idx[i + 1]), q0), v3_sub(ART_P(b->idx[i + 2]), q0));
+            f32 ax = fabsf(nn.x), ay = fabsf(nn.y), az = fabsf(nn.z);
+            int d = ay >= ax && ay >= az ? 0 : az >= ax ? (nn.z > 0 ? 1 : 2) : nn.x > 0 ? 3 : 4;
+            for (int k = 0; k < 3; k++) {
+                u16 *e = &map[(u32)b->idx[i + k] * 5 + d];
+                if (*e == 0xffff) *e = (u16)n++;
+                ix[t + k] = *e;
+            }
+        }
+    BrmVert *v = n < 0xffff ? (BrmVert *)arena_alloc(a, sizeof(BrmVert) * n, 32) : NULL;
+    if (!v) goto fail;
+    const int UF = 10;
+    for (u32 i = 0; i < nv; i++)
+        for (int d = 0; d < 5; d++) {
+            u16 e = map[i * 5 + d];
+            if (e == 0xffff) continue;
+            Vec3 q = ART_P(i);
+            f32 uu = d == 0 || d == 4 ? q.z : d == 1 ? q.x : d == 2 ? -q.x : -q.z, vv = d == 0 ? -q.x : -q.y;
+            u32 l = (b->verts[i].rgba[0] + b->verts[i].rgba[1] + b->verts[i].rgba[2]) / 3;
+            u8 c = (u8)MIN(255u, 150 + l / 2);
+            v[e] = b->verts[i];
+            v[e].uv[0] = (s16)CLAMP(uu / ART_W * (1 << UF), -32000.0f, 32000.0f), v[e].uv[1] = (s16)CLAMP(vv / ART_H * (1 << UF), -32000.0f, 32000.0f);
+            v[e].rgba[0] = v[e].rgba[1] = v[e].rgba[2] = c, v[e].rgba[3] = 255;
+        }
+#undef ART_P
+    *m = *b, *h = *b->h, *mat = b->mats[0];
+    h->nverts = n, h->nidx = t, h->nparts = h->nmats = 1, h->uv_frac = (s8)UF;
+    snprintf(mat->tex, sizeof mat->tex, "own paint");
+    mat->rgba[0] = mat->rgba[1] = mat->rgba[2] = mat->rgba[3] = 255, mat->flags = MAT_TEXTURED;
+    *pt = b->parts[0], pt->mat = 0, pt->first = 0, pt->count = t;
+    *tx = tex;
+    m->h = h, m->mats = mat, m->parts = pt, m->verts = v, m->idx = ix, m->tex = tx, m->gpu = NULL;
+    free(map);
+    r_model_upload(m, a);
+    return m;
+fail:
+    free(map);
+    arena_reset_to(a, mark);
+    return NULL;
+}
+
 /* the paint shop's colours (index 1..); 0 = the car's own look */
 const u32 k_car_paint[CAR_PAINTS] = {0, 0x2a9a3a, 0xc8241c, 0x1f5fd0, 0xf2cd37, 0x262626, 0xf0f0f0,
                                      0xff78b8, 0xff7a14, 0x8a38d0, 0x14bcb4, 0x9ade1c, 0x74c8ff, 0x7c4822};
@@ -77,12 +143,14 @@ static int g_npaint;
 Model *carvis_paint_body(int vis, int paint) {
     CarVis *cv = carvis_get(vis);
     if (!cv) return NULL;
-    if (paint <= 0 || paint >= CAR_PAINTS) return cv->body;
+    if ((paint <= 0 || paint >= CAR_PAINTS) && !CAR_IS_ART(paint)) return cv->body;
     for (int i = 0; i < g_npaint; i++)
         if (g_paint[i].vis == vis && g_paint[i].paint == paint) return g_paint[i].m;
     if (g_npaint >= (int)(sizeof g_paint / sizeof *g_paint)) return cv->body; /* (full: unpainted) */
-    Model *m = recolor(cv->own ? cv->own : g_arena, cv->body, RC_PAINT, k_car_paint[paint]);
+    Arena *ar = cv->own ? cv->own : g_arena;
+    Model *m = CAR_IS_ART(paint) ? art_copy(ar, cv->body, cv->has_pre ? &cv->pre : NULL, paintsign_car_tex(paint - CAR_ART)) : recolor(ar, cv->body, RC_PAINT, k_car_paint[paint]);
     if (!m) return cv->body;
+    if (CAR_IS_ART(paint)) LOG("carvis: own paint %d on %s: %u verts (its body %u)", paint - CAR_ART, cv->prefix, (unsigned)m->h->nverts, (unsigned)cv->body->h->nverts);
     g_paint[g_npaint].vis = vis, g_paint[g_npaint].paint = paint, g_paint[g_npaint].m = m;
     g_npaint++;
     return m;

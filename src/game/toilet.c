@@ -303,6 +303,64 @@ void toilet_draw3d(const World *w, const Actor *hero) {
     }
 }
 
+/* ---- the people from the street ---- */
+static const f32 k_npc_dur[3] = {4.5f, 8.0f, 6.0f};
+int toilet_used(int wc) { return T.act >= 0 && T.act < WC_GRAVE && T.wc == wc ? T.act : -1; }
+Vec3 toilet_npc_stand(const World *w, int wc, int k) {
+    Vec3 at = w->wc[wc].at[k];
+    if (k == WC_TOILET) at = v3_add(at, v3_scale(w->wc[wc].dir[k], 3.4f)), at.y = w->wc[wc].at[WC_URINAL].y; /* (out of the stall, straight in front of it) */
+    return at;
+}
+int toilet_npc(Play *p, Actor *a, int wc, int k, f32 *t, int *ch, f32 dt) {
+    const World *w = p->w;
+    Vec3 d = w->wc[wc].dir[k], at = w->wc[wc].at[k];
+    f32 t0 = *t, t1 = *t = t0 + dt, end = k_npc_dur[k], v = 1.0f - sqrtf(v3_dist2_xz(at, p->me)) / 45.0f;
+    int quiet = t1 >= end || (k != WC_TOILET && t1 >= end - 0.8f);
+    if (*ch >= 0 && (quiet || !snd_playing(*ch))) { if (quiet) snd_stop(*ch); *ch = -1; }
+    a->sit = 0, a->leg_tint = 0, a->hold2 = 0, a->punch = 0;
+    if (t1 >= end) {
+        if (k == WC_TOILET) a->pos = toilet_npc_stand(w, wc, k);
+        return 0;
+    }
+    int up = k == WC_TOILET && (t1 < 0.6f || t1 > end - 1.3f); /* (standing in front of it) */
+    a->pos = k == WC_TOILET && up ? v3_add(at, v3_scale(d, 1.6f)) : at;
+    if (up) a->pos.y = w->wc[wc].at[WC_URINAL].y;
+    a->yaw = atan2f(-d.z, d.x), a->vel = v3(0, 0, 0), a->speed = 0, a->on_ground = 1, a->aim = 0, a->cheer = 0;
+#define AT(s) (t0 < (s) && t1 >= (s))
+    if (k == WC_SINK) {
+        a->hold2 = 0.9f, a->punch = 0.5f + 0.5f * sinf(t1 * 11.0f);
+        if (AT(0.3f) && v > 0 && g_water) *ch = snd_play(g_water, 0.5f * v, 1.25f, play_pan_of(p, at), 1);
+    } else if (k == WC_TOILET) {
+        if (!up) a->sit = 1, a->leg_tint = 0xF2CD37;
+        if (AT(3.0f) && v > 0 && dragon_fart()) snd_play(dragon_fart(), 1.6f * v, 1.25f, play_pan_of(p, at), 0);
+        if (AT(end - 1.4f) && v > 0 && g_water) snd_play(g_water, 0.8f * v, 0.6f, play_pan_of(p, at), 0);
+    } else if (AT(0.6f) && v > 0 && g_water) *ch = snd_play(g_water, 0.5f * v, 1.9f, play_pan_of(p, at), 1);
+#undef AT
+    if (*ch >= 0) snd_set(*ch, 0.5f * MAX(v, 0.0f), k == WC_SINK ? 1.25f : 1.9f, play_pan_of(p, at));
+    actor_animate(a, 0.0f);
+    return 1;
+}
+void toilet_npc_draw(const World *w, const Actor *a, int wc, int k, f32 t) {
+    if (t <= 0.6f || t >= k_npc_dur[k] - 0.8f) return;
+    Vec3 d = w->wc[wc].dir[k];
+    if (k == WC_TOILET) { /* the green puffs */
+        if (t < 3.0f || t > 5.2f) return;
+        for (int i = 0; i < 4; i++) {
+            f32 u = (t - 3.0f) / 2.2f;
+            draw_cube(g_cloud, v3_add(a->pos, v3(0.9f * sinf(i * 1.7f), 0.5f + u * 2.4f + 0.2f * i, 0.9f * cosf(i * 1.7f))), (0.35f + u) * (u > 0.7f ? (1.0f - u) / 0.3f : 1.0f));
+        }
+        return;
+    }
+    Vec3 s = k == WC_SINK ? v3_add(w->wc[wc].at[k], v3(d.x * 2.4f, 3.35f, d.z * 2.4f)) : crotch(a, d);
+    Vec3 e = k == WC_SINK ? v3_add(s, v3(0, -0.55f, 0)) : v3_add(w->wc[wc].at[k], v3(d.x * 2.0f, 2.5f, d.z * 2.0f));
+    int n = k == WC_SINK ? 4 : 8;
+    for (int i = 0; i < n; i++) {
+        f32 f = fmodf((f32)i / (f32)n + t * 2.4f, 1.0f);
+        Vec3 q = v3_add(v3_lerp(s, e, f), v3(0, k == WC_SINK ? 0.0f : 0.9f * f * (1.0f - f), 0));
+        draw_cube(k == WC_SINK ? g_wdrop : g_drop, q, k == WC_SINK ? 0.14f : 0.2f);
+    }
+}
+
 static Vec3 wc_local(const Mat4 *x, Vec3 p) { /* world -> the toilet's frame (a turn + a move) */
     Vec3 d = v3(p.x - x->m[12], p.y - x->m[13], p.z - x->m[14]);
     return v3(d.x * x->m[0] + d.y * x->m[1] + d.z * x->m[2], d.x * x->m[4] + d.y * x->m[5] + d.z * x->m[6], d.x * x->m[8] + d.y * x->m[9] + d.z * x->m[10]);

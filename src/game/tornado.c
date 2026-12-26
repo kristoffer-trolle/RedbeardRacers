@@ -163,22 +163,45 @@ static void feet_draw(const Play *p) { /* resting: small, no wind, nobody is thr
     }
 }
 
-void tornado_draw(const Play *p) {
-    feet_draw(p);
-    if (T.k < 0.02f || !T.ring) return;
-    Vec3 c = p->pl->in_car ? p->pl->car.pos : p->pl->hero.pos;
-    f32 s = p->pl->in_car ? 2.7f : 1.8f, H = 11.0f * (0.45f + 0.55f * s) * T.k;
+static void whirl(Vec3 c, f32 s, f32 tk, f32 turn, int rings) { /* (depth writes off for the air) */
+    f32 H = 11.0f * (0.45f + 0.55f * s) * tk;
     if (T.bits) { /* (solid: before the see-through air) */
-        f32 a = T.turn * 0.8f, cs = cosf(a), sn = sinf(a), r = 4.4f * s * T.k;
+        f32 a = turn * 0.8f, cs = cosf(a), sn = sinf(a), r = 4.4f * s * tk;
         Mat4 m = {{cs * r, 0, -sn * r, 0, 0, H * 0.9f, 0, 0, sn * r, 0, cs * r, 0, c.x, c.y + 0.6f, c.z, 1}};
         r_draw_model(T.bits, &m);
     }
     r_depth_write(0);
-    for (int k = 0; k < RINGS; k++) { /* narrow at the ground, wide at the top; every ring at its own speed, the whole swaying */
-        f32 u = (f32)k / (RINGS - 1), r = (2.0f + 3.9f * powf(u, 1.3f)) * s * (0.4f + 0.6f * T.k), a = T.turn * (1.25f - 0.5f * u) + k * 1.7f;
-        f32 cs = cosf(a) * r, sn = sinf(a) * r, h = H / RINGS * 1.45f, sway = 0.55f * s * u;
-        Mat4 m = {{cs, 0, -sn, 0, 0, h, 0, 0, sn, 0, cs, 0, c.x + sway * sinf(T.turn * 0.5f + u * 3.0f), c.y + 0.1f + H * u * 0.86f, c.z + sway * cosf(T.turn * 0.43f + u * 3.0f), 1}};
+    for (int k = 0; k < rings; k++) { /* narrow at the ground, wide at the top; every ring at its own speed, the whole swaying */
+        f32 u = (f32)k / (f32)(rings - 1), r = (2.0f + 3.9f * powf(u, 1.3f)) * s * (0.4f + 0.6f * tk), a = turn * (1.25f - 0.5f * u) + k * 1.7f;
+        f32 cs = cosf(a) * r, sn = sinf(a) * r, h = H / (f32)rings * 1.45f, sway = 0.55f * s * u;
+        Mat4 m = {{cs, 0, -sn, 0, 0, h, 0, 0, sn, 0, cs, 0, c.x + sway * sinf(turn * 0.5f + u * 3.0f), c.y + 0.1f + H * u * 0.86f, c.z + sway * cosf(turn * 0.43f + u * 3.0f), 1}};
         r_draw_model(T.ring, &m);
     }
     r_depth_write(1);
+}
+
+/* somebody on the street with a tornado of his own (shopping.c) */
+void tornado_npc_draw(Vec3 c, f32 k) {
+    if (k > 0.02f && T.ring) whirl(c, 0.9f, k, T.turn + c.x * 0.1f, 5);
+}
+int tornado_npc_blow(Play *p, int who, f32 dt) { /* the people on the street round him - not Redbeard, nor whoever has a job to do */
+    Peds *ps = p->peds;
+    Vec3 c = ps->p[who].a.pos;
+    int n = 0;
+    for (int i = 0; i < MAX_STREET; i++) {
+        if (i == who || !peds_calm_walker(ps, i) || ps->p[i].tq) continue;
+        Vec3 d = v3_sub(ps->p[i].a.pos, c);
+        f32 dl = sqrtf(d.x * d.x + d.z * d.z);
+        if (dl > TORNADO_NPC_R || fabsf(d.y) > 6.0f) continue;
+        if (world_raycast(p->w, v3_add(c, v3(0, 2.5f, 0)), v3_add(ps->p[i].a.pos, v3(0, 2.5f, 0))) < 0.98f) continue;
+        Vec3 o = dl > 0.1f ? v3(d.x / dl, 0, d.z / dl) : v3(1, 0, 0);
+        n += peds_blow(ps, i, p->w, v3_norm(v3(o.x - 0.45f * o.z, 0, o.z + 0.45f * o.x)), 20.0f, 20.0f, dt) == 1;
+    }
+    return n;
+}
+
+void tornado_draw(const Play *p) {
+    feet_draw(p);
+    if (T.k < 0.02f || !T.ring) return;
+    whirl(p->pl->in_car ? p->pl->car.pos : p->pl->hero.pos, p->pl->in_car ? 2.7f : 1.8f, T.k, T.turn, RINGS);
 }

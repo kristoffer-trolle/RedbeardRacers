@@ -2,6 +2,7 @@
 #include "paintsign.h"
 #include "icons.h"
 #include "keys.h"
+#include "carvis.h"
 #include "../render/render.h"
 #include "../asset/meshbuild.h"
 #include "../asset/model.h"
@@ -18,17 +19,21 @@ static const u32 k_pal[16] = {0xF4F4F4, 0x1B1B1B, 0xC91A09, 0x6B3A1E, 0xF2CD37, 
 enum { BT_THIN, BT_THICK, BT_SAVE, BT_N };
 static const char *k_btn[BT_N] = {"[PEN] THIN BRUSH", "[BRUSH] THICK BRUSH", "[OK] SAVE AND LEAVE"};
 
-static u8 C[PS_CH][PS_CW]; /* the board's picture */
+/* the pictures: [0] the board over the street, [1 + slot] a car's own paint (carvis.h CAR_ART) */
+#define NPIC (1 + CAR_ART_N)
+static u8 g_pic[NPIC][PS_CH][PS_CW];
+#define C g_pic[P.who]
 static u8 E[PS_CH][PS_CW]; /* the one being painted */
 static struct {
+    int who; /* which picture is open */
     int open, col, thick, ev, last_cx, last_cy, painting;
     f32 fx, fy, move_t, blink; /* the brush on the screen: 0..1 of its width / height */
     int sw, sh; f32 sc;        /* (the screen the last HUD was drawn on: the layout) */
 } P;
-static int g_dirty = 1;
+static u32 g_dirty = ~0u; /* a bit a picture: its texture is out of date */
 /* 21-12: the picture is a 64 x 32 texture on one two-sided board (before: a quad per run of cells in two 340 KB arenas) */
 static Model *g_board;
-static u32 g_tex;
+static u32 g_tex, g_ctex[CAR_ART_N];
 static u8 g_px[PS_CH][PS_CW][4];
 
 typedef struct { f32 x, y, w, h; } Rect;
@@ -50,11 +55,12 @@ static Layout layout(void) {
 static int in_rect(Rect r, f32 x, f32 y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
 
 void paintsign_init(Arena *a) {
-    memset(C, 0, sizeof C);
+    memset(g_pic, 0, sizeof g_pic);
     memset(&P, 0, sizeof P);
     P.col = 1; /* black */
     memset(g_px, 255, sizeof g_px);
     g_tex = r_texture_create_rgba(PS_CW, PS_CH, &g_px[0][0][0]);
+    for (int k = 0; k < CAR_ART_N; k++) r_texture_repeat(g_ctex[k] = r_texture_create_rgba(PS_CW, PS_CH, &g_px[0][0][0]));
     MeshBuilder mb;
     g_board = NULL;
     if (g_tex && mb_begin(&mb, a, 40.0f)) {
@@ -65,7 +71,7 @@ void paintsign_init(Arena *a) {
         mb_quad_uv(&mb, v3(-W, b1 - H, Z), v3(-W, b1, Z), v3(W, b1, Z), v3(W, b1 - H, Z), 0, 1, 1, 0, 0xffffff, 1.0f);
         g_board = mb_finish(&mb, "painted picture");
     }
-    g_dirty = 1;
+    g_dirty = ~0u;
 }
 
 int paintsign_near(const World *w, Vec3 p) {
@@ -73,13 +79,22 @@ int paintsign_near(const World *w, Vec3 p) {
     Vec3 d = v3_sub(p, w->psign_pc);
     return d.x * d.x + d.z * d.z < 4.5f * 4.5f && fabsf(d.y) < 4.0f;
 }
-void paintsign_open(void) {
+static void open_pic(int who) {
+    P.who = who;
     memcpy(E, C, sizeof E);
     P.open = 1, P.ev = 0, P.painting = 0, P.move_t = 0;
     P.fx = 0.55f, P.fy = 0.45f;
 }
+void paintsign_open(void) { open_pic(0); }
+void paintsign_open_car(int slot, int fresh) {
+    if (slot < 0 || slot >= CAR_ART_N) return;
+    if (fresh) memset(g_pic[1 + slot], 0, sizeof g_pic[0]);
+    open_pic(1 + slot);
+}
+int paintsign_car(void) { return P.who - 1; }
+u32 paintsign_car_tex(int slot) { return slot >= 0 && slot < CAR_ART_N ? g_ctex[slot] : 0; }
 void paintsign_close(void) { /* (forced out - in a car, knocked out ...: the picture is kept too) */
-    if (P.open) memcpy(C, E, sizeof C), g_dirty = 1;
+    if (P.open) memcpy(C, E, sizeof E), g_dirty |= 1u << P.who;
     P.open = 0;
 }
 int paintsign_is_open(void) { return P.open; }
@@ -140,8 +155,8 @@ int paintsign_update(const Input *in, f32 dt) {
     } else P.painting = 0;
     return 0;
 save:
-    memcpy(C, E, sizeof C);
-    g_dirty = 1;
+    memcpy(C, E, sizeof E);
+    g_dirty |= 1u << P.who;
     P.open = 0;
     return 1;
 }
@@ -157,7 +172,7 @@ void paintsign_hud(int sw, int sh, f32 sc) {
     Layout L = layout();
     char t[160];
     r_quad2d(0, 0, (f32)sw, (f32)sh, 0, 0, 0, 0, 0, 0x101820e8);
-    const char *title = "[PAINT] DRAW ON THE BIG SIGN";
+    const char *title = P.who ? "[CAR][PAINT] DRAW A PATTERN FOR THE CAR" : "[PAINT] DRAW ON THE BIG SIGN";
     f32 tw = icon_text_width(title, sc);
     icon_text_draw(title, 8 * sc, 6 * sc, sc, 0xF2CD37ff);
     /* the canvas: one quad per run of one colour in a row */
@@ -205,15 +220,20 @@ void paintsign_hud(int sw, int sh, f32 sc) {
 
 /* the picture on the board: both faces, read the same way from each (the back mirrored in x) */
 void paintsign_world_update(void) {
-    if (!g_dirty || !g_tex) return;
-    g_dirty = 0;
+    if (!g_dirty) return;
+    int who = 0;
+    while (who < NPIC && !(g_dirty >> who & 1u)) who++; /* (one a frame) */
+    if (who >= NPIC) { g_dirty = 0; return; }
+    g_dirty &= ~(1u << who);
+    u32 tex = who ? g_ctex[who - 1] : g_tex;
+    if (!tex) return;
     for (int y = 0; y < PS_CH; y++)
         for (int x = 0; x < PS_CW; x++) {
-            u32 c = k_pal[C[y][x] & 15];
+            u32 c = k_pal[g_pic[who][y][x] & 15];
             g_px[y][x][0] = (u8)(c >> 16), g_px[y][x][1] = (u8)(c >> 8), g_px[y][x][2] = (u8)c, g_px[y][x][3] = 255;
         }
     r_gpu_wait(); /* (the 3DS GPU may still be drawing last frame's picture) */
-    r_texture_update_rgba(g_tex, PS_CW, PS_CH, &g_px[0][0][0]);
+    r_texture_update_rgba(tex, PS_CW, PS_CH, &g_px[0][0][0]);
 }
 
 void paintsign_draw(const World *w, Vec3 eye) {
@@ -221,24 +241,25 @@ void paintsign_draw(const World *w, Vec3 eye) {
     r_draw_model(g_board, &w->psign_xf);
 }
 
-void paintsign_get_row(int r, char *out) {
-    for (int x = 0; x < PS_CW; x++) out[x] = "0123456789abcdef"[C[r][x] & 15];
+/* pic: 0 the board, 1 + slot a car's own paint */
+void paintsign_get_row(int pic, int r, char *out) {
+    for (int x = 0; x < PS_CW; x++) out[x] = "0123456789abcdef"[g_pic[pic][r][x] & 15];
     out[PS_CW] = 0;
 }
-void paintsign_set_row(int r, const char *hex) {
-    if (r < 0 || r >= PS_CH || !hex) return;
+void paintsign_set_row(int pic, int r, const char *hex) {
+    if (pic < 0 || pic >= NPIC || r < 0 || r >= PS_CH || !hex) return;
     for (int x = 0; x < PS_CW && hex[x]; x++) {
         char h = hex[x];
         int v = h >= '0' && h <= '9' ? h - '0' : h >= 'a' && h <= 'f' ? h - 'a' + 10 : h >= 'A' && h <= 'F' ? h - 'A' + 10 : -1;
         if (v < 0) return;
-        C[r][x] = (u8)v;
+        g_pic[pic][r][x] = (u8)v;
     }
-    g_dirty = 1;
+    g_dirty |= 1u << pic;
 }
-int paintsign_blank(void) {
+int paintsign_blank(int pic) {
     for (int y = 0; y < PS_CH; y++)
         for (int x = 0; x < PS_CW; x++)
-            if (C[y][x]) return 0;
+            if (g_pic[pic][y][x]) return 0;
     return 1;
 }
 
