@@ -1,0 +1,37 @@
+# Copyrighted game data - never commit
+gamedata/
+data/
+temp/
+*.iso
+*.JAM
+# Build / deps
+build/
+build-*/
+third_party/
+*.dol
+*.elf
+__pycache__/
+dist/
+/Redbeard Racers.exe
+# Local only: high-res originals (the game has the low-res versions in src/asset/arttex_data.h), sound, temp files
+tools/art/
+local/
+*.wav
+*.mp3
+*.ogg
+*.flac
+*.bra
+*.brm
+*.brt
+*.tga
+*.psd
+*.log
+*.tmp
+*.zip
+# Only what is needed to build the game is in git: notes, old code and our own test/art/voice tools stay local, in these folders
+/docs/
+/archive/
+/tools/dev/
+/tools/tts/
+/tools/lang/
+/tools/hat_preview/

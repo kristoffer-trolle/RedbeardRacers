@@ -1,0 +1,147 @@
+"""Makes a release in dist/<version>/ from finished builds (build/, build-wii/, build-3ds/, build-n3ds/, build-android/) and the packs
+(tools/make_pack.py, tools/make_3ds.py). The version: src/core/version.h. No LEGO Racers data goes in.
+
+    python -I tools/make_release.py
+
+  RedbeardRacers-<v>-windows.zip   everything: the PC game, disc/ (for the player's own disc), setup/ (makes the data the first time)
+                                   and the Wii + 3DS programs (setup puts them in sdcard/ with their data)
+  RedbeardRacers.apk               the Android TV app (it makes its data itself from the disc files on a USB stick)
+  pc-* wii-* 3ds-* n3ds-*          the single files the game's own update fetches (src/net/update.c)
+  update.txt                       the signed list of them (tools/update_list.py): goes in the repository's root, AFTER the files are up
+
+tools/publish_release.py puts it all on GitHub.
+Needs: build/brw.exe + "Redbeard Racers.exe" (a build WITHOUT BRW_DEV), build-test/bra_adpcm.exe, gamedata/out/used_files.txt and
+gamedata/out/pc/lang (BUILDING.md), and Python's own "embeddable package" (downloaded once into third_party/).
+"""
+import os
+import re
+import shutil
+import struct
+import sys
+import time
+import urllib.request
+import zipfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import make_pack  # noqa: E402
+import setup as setup_tool  # noqa: E402
+import update_list  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PY = "python-3.12.10-embed-amd64.zip"
+PY_URL = "https://www.python.org/ftp/python/3.12.10/" + PY
+TOOLS = ["setup.py", "make_pack.py", "pc_vorbis.py", "make_3ds.py", "head/make_head.py"]
+NAME = "RedbeardRacers"
+BUILD_MARK = b"brw-version:%s;"  # (src/net/update.c)
+
+
+def p(*a):
+    return os.path.join(ROOT, *a)
+
+
+def zip_dir(src, dst):
+    with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+        for d, dirs, files in os.walk(src):
+            dirs.sort()
+            if not dirs and not files:
+                z.write(d, os.path.relpath(d, src))
+            for f in sorted(files):
+                z.write(os.path.join(d, f), os.path.relpath(os.path.join(d, f), src))
+    print("%s: %.1f MB" % (os.path.relpath(dst, ROOT), os.path.getsize(dst) / 1048576.0))
+
+
+# our own data (not from the disc): own.bin + music.bin of each platform (tools/make_pack.py) go in ready made. The 3DS's music.bin is
+# the Wii's with every sound's header turned round (tools/setup.py makes it: 22 MB less to download) - checked here to be the same file.
+def names_in(pack):
+    d = open(pack, "rb").read()
+    n = struct.unpack_from("<I", d, 4)[0]
+    return [d[16 + i * 56:64 + i * 56].split(b"\0")[0].decode() for i in range(n)]
+
+
+def check_own(pack, disc_mus):
+    """nothing made from the disc may be in a pack that goes out"""
+    ok = ("voices_tts/", "sfx/", "lang/", "load/", "music/", "radio/")
+    bad = [n for n in names_in(pack) if not n.startswith(ok) or n in disc_mus]
+    if bad:
+        sys.exit("%s holds data from the disc: %s" % (pack, bad[:5]))
+
+
+def main():
+    ma, mi, disc = update_list.version()
+    ver = "%d.%d" % (ma, mi)
+    out = p("dist", ver)
+    if os.path.isdir(out):
+        shutil.rmtree(out)
+    os.makedirs(out)
+    disc_mus = make_pack.disc_music()
+    st = p("dist", "stage")
+    if os.path.isdir(st):
+        shutil.rmtree(st)
+
+    def put(src, *dst):
+        d = os.path.join(st, *dst)
+        os.makedirs(os.path.dirname(d), exist_ok=True)
+        shutil.copyfile(src, d)
+
+    meta = open(p("wii", "meta.xml"), encoding="utf-8").read()
+    meta = re.sub(r"<version>.*?</version>", "<version>%s</version>" % ver, meta)
+    meta = re.sub(r"<release_date>.*?</release_date>", "<release_date>%s</release_date>" % time.strftime("%Y%m%d"), meta)
+    with open(p("wii", "meta.xml"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(meta)
+    consoles = {"wii": [("build-wii/brw.dol", "boot.dol"), ("wii/meta.xml", "meta.xml"), ("wii/icon.png", "icon.png")],
+                "3ds": [("build-3ds/brw.3dsx", "brw.3dsx"), ("build-n3ds/brw_new3ds.3dsx", "../brw_new3ds.3dsx")]}
+    G = {"pc": p("gamedata", "out", "pcrel"), "wii": p("gamedata", "out", "wii"), "3ds": p("gamedata", "out", "3ds")}
+    for d in G.values():
+        for f in ("own.bin", "music.bin"):
+            check_own(os.path.join(d, f), disc_mus)
+    if setup_tool.music_3ds(open(os.path.join(G["wii"], "music.bin"), "rb").read()) != open(os.path.join(G["3ds"], "music.bin"), "rb").read():
+        sys.exit("the 3DS's music.bin is not the Wii's turned round - run make_pack.py and make_3ds.py again")
+    w = "windows/" + NAME
+    put(p("Redbeard Racers.exe"), w, "Redbeard Racers.exe")
+    put(p("README.md"), w, "README.md")
+    put(p("build", "brw.exe"), w, "game/brw.exe")
+    put(p("build", "SDL2.dll"), w, "game/SDL2.dll")
+    os.makedirs(os.path.join(st, w, "disc"))
+    with open(os.path.join(st, w, "disc", "PUT YOUR LEGO RACERS DISC HERE.txt"), "w", encoding="utf-8", newline="\r\n") as f:
+        f.write("Copy one of these into this folder, then start \"Redbeard Racers.exe\":\n\n"
+                "- your own disc image: LEGO Racers.iso\n- or, from the CD: data1.cab and data1.hdr\n")
+    for f in TOOLS:
+        put(p("tools", f), w, "setup/tools", f)
+    for f in os.listdir(p("tools", "ripper")):
+        if f.endswith(".py"):
+            put(p("tools", "ripper", f), w, "setup/tools/ripper", f)
+    put(p("build-test", "bra_adpcm.exe"), w, "setup/tools/bra_adpcm.exe")
+    put(p("gamedata", "out", "used_files.txt"), w, "setup/used_files.txt")
+    put(p("src", "core", "version.h"), w, "setup/tools/version.h")
+    for plat, fs in (("pc", ("own.bin", "music.bin")), ("wii", ("own.bin", "music.bin")), ("3ds", ("own.bin",))):
+        for f in fs:
+            put(os.path.join(G[plat], f), w, "setup/own", plat, f)
+    if not os.path.exists(p("third_party", PY)):
+        urllib.request.urlretrieve(PY_URL, p("third_party", PY))
+    with zipfile.ZipFile(p("third_party", PY)) as z:
+        z.extractall(os.path.join(st, w, "setup", "python"))
+    for c, fs in consoles.items():
+        for a, b in fs:
+            put(p(a), w, "setup/sd", c + ("new" if b.startswith("..") else ""), os.path.basename(b))
+    zip_dir(os.path.join(st, "windows"), os.path.join(out, "%s-%s-windows.zip" % (NAME, ver)))
+    shutil.rmtree(st)
+
+    apk = p("build-android", "RedbeardRacers.apk")
+    files = [("pc", "@", p("build", "brw.exe"), "pc-brw.exe"), ("wii", "@", p("build-wii", "brw.dol"), "wii-boot.dol"), ("wii", "meta.xml", p("wii", "meta.xml"), "wii-meta.xml"),
+             ("3ds", "@", p("build-3ds", "brw.3dsx"), "3ds-brw.3dsx"), ("n3ds", "@", p("build-n3ds", "brw_new3ds.3dsx"), "n3ds-brw.3dsx"),
+             ("android", "@", apk, "RedbeardRacers.apk")]
+    for plat, src in (("pc", "pc"), ("wii", "wii"), ("3ds", "3ds"), ("n3ds", "3ds")):
+        files += [(plat, "data/" + f, os.path.join(G[src], f), src + "-" + f) for f in ("own.bin", "music.bin")]
+    for _, _, path, name in files:
+        b = open(path, "rb").read()
+        if name.endswith((".exe", ".dol", ".3dsx")) and BUILD_MARK % ver.encode() not in b:
+            sys.exit("%s is not a build of version %s" % (path, ver))
+        with open(os.path.join(out, name), "wb") as f:
+            f.write(b)
+    with open(os.path.join(out, "update.txt"), "wb") as f:
+        f.write(update_list.make([(a, b, os.path.join(out, d), d) for a, b, _, d in files], update_list.URL % ver, ver, disc))
+    print("dist/%s: %d files, %.1f MB" % (ver, len(os.listdir(out)), sum(os.path.getsize(os.path.join(out, f)) for f in os.listdir(out)) / 1048576.0))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,137 @@
+/* MC PIRAT, the burger bar - see burger.h */
+#include "burger.h"
+#include "combat.h"
+#include "dragon.h"
+#include "speech.h"
+#include "../audio/audio.h"
+#include "../render/render.h"
+#include "../asset/meshbuild.h"
+#include "../platform/platform.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+static Model *g_bun, *g_ice; /* the burger he eats; the ice cream */
+static int g_eat_ice;
+static VoiceSet *g_hi, *g_thanks; /* the ice cream seller: "would you like an ice cream?" / "here you are!" */
+static f32 g_hi_t;
+#define HI_EVERY 25.0f       /* he asks again after so long */
+static int say(Play *p, VoiceSet *v) { /* 1: said */
+    const Sound *s = v ? vb_pick(v, (u32)(p->now * 977.0) + (u32)p->frame) : NULL;
+    if (s) speech_say(p->sfx, s, 1.8f, 1.0f, 0, -1, 1);
+    if (TESTENV("BRW_LOGBURGER")) LOG("ice cream seller: %s (%s)", v == g_hi ? "asks" : "thanks", s ? "spoken" : "NO SOUND");
+    return s != NULL;
+}
+static f32 g_eat_t;         /* > 0: eating (counts down from EAT_T) */
+static f32 g_fat;           /* burgers in him now (smoothly; 0 = normal) */
+static f32 g_fat_to;        /* ... what it grows to */
+static f32 g_fat_t;         /* seconds left before he slims down */
+#define EAT_T 1.8f
+
+void burger_init(Arena *a) {
+    g_eat_t = 0, g_fat = g_fat_to = 0, g_fat_t = 0;
+    if (TESTENV("BRW_BURGERS")) { /* test: start having eaten n burgers */
+        g_fat = g_fat_to = fminf((f32)atoi(TESTENV("BRW_BURGERS")), (f32)BURGER_MAX);
+        g_fat_t = BURGER_TIME;
+    }
+    g_hi_t = 0;
+    g_hi = vb_set("voices_tts/ice_%d.bra", 2);
+    g_thanks = vb_set("voices_tts/icey_%d.bra", 1);
+    if (g_bun) return;
+    MeshBuilder mb;
+    if (!mb_begin(&mb, a, 1.0f)) return;
+    const f32 r = 0.42f;
+    mb_box(&mb, v3(-r, 0, -r), v3(r, r * 0.3f, r), 0xD9913A);
+    mb_box(&mb, v3(-r * 1.05f, r * 0.3f, -r * 1.05f), v3(r * 1.05f, r * 0.55f, r * 1.05f), 0x5a3418);
+    mb_box(&mb, v3(-r * 1.1f, r * 0.55f, -r * 1.1f), v3(r * 1.1f, r * 0.65f, r * 1.1f), 0xF2CD37);
+    mb_box(&mb, v3(-r * 1.15f, r * 0.65f, -r * 1.15f), v3(r * 1.15f, r * 0.75f, r * 1.15f), 0x4b9f4a);
+    mb_box(&mb, v3(-r, r * 0.75f, -r), v3(r, r * 1.15f, r), 0xD9913A);
+    mb_box(&mb, v3(-r * 0.75f, r * 1.15f, -r * 0.75f), v3(r * 0.75f, r * 1.35f, r * 0.75f), 0xD9913A);
+    g_bun = mb_finish(&mb, "burger");
+    if (!mb_begin(&mb, a, 2.0f)) return; /* an ice cream: a cone (four sides), three scoops */
+    for (int k = 0; k < 6; k++) {
+        f32 a0 = 1.0471976f * k, a1 = a0 + 1.0471976f, uv[6] = {0};
+        Vec3 t[3] = {v3(cosf(a0) * 0.36f, 0.45f, sinf(a0) * 0.36f), v3(cosf(a1) * 0.36f, 0.45f, sinf(a1) * 0.36f), v3(0, -0.55f, 0)};
+        u32 c = (k & 1) ? 0xD9A050 : 0xC08838, cc[3] = {c, c, 0x9a6828};
+        mb_tri(&mb, t, uv, cc);
+    }
+    mb_box(&mb, v3(-0.42f, 0.4f, -0.42f), v3(0.42f, 0.85f, 0.42f), 0xFF8AC0);
+    mb_box(&mb, v3(-0.36f, 0.85f, -0.36f), v3(0.36f, 1.2f, 0.36f), 0xFFF4D8);
+    mb_box(&mb, v3(-0.28f, 1.2f, -0.28f), v3(0.28f, 1.5f, 0.28f), 0x6a3c20);
+    mb_box(&mb, v3(-0.1f, 1.5f, -0.1f), v3(0.1f, 1.7f, 0.1f), 0xC91A09);
+    g_ice = mb_finish(&mb, "ice cream");
+}
+
+int burger_near(const World *w, Vec3 p) {
+    for (int k = 0; k < w->nice; k++) if (v3_dist2_xz(w->ice_p[k], p) < 4.0f * 4.0f && fabsf(w->ice_p[k].y - p.y) < 4.0f) return 2;
+    if (!w->burger_on) return 0;
+    Vec3 d = v3_sub(w->burger_p, p);
+    return d.x * d.x + d.z * d.z < 4.5f * 4.5f && fabsf(d.y) < 4.0f;
+}
+
+int burger_buy(Play *p, int ice) {
+    Combat *c = p->cmb;
+    if (g_eat_t > 0) return 0; /* (one at a time) */
+    if (c->gold < BURGER_PRICE) {
+        snprintf(c->msg, sizeof c->msg, "[GOLD][X] NOT ENOUGH GOLD");
+        c->msg_t = 2.5f;
+        return 0;
+    }
+    c->gold -= BURGER_PRICE;
+    g_eat_t = EAT_T, g_eat_ice = ice;
+    g_fat_to = fminf(floorf(g_fat_to + 0.5f) + 1.0f, (f32)BURGER_MAX);
+    g_fat_t = BURGER_TIME;
+    snprintf(c->msg, sizeof c->msg, g_fat_to >= BURGER_MAX ? (ice ? "[CONE][OK] YUM YUM! NOW YOU ARE MEGA FAT!" : "[BURGER][OK] YUM YUM! NOW YOU ARE MEGA FAT!") : ice ? "[CONE][OK] YUM YUM!" : "[BURGER][OK] YUM YUM!");
+    c->msg_t = 2.5f;
+    if (ice) say(p, g_thanks), g_hi_t = HI_EVERY;
+    if (TESTENV("BRW_LOGBURGER")) LOG("burger: bought, gold %d, %.0f burgers (belly %.2f)", c->gold, g_fat_to, fminf(1.0f + BURGER_BELLY * g_fat_to, BURGER_FAT_MAX));
+    return 1;
+}
+
+void burger_update(Play *p, f32 dt) {
+    if (TESTENV("BRW_TEST_ICE") && p->w->nice > 0) { /* test: at the stand no. n - buys there at frame 200 */
+        int k = atoi(TESTENV("BRW_TEST_ICE")) % p->w->nice;
+        if (p->frame == 5) p->pl->hero.pos = v3_add(p->w->ice_p[k], v3(0, 0.5f, 0)), p->cmb->gold = 5;
+        if (p->frame == 200) burger_buy(p, burger_near(p->w, p->me) == 2);
+    }
+    g_hi_t -= dt;
+    if (g_hi_t <= 0 && !p->pl->in_car)
+        for (int k = 0; k < p->w->nice; k++)
+            if (v3_dist2_xz(p->w->ice_p[k], p->me) < 13.0f * 13.0f && speech_free(p->sfx)) { g_hi_t = say(p, g_hi) ? HI_EVERY : 0.5f; vb_urgent(g_thanks); break; } /* (no line in memory yet: again in a moment) */
+    if (g_eat_t > 0) {
+        f32 t0 = g_eat_t;
+        g_eat_t -= dt;
+        for (int b = 1; b <= 3; b++) { /* three bites: a crunch each */
+            f32 at = EAT_T - b * 0.5f;
+            if (t0 > at && g_eat_t <= at && p->sfx->punch) snd_play(p->sfx->punch, 0.45f, 1.9f + 0.1f * b, 0, 0);
+        }
+        if (t0 > 0.15f && g_eat_t <= 0.15f && dragon_fart()) snd_play(dragon_fart(), 1.4f, play_rnd(0.9f, 1.1f), 0, 0); /* (16-12: and a fart) */
+        if (g_eat_t <= 0) g_eat_t = 0;
+    }
+    if (g_fat_t > 0 && (g_fat_t -= dt) <= 0) g_fat_to = 0; /* (ten minutes after the last burger: slim again) */
+    f32 k = g_fat_to > g_fat ? 1.2f : 0.25f; /* (puffs up after each bite fast, slims down slowly) */
+    if (g_eat_t > 0 && g_fat_to > g_fat) k = 0; /* (grows when he has swallowed it) */
+    g_fat += (g_fat_to - g_fat) * fminf(1.0f, k * dt * 3.0f);
+    if (fabsf(g_fat - g_fat_to) < 0.005f) g_fat = g_fat_to;
+}
+
+f32 burger_wide(void) { return fminf(1.0f + BURGER_BELLY * g_fat, BURGER_FAT_MAX); }
+
+void burger_pose(Actor *hero) {
+    int on = g_fat > 0.005f;
+    hero->fat_body = on ? burger_wide() : 0.0f;
+    hero->fat_legs = on ? 1.0f + BURGER_LEGS * g_fat : 0.0f;
+    hero->fat_head = on ? 1.0f + BURGER_HEAD * g_fat : 0.0f;
+    if (g_eat_t > 0) hero->aim = 1.0f; /* (the arm up: the burger at his mouth) */
+}
+
+void burger_draw(const Actor *hero) {
+    if (g_eat_t <= 0 || !g_bun) return;
+    f32 left = g_eat_t / EAT_T, s = 0.35f + 0.65f * ceilf(left * 3.0f) / 3.0f; /* (smaller after each bite) */
+    f32 sc = (hero->draw_scale > 0 ? hero->draw_scale : 1.0f) * s;
+    Vec3 h = actor_hand(hero);
+    f32 cy = cosf(hero->yaw), sy = sinf(hero->yaw);
+    Mat4 m = {{cy * sc, 0, -sy * sc, 0, 0, sc, 0, 0, sy * sc, 0, cy * sc, 0, h.x - cy * 0.2f, h.y + 0.25f, h.z + sy * 0.2f, 1}};
+    r_draw_model(g_eat_ice && g_ice ? g_ice : g_bun, &m);
+}

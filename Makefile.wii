@@ -1,0 +1,52 @@
+# Wii build (devkitPro: devkitPPC + libogc + libfat).  make -f Makefile.wii
+# Output: build-wii/brw.dol  -> copy to SD: /apps/brw/boot.dol, data to /apps/brw/data/
+ifeq ($(strip $(DEVKITPPC)),)
+$(error "Set DEVKITPPC (install devkitPro: https://devkitpro.org/wiki/Getting_Started)")
+endif
+include $(DEVKITPPC)/wii_rules
+
+TARGET   := brw
+BUILD    := build-wii
+SOURCES  := src/core src/asset src/world src/game src/net
+BEAR     := $(wildcard src/vendor/bearssl/*.c)
+EXTRA    := src/render/render_gx.c src/render/font.c src/platform/platform_wii.c src/audio/sound_load.c src/audio/voicebank.c src/audio/audio_wii.c src/audio/stream.c
+
+CFILES   := $(foreach d,$(SOURCES),$(wildcard $(d)/*.c)) $(EXTRA) $(BEAR)
+OFILES   := $(patsubst %.c,$(BUILD)/%.o,$(CFILES))
+
+CFLAGS   := -O2 -ffast-math -Wall -std=gnu99 -Isrc/vendor/bearssl -MMD -MP $(MACHDEP) -I$(LIBOGC_INC)
+LDFLAGS  := $(MACHDEP) -Wl,--gc-sections -Wl,-Map,$(BUILD)/$(TARGET).map
+LIBS     := -L$(LIBOGC_LIB) -lfat -lwiiuse -lbte -lasnd -logc -lm
+
+all: $(BUILD)/$(TARGET).dol
+
+# TLS for the game's update (BearSSL, only what it needs)
+$(BUILD)/src/vendor/bearssl/%.o: src/vendor/bearssl/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(filter-out -Wall -ffast-math,$(CFLAGS)) -w -ffunction-sections -c $< -o $@
+
+$(BUILD)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/$(TARGET).elf: $(OFILES)
+	$(CC) $(LDFLAGS) $(OFILES) $(LIBS) -o $@
+
+$(BUILD)/$(TARGET).dol: $(BUILD)/$(TARGET).elf
+	elf2dol $< $@
+
+run: $(BUILD)/$(TARGET).dol
+	wiiload $<
+
+# Homebrew Channel package: copy dist/apps/brw to the SD card (+ the ripped data in apps/brw/data)
+dist: $(BUILD)/$(TARGET).dol
+	@mkdir -p dist/apps/brw
+	cp $< dist/apps/brw/boot.dol
+	cp wii/meta.xml wii/icon.png dist/apps/brw/
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all clean run dist
+
+-include $(OFILES:.o=.d)

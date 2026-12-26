@@ -1,0 +1,6 @@
+# English: only the keys with a @context (the same English word, different Danish/Chinese)
+FIST@shirt	FIST
+BLACK@legs	BLACK
+RED@legs	RED
+WHITE@legs	WHITE
+GREEN@legs	GREEN

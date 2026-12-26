@@ -1,0 +1,103 @@
+/* Traffic: AI cars on the island's ring road (World.lane, right-hand traffic) and the gangs' patrol cars. */
+#ifndef BRW_TRAFFIC_H
+#define BRW_TRAFFIC_H
+
+#include "../world/world.h"
+#include "car.h"
+
+#define MAX_TRAFFIC 52
+
+typedef struct {
+    Vec3 pos;
+    int dir;     /* +1 / -1 */
+    f32 speed, cruise;
+    f32 pad_t;   /* 19-12: > 0 = boosted by a speed pad (boostpad.c): cruise x 1.4 */
+    f32 roll; /* distance driven (the wheels turn with it) */
+    int model;   /* carvis index */
+    f32 stun;    /* seconds of stopping after a bump */
+    f32 waited;  /* seconds stuck behind something; after a while it squeezes past */
+    int honked;  /* horn sounded for this wait */
+    int hp;      /* 2 bullets or two good rams and it blows up */
+    f32 rev_t;   /* > 0: backing up to get round something */
+    f32 ghost;   /* > 0: impatient, drives through other AI cars for a moment (unlocks jammed junctions) */
+    int on_lane; /* 1 = follows World.lane (the island's ring road) */
+    f32 ls;      /* position along the lane in samples (on its road: World.lroad[road]) */
+    int road;    /* which road (0 = the ring) */
+    f32 turn_cd; /* no turning off for a moment after a junction */
+    f32 bl_t, bl_dur, bl_yaw; /* round 37: a soft change of road / U-turn - from bl_pos/bl_yaw onto the lane over bl_dur s */
+    Vec3 bl_pos;
+    Vec3 fwd;    /* current heading */
+    int active;
+    int patrol;  /* World.patrol index + 1: a gang car circling its base, shooting at Redbeard */
+    f32 pang, shoot_t;
+    u8 hero_hit; /* 19-12: Redbeard damaged it (its bang is then his doing - else no police for the blast) */
+    int angry;   /* shouted at whoever blocks the road (this wait) */
+    int shot;    /* Redbeard shot at it: the driver gets out and shoots back */
+    Vec3 boff, bvel; /* knocked about by a crash: offset from the lane (visual), its velocity */
+    f32 byaw, bspin;
+    int driver;  /* ped index + 1: the driver got out to sort it out */
+    f32 skid_t, skid_turn, skid_spin; /* slime: out of control - slides on in a wandering direction, spinning round (s left) */
+    Vec3 skid_v;
+    f32 dents;    /* round 50: fist / sword blows add up here - each whole one costs a life (5 punches / 3 sword cuts kill a 2-life car) */
+    f32 hit_t;    /* > 0: just struck - it flashes white */
+    f32 pull;     /* 18-12: 0..1, pulled over onto the pavement for Redbeard in the police car with the siren on */
+    f32 burn_t;   /* round 47: the flamethrower set it on fire - it stops, burns, and blows up when this runs out */
+    f32 frozen_t; /* the freeze gun: > 0 = an ice block (melts during the last ICE_MELT s, then the car is gone) */
+    Vec3 st_p;    /* 16-12: where it was when st_t started - st_t = seconds it has moved less than STUCK_MOVE from there */
+    f32 st_t;     /*   (a queue somewhere out of sight: traffic_recycle puts it back near Redbeard) */
+    int amb;      /* 19-12: the ambulance (ambulance.c) - drives in the traffic like the others; can be hijacked */
+    int goal_on;  /*   on a call: it finds its way to Traffic.goal[goal_on - 1] by road (traffic_goto) ... */
+    int arrived;  /*   ... and stands still there */
+    f32 side, side_to, side_t; /* going round something in its way (the cars with goal_on): this far to the right (+) / left (-) of its lane,
+                                * where that is heading, how long it stays there */
+    u8 tries;     /*   how many times in a row (every other one: the other side) */
+    u8 tank;      /* the military's tank (military.c): goal slot 2; hardly slowed, never frozen or skidding, a blast takes TANK_BLAST */
+    u8 gov;       /* 1: the governor's car, 2: the king's (governor.c) - the way home is goal slot 1 / 3 (the ambulance: slot 0) */
+    s16 civ;      /* 1 + the car it was before that: again when it is recycled */
+} TrafficCar;
+
+typedef struct Traffic {
+    TrafficCar cars[MAX_TRAFFIC];
+    int n;
+    int cr_model;  /* Redbeard's racer (carvis index): not in traffic while he has it ... */
+    int allow_cr;  /* ... but pirates drive one when his own is gone / far away (set by the game) */
+    int pirate_drv; /* carvis whose driver (bj, the blue-coat pirate) sits in those */
+    int siren;      /* 18-12: he drives the police car (siren going): everyone near pulls over onto the pavement (set by the game) */
+    Vec3 goal[4];   /* 19-12: where the cars with goal_on are going (slot 0 the ambulance, 1 the governor, 2 the tank, 3 the king): road groad, sample gs; rdist = roads to go */
+    int groad[4];
+    f32 gs[4];
+    u8 rdist[4][16];
+    f32 tank_yaw; /* its turret, against the hull (military.c) */
+} Traffic;
+#define TANK_BLAST 10
+/* a blast / a fire: the end of an ordinary car */
+static inline void traffic_wreck(TrafficCar *c) { if (c->tank) c->hp -= TANK_BLAST; else c->hp = 0; }
+/* the racer prefix of whoever drives car k (the pirate in Redbeard's racer) */
+const char *traffic_driver(const Traffic *t, int k);
+
+/* exclude: carvis index never used for traffic (the player's own car) */
+void traffic_spawn(Traffic *t, const World *w, int count, u32 seed, int exclude, Vec3 avoid);
+/* Moves cars. player: the player's car or NULL (on foot). obst: other things to stop
+ * for (parked cars, the player on foot). Cars never drive through each other. */
+void traffic_update(Traffic *t, const World *w, Car *player, const Vec3 *obst, int nobst, f32 dt);
+void traffic_draw(const Traffic *t, const Mat4 *view_proj, Vec3 eye, f32 max_dist);
+Mat4 traffic_matrix(const TrafficCar *c);
+/* Nearest AI car within `range` of p, or -1. */
+int traffic_nearest(const Traffic *t, Vec3 p, f32 range);
+/* test: number of traffic pairs closer than `d` (and to point p, if given) */
+int traffic_overlaps(const Traffic *t, f32 d, const Vec3 *p);
+/* cars far from the player (or gone) come back on a road near him, out of sight in the fog */
+int traffic_uturn(Traffic *t, const World *w, int i);
+/* cam_fwd: the camera's heading (new cars come in out of view); cars stuck in a queue out of his sight go too */
+void traffic_recycle(Traffic *t, const World *w, Vec3 player, Vec3 cam_fwd);
+void traffic_fill_road(Traffic *t, const World *w, Vec3 me, Vec3 eye, Vec3 cam_fwd, f32 dt); /* cars on the road he is on */
+/* 19-12: car i (the ambulance) drives to the road point nearest goal (by the roads, choosing its way at junctions) and stops there:
+ * TrafficCar.arrived. 0: no road near enough (within 65). */
+int traffic_goto(Traffic *t, const World *w, int i, Vec3 goal);
+void traffic_goal_off(Traffic *t, int i);
+/* car i put on a road lo..hi from c (out of his view if it can): 1 if it found a place */
+int traffic_place_near(Traffic *t, const World *w, int i, Vec3 c, f32 lo, f32 hi, Vec3 cam_fwd);
+/* the gang cars (World.patrol): admirals' car, islanders' car */
+void traffic_add_patrols(Traffic *t, const World *w);
+
+#endif

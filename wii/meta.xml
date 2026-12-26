@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>Redbeard Racers</name>
+  <coder>Kristoffer &amp; Aleksander</coder>
+  <version>1.0</version>
+  <release_date>20261226</release_date>
+  <short_description>Open world with Captain Redbeard</short_description>
+  <long_description>A small open-world game on a pirate island: drive, walk, fly a helicopter or a dragon, meet gangs, shops and lots of people.
+
+Game data comes from your own LEGO Racers disc (see the README) and goes in /apps/brw/data/.
+
+GameCube pad: stick move, C-stick camera, A jump, B run, Y get in/out, R fire (car: gas), L grab (car: brake), X taunt, Start pause, d-pad weapons/power-ups.
+Wii Remote + Nunchuk: stick move, d-pad camera, A jump, B fire, Z run, C get in/out, + weapon, - power-up.
+Wii Remote alone (sideways): d-pad move, 2 jump, 1 fire, A get in/out, B run.</long_description>
+  <ahb_access/>
+</app>

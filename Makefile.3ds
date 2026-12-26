@@ -1,0 +1,83 @@
+# 3DS build (devkitPro: devkitARM + libctru + citro3d).  make -f Makefile.3ds
+# Output: build-3ds/brw.3dsx -> SD card: /3ds/brw/brw.3dsx, data (gamedata/out/3ds, made by tools/make_3ds.py) in /3ds/brw/data/
+# make -f Makefile.3ds N3DS=1: the New 3DS version (build-n3ds/brw_new3ds.3dsx -> SD card: /3ds/brw_new3ds.3dsx, the same data folder):
+# stereoscopic 3D (render_c3d.c), sees further, more people and cars (BRW_N3DS in the code).
+# Only the 3DS backends are built here (render_c3d, platform_3ds, audio_3ds); the PC / Wii ones are not.
+ifeq ($(strip $(DEVKITARM)),)
+$(error "Set DEVKITARM (install devkitPro: https://devkitpro.org/wiki/Getting_Started)")
+endif
+include $(DEVKITARM)/3ds_rules
+
+ifeq ($(N3DS),1)
+TARGET   := brw_new3ds
+BUILD    := build-n3ds
+TITLE    := Redbeard Racers (New 3DS)
+DEFS     := -DBRW_N3DS
+else
+TARGET   := brw
+BUILD    := build-3ds
+TITLE    := Redbeard Racers
+DEFS     :=
+endif
+CTRULIB  ?= $(DEVKITPRO)/libctru
+SOURCES  := src/core src/asset src/world src/game src/net
+BEAR     := $(wildcard src/vendor/bearssl/*.c)
+EXTRA    := src/render/render_c3d.c src/render/font.c src/platform/platform_3ds.c src/audio/sound_load.c src/audio/voicebank.c src/audio/audio_3ds.c src/audio/stream.c
+
+CFILES   := $(foreach d,$(SOURCES),$(wildcard $(d)/*.c)) $(EXTRA) $(BEAR)
+OFILES   := $(patsubst %.c,$(BUILD)/%.o,$(CFILES)) $(BUILD)/c3d_shader.o
+
+ARCH     := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CFLAGS   := -O2 -ffast-math -Wall -std=gnu99 -Isrc/vendor/bearssl -MMD -MP -mword-relocations -ffunction-sections $(ARCH) -D__3DS__ $(DEFS) \
+            -I$(CTRULIB)/include -I$(BUILD)
+LDFLAGS  := -specs=3dsx.specs $(ARCH) -Wl,-Map,$(BUILD)/$(TARGET).map -Wl,--gc-sections
+LIBS     := -L$(CTRULIB)/lib -lcitro3d -lctru -lm
+
+all: $(BUILD)/$(TARGET).3dsx
+
+# the vertex shader: picasso -> .shbin -> embedded (bin2s), with a header for render_c3d.c
+# (the lines marked ;N3DS are only in the New 3DS version's shader)
+$(BUILD)/c3d_shader.shbin: src/render/c3d_shader.v.pica
+	@mkdir -p $(BUILD)
+ifeq ($(N3DS),1)
+	sed 's/^;N3DS //' $< > $(BUILD)/c3d_shader.v.pica
+	picasso -o $@ $(BUILD)/c3d_shader.v.pica
+else
+	picasso -o $@ $<
+endif
+$(BUILD)/c3d_shader.s $(BUILD)/c3d_shader_shbin.h: $(BUILD)/c3d_shader.shbin
+	bin2s -a 4 -H $(BUILD)/c3d_shader_shbin.h $< > $(BUILD)/c3d_shader.s
+$(BUILD)/c3d_shader.o: $(BUILD)/c3d_shader.s
+	$(CC) -x assembler-with-cpp $(ARCH) -c $< -o $@
+$(BUILD)/src/render/render_c3d.o: $(BUILD)/c3d_shader_shbin.h
+
+# TLS for the game's update (BearSSL, only what it needs)
+$(BUILD)/src/vendor/bearssl/%.o: src/vendor/bearssl/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(filter-out -Wall -ffast-math,$(CFLAGS)) -w -ffunction-sections -c $< -o $@
+
+$(BUILD)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(BUILD)/$(TARGET).elf: $(OFILES)
+	$(CC) $(LDFLAGS) $(OFILES) $(LIBS) -o $@
+
+$(BUILD)/$(TARGET).smdh: 3ds/icon.png
+	smdhtool --create "$(TITLE)" "Pirate adventure" "Kristoffer & Aleksander" 3ds/icon.png $@
+
+$(BUILD)/$(TARGET).3dsx: $(BUILD)/$(TARGET).elf $(BUILD)/$(TARGET).smdh
+	3dsxtool $< $@ --smdh=$(BUILD)/$(TARGET).smdh
+
+# for the SD card: dist/3ds/brw/brw.3dsx (+ copy gamedata/out/3ds to dist/3ds/brw/data yourself - it is not in the repo)
+# (the New 3DS version: dist/3ds/brw_new3ds.3dsx, beside the brw folder)
+dist: $(BUILD)/$(TARGET).3dsx
+	@mkdir -p dist/3ds/brw
+	cp $< dist/3ds/$(if $(N3DS),,brw/)$(TARGET).3dsx
+
+clean:
+	rm -rf $(BUILD)
+
+.PHONY: all clean dist
+
+-include $(OFILES:.o=.d)
