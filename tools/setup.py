@@ -45,11 +45,26 @@ def run_all(cmds, log):
         raise RuntimeError("failed: " + " / ".join(" ".join(c) for c, p in zip(cmds, ps) if p.returncode))
 
 
+def patient(do, *a):
+    """a file just written can be held for a moment by a virus scanner or a sync program: try again for some seconds"""
+    for k in range(20):
+        try:
+            return do(*a)
+        except OSError:
+            if k == 19:
+                raise
+            time.sleep(0.5)
+
+
+def remove_dir(d):
+    if os.path.isdir(d):
+        shutil.rmtree(d)
+
+
 def replace_dir(src, dst):
-    if os.path.isdir(dst):
-        shutil.rmtree(dst)
+    patient(remove_dir, dst)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
-    shutil.move(src, dst)
+    patient(os.rename, src, dst)
 
 
 def music_3ds(d):
@@ -63,8 +78,7 @@ def music_3ds(d):
 
 def sd_card(base, name, app, data):
     """setup/sd/<name> (the program) + its data -> sdcard/<name>/<app>: all of sdcard/<name> goes on the SD card as it is"""
-    if os.path.isdir(os.path.join(base, "sdcard", name)):
-        shutil.rmtree(os.path.join(base, "sdcard", name))
+    patient(remove_dir, os.path.join(base, "sdcard", name))
     dst = os.path.join(base, "sdcard", name, *app)
     shutil.copytree(os.path.join(SETUP, "sd", name), dst)
     if os.path.isdir(os.path.join(SETUP, "sd", name + "new")):  # (the New 3DS's program: beside the brw folder)
@@ -77,8 +91,7 @@ def sd_card(base, name, app, data):
 def make(base, src, log):
     out = os.path.join(SETUP, "gamedata", "out")
     work = os.path.join(out, "_work")
-    if os.path.isdir(out):  # (a run that was stopped half way)
-        shutil.rmtree(out)
+    patient(remove_dir, out)  # (a run that was stopped half way)
     print("1/3  Reading the disc")
     jam.extract(rip.find_jam(src, work), os.path.join(work, "jam"))
     iscab.extract(os.path.join(work, "iso", "data1.hdr"), os.path.join(work, "iso", "data1.cab"), os.path.join(work, "music"),
@@ -99,9 +112,12 @@ def make(base, src, log):
     pc = os.path.join(out, "pcdata")
     os.makedirs(pc)
     for f in PACKS:
-        shutil.move(os.path.join(out, "pc", f), pc)
+        patient(os.rename, os.path.join(out, "pc", f), os.path.join(pc, f))
     replace_dir(pc, os.path.join(base, "game", "data"))  # last: the launcher looks for this one
-    shutil.rmtree(os.path.join(SETUP, "gamedata"))
+    try:
+        patient(remove_dir, os.path.join(SETUP, "gamedata"))
+    except OSError as e:  # everything is made and in place: what is left of the working files does no harm
+        log.write("\nleft behind: %r\n" % (e,))
 
 
 def main():
