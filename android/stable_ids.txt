@@ -1,0 +1,2 @@
+com.redbeardracers.game:drawable/tv_banner = 0x7f010010
+com.redbeardracers.game:drawable/tv_icon = 0x7f010011

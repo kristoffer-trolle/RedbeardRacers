@@ -159,7 +159,9 @@ def build_apk(sdk, jdk, abis, version, data):
     assets = stage_assets(data)
     run([exe(os.path.join(bt, "aapt2")), "link", "-o", unsigned, "-I", os.path.join(plat, "android.jar"),
          "--manifest", os.path.join(ROOT, "android", "AndroidManifest.xml"), "--version-code", str(code),
-         "--version-name", version, "--replace-version", "-A", assets, "--no-compress", flat])
+         "--version-name", version, "--replace-version",
+         # (a TV's home screen keeps the pictures by their number: new pictures = new names and numbers there)
+         "--stable-ids", os.path.join(ROOT, "android", "stable_ids.txt"), "-A", assets, "--no-compress", flat])
     env = dict(os.environ, JAVA_HOME=jdk, PATH=os.path.join(jdk, "bin") + os.pathsep + os.environ.get("PATH", ""))
     cls = os.path.join(tmp, "classes")  # (the one Java class: android/java)
     src = glob.glob(os.path.join(ROOT, "android", "java", "**", "*.java"), recursive=True)
