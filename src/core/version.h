@@ -6,8 +6,8 @@
 #ifndef BRW_VERSION_H
 #define BRW_VERSION_H
 #define BRW_VER_MAJOR 1
-#define BRW_VER_MINOR 1
-#define BRW_VER_PATCH 4 /* (0: not written - "1.1", then "1.1.1") */
+#define BRW_VER_MINOR 2
+#define BRW_VER_PATCH 0 /* (0: not written - "1.1", then "1.1.1") */
 #define BRW_DISC 1
 #define BRW_STR2(a) #a
 #define BRW_STR(a) BRW_STR2(a)

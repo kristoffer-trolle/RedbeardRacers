@@ -65,6 +65,7 @@ typedef struct {
     f32 msg_t;
     struct { Vec3 p; f32 t, s; } fx[6];        /* explosions (s = size: 1 car, ~3 bazooka) */
     struct { Vec3 p; f32 t, s; } magic[6];     /* the pirate musket's hit: a white puff and coloured sparkles (s: size, 1 normal) */
+    struct { Vec3 p, v; f32 t, s; } haze[8];   /* a big gun's smoke at the muzzle */
     struct { Vec3 p; f32 yaw, t; int vis; } wreck[8]; /* burnt-out cars */
     struct { Vec3 p; f32 t, s; } pow[4];       /* 18-12: a big-arm punch (gym): a see-through little blast where the fist lands */
     f32 car_hp, car_hurt_t;                    /* the car Redbeard drives */
@@ -133,6 +134,7 @@ void combat_power_cycle(Combat *c, int dir);
 void combat_kick(Combat *c, f32 shake, f32 rumble, f32 secs); /* game feel: shake the camera, rumble the pad */
 void combat_damage(Combat *c, f32 dmg); /* Redbeard is hit */
 void combat_draw_pickups(Combat *c, f32 time); /* the coins and guns lying about (before the people: they always show) */
+void combat_gas(Vec3 p, f32 r, f32 t, f32 a); /* a see-through green cloud (r: its size, t: its age, a: 0-1) - late in the picture */
 void combat_draw(Combat *c, const Actor *hero, int on_foot, const Peds *ps, f32 time);
 void combat_hud(Combat *c, int sw, int sh, f32 sc, int on_foot);
 void combat_markers(int on); /* 18-12: 0 = no arrows over things, no price tags (the title screen) */
@@ -144,6 +146,7 @@ void combat_powerups_init(Combat *c, const World *w); /* scatter power-up bricks
 int combat_powerups(Combat *c, const World *w, Vec3 p, Actor *hero, Car *car, f32 dt);
 void combat_ice_man(Vec3 p, f32 k); /* ... and round a figure (Redbeard, frozen by Shadow Redbeard) */
 void combat_ice_car(const Mat4 *car_matrix, f32 frozen_t); /* the freeze gun's ice block round a car */
+void combat_gunsmoke(Combat *c, Vec3 p, Vec3 dir); /* a tank's / a big gun's shot: a flash and thin, very see-through smoke */
 void combat_magic(Combat *c, Vec3 p); /* the pirate musket's hit: white puff + coloured sparkles */
 void combat_explode(Combat *c, Vec3 p);
 void combat_explode_big(Combat *c, Vec3 p, f32 size); /* the bazooka: a comically big one */

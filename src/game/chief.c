@@ -170,12 +170,11 @@ void chief_glow(const Play *p) {
 
 void chief_hud(const Play *p, int sw, int sh, f32 sc) {
     (void)sh;
-    if (!C.on || C.slot < 0) return;
-    const Ped *pd = &p->peds->p[C.slot];
-    Vec3 d = v3_sub(pd->a.pos, p->me);
-    if (d.x * d.x + d.z * d.z > 90.0f * 90.0f || fabsf(d.y) > 30.0f) return;
+    if (!C.on || (C.slot < 0 && !giga_active())) return;
+    Vec3 d = v3_sub(C.pos, p->me);
+    if (d.x * d.x + d.z * d.z > giga_far(90.0f) * giga_far(90.0f) || fabsf(d.y) > giga_far(30.0f)) return;
     f32 bw = MIN(sw * 0.4f, 200.0f * sc), bh = 6.0f * sc, x = (sw - bw) * 0.5f, y = 46.0f * sc; /* (under Basil-Brine's bar) */
-    f32 k = CLAMP((f32)pd->hp / (f32)CHIEF_HP, 0.0f, 1.0f);
+    f32 k = CLAMP((f32)C.hp / (f32)CHIEF_HP, 0.0f, 1.0f);
     icon_text_draw("[BOLT]", x - 14.0f * sc, y - 2.0f * sc, sc, 0xffffffff);
     r_quad2d(x - sc, y - sc, bw + 2 * sc, bh + 2 * sc, 0, 0, 0, 0, 0, 0x000000c0);
     r_quad2d(x, y, bw * k, bh, 0, 0, 0, 0, 0, 0xF2D020ff);

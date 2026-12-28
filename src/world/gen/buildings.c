@@ -956,8 +956,6 @@ static void windmill(MeshBuilder *mb) {
         mb_quad(mb, v3(q0.x - sa * 0.3f, q0.y + ca * 0.3f, q0.z), v3(q1.x - sa * 0.3f, q1.y + ca * 0.3f, q1.z),
                 v3(q1.x + sa * 0.3f, q1.y - ca * 0.3f, q1.z), v3(q0.x + sa * 0.3f, q0.y - ca * 0.3f, q0.z), 0x5a3a20, 1.0f);
     }
-    for (int k = 0; k < 4; k++) /* sacks of flour */
-        mb_box(mb, v3(8 + (k & 1) * 1.8f, by, -4 + (k >> 1) * 2.0f), v3(9.6f + (k & 1) * 1.8f, by + 1.6f + (k & 1) * 0.3f, -2.4f + (k >> 1) * 2.0f), 0xe8dcc0);
 }
 
 /* blacksmith: an open shed with a glowing forge, an anvil and a chimney - the smith sells weapons */
@@ -2171,6 +2169,59 @@ static void taco_stand(MeshBuilder *mb) {
         if (plat_getenv("BRW_SITES")) LOG("taco stand: buy at %.1f %.1f %.1f, the queue goes %.2f %.2f", g_w->taco_p.x, g_w->taco_p.y, g_w->taco_p.z, g_w->taco_q.x, g_w->taco_q.z);
     }
 }
+/* the ROTTEN FISH stand: a crooked shed of sea-green boards with a counter to the street, a huge sign with a dead red fish on its
+ * roof, more of them on the counter and in barrels. The queue stands along the counter (World.fish_*, fish.c) */
+static void dead_fish(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r, int up) { /* r = half its length; up: tail up, out of a barrel */
+    static const struct { f32 x0, y0, x1, y1, z; u32 c; } k[] = {
+        {-0.7f, -0.28f, 0.5f, 0.28f, 0.2f, 0xC91A09}, {-1.0f, -0.18f, -0.7f, 0.2f, 0.16f, 0xC91A09}, {-0.1f, 0.28f, 0.35f, 0.45f, 0.06f, 0x8a1208}, {0.5f, -0.1f, 0.7f, 0.1f, 0.06f, 0xF4F0DC},
+        {0.7f, -0.36f, 1.0f, 0.36f, 0.08f, 0xC91A09}, {-0.2f, -0.29f, 0.2f, 0.02f, 0.22f, 0x7a8a2a}, {-0.86f, 0.0f, -0.62f, 0.2f, 0.24f, 0xF4F4F0}, {-0.78f, 0.06f, -0.7f, 0.14f, 0.27f, 0x101010}};
+    for (int i = 0; i < 8; i++) {
+        if (up) mb_box(mb, v3(x + k[i].y0 * r, y + k[i].x0 * r, z - k[i].z * r), v3(x + k[i].y1 * r, y + k[i].x1 * r, z + k[i].z * r), k[i].c);
+        else mb_box(mb, v3(x + k[i].x0 * r, y + (k[i].y0 + 0.3f) * r, z - k[i].z * r), v3(x + k[i].x1 * r, y + (k[i].y1 + 0.3f) * r, z + k[i].z * r), k[i].c);
+    }
+}
+static f32 g_fish_lx = 1e9f, g_fish_lz = 1e9f; /* the site (local), set by worldgen */
+static void fish_stand(MeshBuilder *mb) {
+    const f32 X = 10.0f, Z0 = -1.0f, Z1 = 8.0f, H = 9.5f, T = 0.7f;
+    const u32 WALL = 0x4f8f86, DARK = 0x2f5a58, WOOD = 0x6a4a2a, WHT = 0xE4E8DC, RED = 0xC91A09;
+    f32 by = g_by + 0.12f;
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z1 - T), v3(X, by + H, Z1), WALL, 8.0f); /* the back and the sides, open to the street */
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z0), v3(-X + T, by + H, Z1 - T), WALL, 8.0f);
+    solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, Z0), v3(X, by + H, Z1 - T), WALL, 8.0f);
+    solid(mb, v3(0, 0, 0), t_house, v3(-X + T, by, Z0), v3(X - T, by + 3.0f, Z0 + 1.6f), DARK, 8.0f); /* the counter, ice on it */
+    mb_box(mb, v3(-X, by + 3.0f, Z0 - 0.5f), v3(X, by + 3.3f, Z0 + 1.9f), WOOD);
+    mb_box(mb, v3(-3.0f, by + 3.3f, Z0 - 0.2f), v3(X - 1.2f, by + 3.55f, Z0 + 1.7f), 0xC8DCE4);
+    solid(mb, v3(0, 0, 0), t_house, v3(-X - 0.6f, by + H, Z0 - 0.6f), v3(X + 0.6f, by + H + 0.6f, Z1 + 0.6f), WOOD, 8.0f);
+    for (int k = 0; k < 10; k++) { /* the awning: dirty white and sea green, slime dripping off it */
+        f32 x0 = -X - 0.6f + k * (2 * X + 1.2f) / 10, x1 = x0 + (2 * X + 1.2f) / 10, l = 0.7f + 0.5f * (f32)((k * 7) % 4);
+        u32 c = k & 1 ? WHT : WALL;
+        mb_quad(mb, v3(x0, by + H, Z0 - 0.6f), v3(x0, by + H - 1.5f, Z0 - 4.6f), v3(x1, by + H - 1.5f, Z0 - 4.6f), v3(x1, by + H, Z0 - 0.6f), c, 1.0f);
+        mb_quad(mb, v3(x1, by + H - 0.05f, Z0 - 0.6f), v3(x1, by + H - 1.55f, Z0 - 4.6f), v3(x0, by + H - 1.55f, Z0 - 4.6f), v3(x0, by + H - 0.05f, Z0 - 0.6f), c, 0.6f);
+        mb_box(mb, v3(x0, by + H - 2.2f, Z0 - 4.7f), v3(x1, by + H - 1.5f, Z0 - 4.55f), c);
+        mb_box(mb, v3(x0 + 0.5f, by + H - 1.9f - l, Z0 - 4.75f), v3(x0 + 1.1f, by + H - 1.5f, Z0 - 4.5f), 0x7a9a2a);
+    }
+    f32 sy = by + H + 0.6f; /* the huge sign: the fish over its name */
+    for (int s = -1; s <= 1; s += 2) mb_box(mb, v3(s * 8.0f - 0.4f, sy, Z0 + 0.3f), v3(s * 8.0f + 0.4f, sy + 14.0f, Z0 + 1.0f), WOOD);
+    mb_box(mb, v3(-11.4f, sy + 0.4f, Z0 - 0.3f), v3(11.4f, sy + 15.2f, Z0 + 0.3f), WOOD);
+    mb_box(mb, v3(-11.0f, sy + 0.8f, Z0 - 0.4f), v3(11.0f, sy + 14.8f, Z0 - 0.3f), 0xD8ECE4);
+    art_decal(mb, ART_FISH, v3(0, sy + 9.6f, Z0 - 0.5f), v3(-1, 0, 0), 20.0f, 10.0f);
+    sign_letters(mb, "ROTTEN FISH", 0.0f, sy + 1.5f, Z0 - 0.4f, 0.46f, RED);
+    for (int k = 0; k < 4; k++) dead_fish(mb, -1.4f + k * 2.9f, by + 3.55f, Z0 + 0.7f, 1.2f, 0);
+    for (int k = 0; k < 2; k++) { /* a barrel at either end, tails sticking out */
+        f32 x = k ? 12.4f : -12.4f;
+        solid(mb, v3(0, 0, 0), t_house, v3(x - 1.5f, by, 0.0f), v3(x + 1.5f, by + 3.2f, 3.0f), WOOD, 8.0f);
+        for (int h = 0; h < 2; h++) mb_box(mb, v3(x - 1.6f, by + 0.6f + h * 1.7f, -0.1f), v3(x + 1.6f, by + 0.9f + h * 1.7f, 3.1f), 0x3a3a3e);
+        dead_fish(mb, x - 0.6f, by + 3.6f, 0.9f, 1.3f, 1), dead_fish(mb, x + 0.6f, by + 3.4f, 2.0f, 1.3f, 1);
+    }
+    for (int k = 0; k < 3; k++) dead_fish(mb, -5.0f + k * 5.0f, by + 5.9f, Z1 - T - 0.35f, 1.7f, 0); /* on the wall */
+    add_post(v3(-6.0f, by, Z0 + 3.6f), 0, -1, POST_CUSTOMER, shop_group(), 0); /* he who sells them */
+    if (g_cxf) {
+        g_w->fish_p = m4_point(g_cxf, v3(-6.0f, by, Z0 - 2.4f));
+        g_w->fish_q = v3_sub(m4_point(g_cxf, v3(-5.0f, by, Z0 - 2.4f)), g_w->fish_p);
+        g_w->fish_on = 1;
+        if (plat_getenv("BRW_SITES")) LOG("fish stand: buy at %.1f %.1f %.1f, the queue goes %.2f %.2f", g_w->fish_p.x, g_w->fish_p.y, g_w->fish_p.z, g_w->fish_q.x, g_w->fish_q.z);
+    }
+}
 static void burger_bar(MeshBuilder *mb, u32 rgb) {
     (void)rgb;
     const f32 X = 16, Z = 11, H = 15, T = 0.8f, D = 4.0f; /* (16-12: H 11 -> 15, the camera went through the roof) */
@@ -2283,16 +2334,21 @@ static void gun_shop(MeshBuilder *mb, u32 rgb, int pu) {
     mb_quad(mb, v3(-X, by + H - 0.05f, -Z), v3(X, by + H - 0.05f, -Z), v3(X, by + H - 0.05f, Z), v3(-X, by + H - 0.05f, Z), 0xd0d0c8, 0.7f);
     for (int k = 0; k < 3; k++) mb_box(mb, v3(-12.0f + k * 12.0f - 2.0f, by + H - 0.4f, -1.0f), v3(-12.0f + k * 12.0f + 2.0f, by + H - 0.05f, 1.0f), 0xfff4d0);
     /* the two display tables (dark wood, red cloth on top) and the weapons on them */
-    static const f32 tz[2][2] = {{9.0f, 11.7f}, {1.0f, 3.6f}};
-    static const f32 tx[2] = {17.5f, 17.5f};
+    static const f32 tz[2][2] = {{9.0f, 11.7f}, {-0.6f, 2.0f}};
+    static const f32 tx[2] = {17.5f, 15.0f};
+    static const f32 tj[5] = {-12.0f, -5.6f, 5.3f, 9.2f, 13.0f}; /* the weapons on the front table's halves */
+    const f32 AISLE = 3.2f;
     for (int t = 0; t < (pu ? 1 : 2); t++) {
-        mb_box(mb, v3(-tx[t], by, tz[t][0]), v3(tx[t], by + 2.8f, tz[t][1]), 0x5a3a20);
-        mb_box(mb, v3(-tx[t] - 0.1f, by + 2.8f, tz[t][0] - 0.1f), v3(tx[t] + 0.1f, by + 3.0f, tz[t][1] + 0.1f), 0x8a1a12);
-        cbox(v3(-tx[t], by, tz[t][0]), v3(tx[t], by + 3.0f, tz[t][1]));
+        for (int h = 0; h < (t ? 2 : 1); h++) { /* the front table is two, with a way through to the back one in the middle, and round both ends */
+            f32 xa = t && h ? AISLE : -tx[t], xb = t && !h ? -AISLE : tx[t];
+            mb_box(mb, v3(xa, by, tz[t][0]), v3(xb, by + 2.8f, tz[t][1]), 0x5a3a20);
+            mb_box(mb, v3(xa - 0.1f, by + 2.8f, tz[t][0] - 0.1f), v3(xb + 0.1f, by + 3.0f, tz[t][1] + 0.1f), 0x8a1a12);
+            cbox(v3(xa, by, tz[t][0]), v3(xb, by + 3.0f, tz[t][1]));
+        }
     }
     for (int i = 0; i < (pu ? NPUSHOP : 10) && g_cxf && g_w->ngshop < MAX_GSHOP; i++) { /* (20-12: appended - two shops; World is zeroed per island) */
         int t = pu || i < 5 ? 0 : 1, j = t ? i - 5 : i;
-        f32 x = pu ? -14.5f + j * 5.8f : -14.0f + j * 7.0f, z = (tz[t][0] + tz[t][1]) * 0.5f, zf = tz[t][0] - 0.02f;
+        f32 x = pu ? -14.5f + j * 5.8f : t ? tj[j] : -14.0f + j * 7.0f, z = (tz[t][0] + tz[t][1]) * 0.5f, zf = tz[t][0] - 0.02f;
         /* a gold price sign on the table's front: a coin and the price */
         mb_box(mb, v3(-x - 1.9f, by + 0.6f, zf - 0.12f), v3(-x + 1.9f, by + 2.4f, zf), 0x1c1c22);
         mb_box(mb, v3(-x + 0.4f, by + 0.9f, zf - 0.2f), v3(-x + 1.6f, by + 2.1f, zf - 0.12f), 0xF2CD37); /* (read from -z: x mirrored) */
@@ -2698,7 +2754,38 @@ static void dj_sign_text(MeshBuilder *mb, const char *t, f32 y0, f32 zf, int fro
         cx += gw + 1;
     }
 }
+/* the mountainside right behind the hall and round its back corners: the heightfield's 6-wide cells cannot stand up straight against a
+ * wall (there was a deep notch one fell into and could not get out of), so the slope's own curve is built up to it here */
+static void dj_bank(MeshBuilder *mb) {
+    const f32 S = 3.0f, ZW = DJ_Z0 - 1.0f, XW = DJ_HX + 1.0f;
+    for (int i = 0; i < 26; i++)
+        for (int j = 0; j < 11; j++) {
+            f32 x0 = -39.0f + i * S, x1 = x0 + S, z0 = ZW - 21.0f + j * S, z1 = z0 + S;
+            if (z1 > ZW + 0.01f && x1 > -XW && x0 < XW) { /* (beside the hall only: no rock inside it) */
+                if (x0 < -XW) x1 = -XW;
+                else if (x1 > XW) x0 = XW;
+                else continue;
+            }
+            f32 cx[4] = {x0, x0, x1, x1}, cz[4] = {z0, z1, z1, z0}, uv[8];
+            Vec3 p[4];
+            u32 col[4];
+            for (int k = 0; k < 4; k++) {
+                f32 lx = g_dj_lx + g_dj_fz * cx[k] + g_dj_fx * cz[k], lz = g_dj_lz - g_dj_fx * cx[k] + g_dj_fz * cz[k];
+                int rim = (cx[k] < -38.9f || cx[k] > 38.9f || cz[k] < ZW - 20.9f || cz[k] > ZW + 11.9f);
+                f32 h = natural_height(lx, lz), e = 1.0f;
+                p[k] = v3(cx[k], h + (rim ? -0.6f : 0.12f), cz[k]); /* (its edge goes down into the ground) */
+                Vec3 n = v3_norm(v3(natural_height(lx - e, lz) - natural_height(lx + e, lz), 2.0f * e, natural_height(lx, lz - e) - natural_height(lx, lz + e)));
+                col[k] = mul_rgb(shade_rgb(n, h, 1.0f), 150, 130, 120);
+                uv[k * 2] = (lx + lz) / 20.0f, uv[k * 2 + 1] = -h / 14.0f;
+            }
+            mb_texture(mb, t_rock);
+            mb_quad4(mb, p, uv, col);
+            mb_texture(mb, 0);
+            cquad(p[0], p[1], p[2], p[3], S_ROAD);
+        }
+}
 static void dj_club(MeshBuilder *mb) {
+    dj_bank(mb);
     const f32 X = DJ_HX, Z0 = DJ_Z0, Z1 = DJ_Z1, H = DJ_H, T = 0.8f;
     const u32 wall = 0x231a33, pink = 0xff40c0, cyan = 0x40e0ff, yel = 0xffe040;
     f32 by = g_by;
@@ -2963,7 +3050,7 @@ static void octan_workshop(MeshBuilder *mb, const Mat4 *xf) {
 }
 
 /* 16-12: houses taken away (world x, z of the building) - by the harbour, so the ships and the harbour are seen */
-static const f32 k_house_gone[][2] = {{-2167.0f, 66.0f}, {-2152.0f, 118.0f}, /* 16-12: for the car park house (parkhouse.c) and the town tower's new place: */
+static const f32 k_house_gone[][2] = {{-1405.0f, 237.0f}, /* (the café by the beach path; footpaths) */ {-2167.0f, 66.0f}, {-2152.0f, 118.0f}, /* 16-12: for the car park house (parkhouse.c) and the town tower's new place: */
                                       {-1836.0f, 34.0f}, {-1748.0f, 43.0f}, {-1755.0f, 93.0f}, {-1819.0f, 166.0f},
                                       {-1807.0f, 117.0f}, /* (16-12: the town tower's first house - the tower moved on to ~(-1893, 10)) */
                                       {-2025.0f, 308.0f}}; /* (19-12 (3): a shop half in the hillside, in the way) */
@@ -2972,7 +3059,7 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
     g_bld_what = "";
     int lit = kind == 1 || kind == 4 || kind == 10 || kind == 13 || kind == 16 || kind == 19 || kind == 21 || kind == 22 || kind == 24 || kind == 25 || kind == 2;
     /* (22-12: a lamp over the door at night - shops and the town's special houses; kind 2's plain houses and the like turn it off) */
-    int gone = 0, cv0 = g_ncv, ct0 = g_nct, np0 = g_w->nposts, nl0 = g_w->nlamps;
+    int gone = 0, cv0 = g_ncv, ct0 = g_nct, np0 = g_w->nposts, nl0 = g_w->nlamps, ni0 = g_w->ninst, nb0 = g_w->nbrk;
     for (int k = 0; k < (int)(sizeof k_house_gone / sizeof *k_house_gone); k++)
         gone |= fabsf(g_ic.x + lx - k_house_gone[k][0]) < 3.0f && fabsf(g_ic.z + lz - k_house_gone[k][1]) < 3.0f;
     f32 base = isl_h(lx, lz);
@@ -3101,6 +3188,12 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
             g_bld_what = "taco stand";
             break;
         }
+        if (fabsf(lx - g_fish_lx) < 1.0f && fabsf(lz - g_fish_lz) < 1.0f) { /* the ROTTEN FISH stand (the house's own 3 rnd()) */
+            rnd(), rnd(), rnd();
+            fish_stand(&mb);
+            g_bld_what = "fish stand";
+            break;
+        }
         if (fabsf(lx - g_radio_lx) < 1.0f && fabsf(lz - g_radio_lz) < 1.0f) { /* 16-12: Radio Bricks (the house's own 3 rnd()) */
             int fl = 1 + (int)(rnd() % 3);
             u32 rgb = T->wall_rgb[rnd() % 3];
@@ -3225,7 +3318,7 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
     g_cxf = NULL;
     Model *m = mb_finish(&mb, "building");
     if (gone) { /* (built as usual - the same rnd() drawn, the rest of the island stays as it was - then nothing of it kept) */
-        g_ncv = cv0, g_nct = ct0, g_w->nposts = np0, g_w->nlamps = nl0;
+        g_ncv = cv0, g_nct = ct0, g_w->nposts = np0, g_w->nlamps = nl0, g_w->ninst = ni0, g_w->nbrk = nb0;
         if (plat_getenv("BRW_SITES")) LOG("house at %.0f %.0f taken away", p.x, p.z);
         g_by = CURB;
         return;
@@ -3304,6 +3397,7 @@ static void footpath(MeshBuilder *mb, Vec3 o, f32 ax, f32 az, f32 bx, f32 bz) {
     if (g_nfp >= 64) return;
     g_fp[g_nfp].ax = ax; g_fp[g_nfp].az = az; g_fp[g_nfp].bx = bx; g_fp[g_nfp].bz = bz; g_nfp++;
     f32 dx = bx - ax, dz = bz - az, len = sqrtf(dx * dx + dz * dz);
+    if (plat_getenv("BRW_SITES")) LOG("footpath: %.0f %.0f to %.0f %.0f", g_ic.x + ax, g_ic.z + az, g_ic.x + bx, g_ic.z + bz);
     if (len < 1.0f) return;
     f32 ux = dx / len, uz = dz / len, sx = -uz * FP_HW, sz = ux * FP_HW;
     int n = (int)(len / 4.0f) + 1;
@@ -3373,7 +3467,10 @@ static void footpaths(const Site *s, int ns, f32 cx, f32 cz, f32 R) {
         f32 ax, az, bx, bz;
         EDGE_OF(bj, s[idx[bi]].x, s[idx[bi]].z, ax, az);
         EDGE_OF(bi, s[idx[bj]].x, s[idx[bj]].z, bx, bz);
-        footpath(&mb, o, ax, az, bx, bz);
+        if (fabsf(g_ic.x + s[idx[bj]].x + 1405.0f) < 3.0f && fabsf(g_ic.z + s[idx[bj]].z - 237.0f) < 3.0f) ax = -1436.3f - g_ic.x, az = 213.0f - g_ic.z; /* (that café is gone: from the
+                                                                                                                                      * beach path instead, k_bpath) */
+        if ((bx - ax) * (bx - ax) + (bz - az) * (bz - az) > 30.0f * 30.0f) footpath(&mb, o, ax, az, bx, bz);
+        else if (g_nfp < 64) g_fp[g_nfp].ax = ax, g_fp[g_nfp].az = az, g_fp[g_nfp].bx = bx, g_fp[g_nfp].bz = bz, g_nfp++; /* (houses this close: a stump on the grass that leads nowhere - only kept clear) */
         joined[bi] = 1;
     }
     #undef EDGE_OF
@@ -3455,10 +3552,80 @@ static void coast_walk(const Site *s, int ns) {
         }
     }
     if (g_w->walk_brk && g_w->nwalk) g_w->walk_brk[g_w->nwalk - 1] = 1;
+    int e = g_ncw - 1; /* its end in the east: on to the nearest road's pavement */
+    while (e > 0 && g_cw[e].y < -999.0f) e--;
+    int rs = -1;
+    f32 bd = 110.0f * 110.0f;
+    for (int p = 0; p < g_npath; p++) {
+        f32 dx = g_path[p].x - g_cw[e].x, dz = g_path[p].z - g_cw[e].z, d = dx * dx + dz * dz;
+        if (d >= bd || g_path[p].tunnel || g_path[p].board) continue;
+        int free_way = 1;
+        for (f32 t = 0.1f; t < 0.95f && free_way; t += 0.1f) free_way = !cw_blocked(s, ns, g_cw[e].x + dx * t, g_cw[e].z + dz * t);
+        if (free_way) bd = d, rs = p;
+    }
+    if (rs >= 0 && bd > ROAD_HW * ROAD_HW) {
+        f32 l = sqrtf(bd), ux = (g_path[rs].x - g_cw[e].x) / l, uz = (g_path[rs].z - g_cw[e].z) / l, len = l - ROAD_LANE - ROAD_WALK * 0.5f;
+        int steps = (int)(len / 4.0f) + 1;
+        if (g_w->walk && g_w->walk_brk && g_w->nwalk + steps + 2 < MAX_WALK) {
+            if (g_w->nwalk && e == g_ncw - 1) g_w->walk_brk[g_w->nwalk - 1] = 0;
+            for (int k = 0; k <= steps; k++) {
+                f32 x = g_cw[e].x + ux * len * k / steps, z = g_cw[e].z + uz * len * k / steps;
+                g_w->walk[g_w->nwalk] = v3(g_ic.x + x, isl_h(x, z) + 0.3f, g_ic.z + z);
+                g_w->walk_brk[g_w->nwalk++] = k == steps;
+            }
+        }
+        len = l - ROAD_HW + 0.5f; /* (the cobbles: to the pavement's edge) */
+        for (int k = 0; k < steps; k++)
+            cw_quad(&mb, o, g_cw[e].x + ux * len * k / steps, g_cw[e].z + uz * len * k / steps, g_cw[e].x + ux * len * (k + 1) / steps, g_cw[e].z + uz * len * (k + 1) / steps, CW_HW, fmodf(k * len / steps / 4.0f, 8.0f));
+        if (plat_getenv("BRW_SITES")) LOG("coast promenade: its end %.0f %.0f joined to the road at %.0f %.0f", g_ic.x + g_cw[e].x, g_ic.z + g_cw[e].z, g_ic.x + g_path[rs].x, g_ic.z + g_path[rs].z);
+    }
     Model *m = mb_finish(&mb, "coast promenade");
     if (m) add_inst(m, m4_translate(v3(g_ic.x + o.x, 0, g_ic.z + o.z)), v3(g_ic.x + o.x, 4.0f, g_ic.z + o.z), 700.0f);
     if (plat_getenv("BRW_SITES")) LOG("coast promenade: %d points, %d pieces, %d lane points, from %.0f %.0f to %.0f %.0f", g_ncw, quads, lane,
                                       g_ic.x + g_cw[0].x, g_ic.z + g_cw[0].z, g_ic.x + g_cw[g_ncw - 1].x, g_ic.z + g_cw[g_ncw - 1].z);
+}
+/* k_bpath as one band of cobbles with a lane along it, its last point on the promenade */
+static void beach_path(void) {
+    Vec3 pt[160];
+    int n = 0;
+    f32 ex = k_bpath[N_BPATH - 1][0] - g_ic.x, ez = k_bpath[N_BPATH - 1][1] - g_ic.z, bd = 25.0f * 25.0f;
+    int e = -1;
+    for (int i = 0; i < g_ncw; i++) {
+        f32 dx = g_cw[i].x - ex, dz = g_cw[i].z - ez, d = dx * dx + dz * dz;
+        if (g_cw[i].y > -999.0f && d < bd) bd = d, e = i;
+    }
+    if (e >= 0) ex = g_cw[e].x, ez = g_cw[e].z;
+    for (int k = 0; k + 1 < N_BPATH; k++) {
+        f32 ax = k_bpath[k][0] - g_ic.x, az = k_bpath[k][1] - g_ic.z, bx = k + 2 < N_BPATH ? k_bpath[k + 1][0] - g_ic.x : ex, bz = k + 2 < N_BPATH ? k_bpath[k + 1][1] - g_ic.z : ez;
+        int m = (int)(sqrtf((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) / 4.0f) + 1;
+        for (int i = 0; i < m && n < 159; i++) pt[n++] = v3(ax + (bx - ax) * i / m, 0, az + (bz - az) * i / m);
+    }
+    pt[n++] = v3(ex, 0, ez);
+    MeshBuilder mb;
+    Vec3 o = pt[n / 2];
+    if (!mb_begin(&mb, g_a, 400.0f)) return;
+    mb_texture(&mb, t_cobble);
+    Vec3 l0 = o, r0 = o;
+    for (int i = 0; i < n; i++) {
+        Vec3 a = pt[MAX(i - 1, 0)], b = pt[MIN(i + 1, n - 1)], d = v3_norm(v3_sub(b, a));
+        f32 sx = -d.z * CW_HW, sz = d.x * CW_HW, x = pt[i].x, z = pt[i].z;
+        Vec3 l = v3(x - sx - o.x, isl_h(x - sx, z - sz) + 0.18f, z - sz - o.z), r = v3(x + sx - o.x, isl_h(x + sx, z + sz) + 0.18f, z + sz - o.z);
+        if (i > 0 && road_dist(x, z) > ROAD_HW - 3.0f) {
+            f32 v = (f32)((i - 1) & 7), uv[8] = {0, v, 0, v + 1, CW_HW / 2.2f, v + 1, CW_HW / 2.2f, v}, ub[8] = {uv[6], uv[7], uv[4], uv[5], uv[2], uv[3], uv[0], uv[1]};
+            u32 c4[4] = {0xd8d4c8, 0xd8d4c8, 0xd8d4c8, 0xd8d4c8};
+            Vec3 q[4] = {l0, l, r, r0}, qb[4] = {r0, r, l, l0};
+            mb_quad4(&mb, q, uv, c4), mb_quad4(&mb, qb, ub, c4);
+        }
+        l0 = l, r0 = r;
+        if (g_w->walk && g_w->walk_brk && g_w->nwalk + 2 < MAX_WALK) {
+            g_w->walk[g_w->nwalk] = v3(g_ic.x + x, isl_h(x, z) + 0.3f, g_ic.z + z);
+            g_w->walk_brk[g_w->nwalk++] = i == n - 1;
+        }
+    }
+    footpath(&mb, o, k_bpath2[0][0] - g_ic.x, k_bpath2[0][1] - g_ic.z, k_bpath2[1][0] - g_ic.x, k_bpath2[1][1] - g_ic.z);
+    Model *m = mb_finish(&mb, "beach path");
+    if (m) add_inst(m, m4_translate(v3(g_ic.x + o.x, 0, g_ic.z + o.z)), v3(g_ic.x + o.x, 7.0f, g_ic.z + o.z), 170.0f);
+    if (plat_getenv("BRW_SITES")) LOG("beach path: %d points, ends on the promenade at %.0f %.0f", n, g_ic.x + ex, g_ic.z + ez);
 }
 /* the footpaths (and lanes) that end near the promenade (dead ends: no other lane's point near) joined to it by a short cobbled path */
 static void coast_links(void) {

@@ -457,6 +457,16 @@ int partsheet_run(GameCtx *g, const char *dir) {
             shoot_row(dir, i < 2 ? bb[i].name : bf[i & 1].name, n++, row, 1, 3.2f, 9.0f);
         }
     }
+    if (head) { /* the simpleton's face, normal + blink (last: the IDs above stay the same) */
+        for (int b = 0; b < 2; b++) {
+            row[b] = base;
+            row[b].own_tex = 0;
+            actor_set_head(&row[b], head, "lh");
+            row[b].head_tex[0] = row[b].head_tex[1] = peds_derp_face(b);
+            pose_still(&row[b], (0.5f - b) * 2.3f);
+        }
+        shoot_row(dir, "own_heads__simpleton_dribbling", n++, row, 2, 4.7f, 10.5f);
+    }
     LOG("partsheet: %d pictures in %s", n, dir);
     return 0;
 }

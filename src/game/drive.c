@@ -58,6 +58,7 @@
 #include "volcano.h"
 #include "foley.h"
 #include "giga.h"
+#include "rescue.h"
 #include "portal.h"
 #include "icons.h"
 #include "worldcheck.h"
@@ -68,6 +69,8 @@
 #include "zombie.h"
 #include "outbreak.h"
 #include "taco.h"
+#include "fish.h"
+#include "noob.h"
 #include "shopping.h"
 #include "race.h"
 #include "gunn.h"
@@ -493,7 +496,7 @@ static void enter_or_exit(Traffic *t, const World *w, Peds *ps) {
         if (tc->amb) ambulance_hijacked(ps, t, ti, v3_add(tc->pos, v3_scale(side, 3.0f))); /* 19-12: its white driver jumps out */
         else if (tc->tank) military_hijacked(ps, t, ti, v3_add(tc->pos, v3_scale(side, 6.0f)));
         else if (tc->gov) governor_hijacked(ps, t, ti, v3_add(tc->pos, v3_scale(side, 3.0f))); /* 22-12: the governor jumps out, pistol out */
-        else peds_eject(ps, v3_add(tc->pos, v3_scale(side, 3.0f)), side, traffic_driver(t, ti));
+        else if (tc->eaten_t <= 0 && !tc->resc) peds_eject(ps, v3_add(tc->pos, v3_scale(side, 3.0f)), side, traffic_driver(t, ti)); /* (nobody in it) */
         tc->active = 0;
         G.in_car = 1;
     }
@@ -817,7 +820,7 @@ int drive_run(GameCtx *g) {
                 }
             }
         X.cr_t = 8.0f;
-        static const char *vg_name[VG_COUNT] = {"pir", "isl", "adm", "kng", "skl", "spc", "kni", "bas", "str", "mys", "shp", "dem", "pol", "bmb", "rob", "hex", "skd", "gun", "bcm", "bcf", "zom"};
+        static const char *vg_name[VG_COUNT] = {"pir", "isl", "adm", "kng", "skl", "spc", "kni", "bas", "str", "mys", "shp", "dem", "pol", "bmb", "rob", "hex", "skd", "gun", "bcm", "bcf", "zom", "nob"};
         /* round 69e: the spoken lines stream (voicebank.h): one line per set now, the rest while playing */
 #if defined(__3DS__) && !defined(BRW_N3DS)
         vb_init(a, g->root, 2560u << 10); /* (16-12: 3.5 MB -> 2.5 MB: room for the island) */
@@ -893,7 +896,7 @@ int drive_run(GameCtx *g) {
         X.mrc = vb_set("voices_tts/mrc_%d.bra", 32), X.nmrc = vb_count(X.mrc);
         X.ocb[0] = vb_set("voices_tts/ocbhi_%d.bra", 8), X.ocb[1] = vb_set("voices_tts/ocbin_%d.bra", 8);
         X.ocb[2] = vb_set("voices_tts/ocbgold_%d.bra", 8), X.ocb[3] = vb_set("voices_tts/ocbdone_%d.bra", 8);
-        X.apa[0] = vb_set("voices_tts/apahi_%d.bra", 8), X.apa[1] = vb_set("voices_tts/apain_%d.bra", 8); /* the painter who lets one draw */
+        X.apa[0] = vb_set("voices_tts/apahi_%d.bra", 8), X.apa[1] = vb_set("voices_tts/oplin_%d.bra", 8); /* the painter who lets one draw */
         X.apa[2] = vb_set("voices_tts/apagold_%d.bra", 8), X.apa[3] = vb_set("voices_tts/apadone_%d.bra", 8);
         X.opl[0] = vb_set("voices_tts/oplhi_%d.bra", 8), X.opl[1] = vb_set("voices_tts/oplin_%d.bra", 8); /* 16-12: the number plate man */
         X.opl[2] = vb_set("voices_tts/oplgold_%d.bra", 8), X.opl[3] = vb_set("voices_tts/opldone_%d.bra", 8);
@@ -926,7 +929,7 @@ int drive_run(GameCtx *g) {
     burger_init(a); /* 16-12: MC PIRAT */
     MEMMAP("burger_init");
     toilet_init(a); /* 16-12: the public toilet */
-    zombie_init(), outbreak_init(), taco_init(a, g->root), shopping_init();
+    zombie_init(), outbreak_init(), rescue_init(), taco_init(a, g->root), fish_init(a, g->root), noob_init(a, g->root), shopping_init();
     MEMMAP("toilet_init");
     gym_init(a); /* 18-12: PIRATFITNESS */
     MEMMAP("gym_init");
@@ -2023,6 +2026,9 @@ int drive_run(GameCtx *g) {
         } else if ((in.pressed & BTN_X) && !G.in_car && have_hero && taco_near(w, G.hero.pos)) {
             taco_buy(&ctx);
             in.pressed &= ~BTN_X;
+        } else if ((in.pressed & BTN_X) && !G.in_car && have_hero && fish_near(w, G.hero.pos)) {
+            fish_buy(&ctx);
+            in.pressed &= ~BTN_X;
         } else if ((in.pressed & BTN_X) && !G.in_car && have_hero && gym_near(w, G.hero.pos) >= 0) { /* 18-12: PIRATFITNESS */
             gym_start(&ctx, &G.hero, gym_near(w, G.hero.pos));
             in.pressed &= ~BTN_X;
@@ -2112,7 +2118,9 @@ int drive_run(GameCtx *g) {
             statue_update(&ctx, dt); /* 20-12: the gold statue */
             zombie_update(&ctx, dt);
             taco_update(&ctx, dt);
+            fish_update(&ctx, dt);
             shopping_update(&ctx, dt);
+            noob_update(&ctx, dt);
             bosswait_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
             chief_update(&ctx, dt); /* 19-12: the islanders' chief (after 15 minutes, then every 35) */
@@ -2943,6 +2951,7 @@ int drive_run(GameCtx *g) {
         governor_update(&ctx, wdt); /* 22-12 */
         military_update(&ctx, wdt);
         outbreak_update(&ctx, wdt);
+        rescue_update(&ctx, wdt);
         { /* Redbeard at the wheel of the tank: its gun */
             static int was;
             int tank = G.in_car && !G.heli && military_is_tank(G.vis), free_fire = plat_ctrl() == CTRL_KEYBOARD || plat_ctrl() == CTRL_NUNCHUK || plat_ctrl() == CTRL_REMOTE;
@@ -4161,6 +4170,7 @@ int drive_run(GameCtx *g) {
         military_draw(&ctx); /* the tank's shells */
         goblin_draw(&ctx);
         taco_draw(&ctx);
+        fish_draw(&ctx);
         shopping_draw(&ctx);
         if (G.in_car && !G.heli && governor_is_car(G.vis)) governor_car_glow(G.car.pos, (f32)ctx.now, governor_is_car(G.vis) == 2);
         for (int k = 0; k < G.nparked; k++)
@@ -4290,6 +4300,7 @@ int drive_run(GameCtx *g) {
             actor_draw_tilted(&G.hero, (1.6f - G.fling_t) * 9.0f, 0.8f); /* 17-12: thrown by Basil-Brine - tumbling head over heels */
         } else {
             taco_pose(&G.hero);
+            fish_pose(&G.hero);
             burger_pose(&G.hero); /* (16-12: as wide as the burgers made him, the arm up while he eats) */
             const char *capf = TESTENV("BRW_CAPHERO"); /* 20-12 (test): Redbeard's triangles to a file (the gold statue) */
             if (capf && frame_no == 100) r_capture(capf);
@@ -4302,6 +4313,7 @@ int drive_run(GameCtx *g) {
         cmb.fx_at = G.in_car ? G.car.pos : G.hero.pos; /* power-up effects follow him into the car (and out again) */
         cmb.fx_sc = G.in_car ? 2.4f * (G.car.scale > 1.0f ? G.car.scale : 1.0f) : 1.0f;
         combat_draw(&cmb, &G.hero, !G.in_car && have_hero && !G.swimming && G.hero.swim < 0.05f && !turret_manned() && !toilet_active() && !gym_active(), &peds, (f32)now);
+        noob_draw(&ctx);
         gunn_draw(&ctx); /* 22-12: Ben Gunn's cheese in the air, the puddles */
         if (G.ice_t > 0) { /* frozen: the block melts away at the end */
             f32 k = MIN(1.0f, G.ice_t / 0.35f);
@@ -4417,6 +4429,7 @@ int drive_run(GameCtx *g) {
         shadow_beam(&ctx); /* 17-12: a tall red beam up through him (seen from far, fades out near) */
         brine_glow(&ctx); /* 17-12: Basil-Brine's eyes, his fire ring's glow, his purple beam */
         zombie_glow(&ctx);
+        rescue_glow(&ctx);
         mutant_glow(&ctx); /* 19-12: the mutant's green glow */
         race_draw(&ctx); /* 20-12: the racers, the gates, the medals */
         statue_glow(&ctx);
@@ -4492,6 +4505,8 @@ int drive_run(GameCtx *g) {
                     hint = "[ZOMBIE][X] THE SHOP IS SHUT: THE SELLER IS A ZOMBIE";
                 else if (taco_near(w, G.hero.pos))
                     hint = "[TACO][FIRE] PRESS {X}: EAT A SPICY TACO (FREE)";
+                else if (fish_near(w, G.hero.pos))
+                    hint = "[FISH] PRESS {X}: EAT A ROTTEN FISH (FREE)";
                 else if (trophies_near_cage(w, G.hero.pos) >= 0)
                     hint = "[PIRATE] PRESS {X} TO FREE THE PIRATE";
                 else if ((safe_text = safe_hint(&ctx)))
@@ -4605,6 +4620,7 @@ int drive_run(GameCtx *g) {
                 f32 d2 = v3_dot(dd, dd);
                 f32 hpr = pd->mob ? 80.0f : HPBAR_R, hbs = pd->mob ? (pd->big ? 2.4f : 1.7f) : 1.0f; /* 19-12: the dungeon's enemies - seen from
                                                                                     * across the room, bigger: every hit shows */
+                if (giga_active() && (pd->shadow || pd->army)) hpr = giga_far(hpr), hbs = 2.6f; /* (he hits them from high above: over the boss too) */
                 if (d2 > hpr * hpr) continue;
                 const f32 *m = vp.m;
                 f32 cx = m[0] * hp_at.x + m[4] * hp_at.y + m[8] * hp_at.z + m[12], cy = m[1] * hp_at.x + m[5] * hp_at.y + m[9] * hp_at.z + m[13];

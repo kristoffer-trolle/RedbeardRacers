@@ -1,5 +1,6 @@
 /* The knights' army (see army.h) */
 #include "army.h"
+#include "giga.h"
 #include "../platform/platform.h"
 #include "../render/render.h"
 #include "icons.h"
@@ -165,7 +166,7 @@ void army_update(Play *p, f32 dt) {
 }
 
 void army_hud(const Play *p, int sw, int sh, f32 sc) {
-    if (!R.on || !R.figs || v3_dist_xz(R.c, p->me) > 110.0f) return;
+    if (!R.on || (!R.figs && !giga_active()) || v3_dist_xz(R.c, p->me) > giga_far(110.0f)) return;
     /* how many are left: a row of little shields under the top of the screen */
     f32 w = 7.0f * sc, x = (sw - ARMY_N * w) * 0.5f, y = 40.0f * sc;
     for (int k = 0; k < ARMY_N; k++)

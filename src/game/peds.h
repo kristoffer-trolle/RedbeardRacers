@@ -16,15 +16,23 @@
 
 #define MAX_STREET 28 /* recycled pedestrians on the pavements */
 #define MERC_MAX 2 /* pirate soldiers at a time (round 62: before 5) */
-#define MAX_PEDS 64   /* + people at posts */
-#define MAX_PED_KINDS 104
+#define POST_END 64   /* + people at posts */
+#if defined(__3DS__) || defined(GEKKO)
+#define ZOMBIE_SLOTS 0
+#elif defined(__ANDROID__)
+#define ZOMBIE_SLOTS 12 /* + zombies only (zombie.c): a machine that can draw more of them at once */
+#else
+#define ZOMBIE_SLOTS 36
+#endif
+#define MAX_PEDS (POST_END + ZOMBIE_SLOTS)
+#define MAX_PED_KINDS 112
 #define MAX_PED_EVENTS 64
 #define GROUP_PIRATES 12 /* post group of the friendly pirates at the base */
 #define GROUP_BLACKTRON 20 /* round 58: Blacktron's guards in the Ice Planet's cave */
 
 enum { PED_WALK, PED_FLY, PED_LIE, PED_DEAD };
 /* voice groups (tools/tts/make_lines.py): what a figure says depends on who it is */
-enum { VG_PIR, VG_ISL, VG_ADM, VG_KNG, VG_SKL, VG_RUM, VG_RID, VG_BAS, VG_STR, VG_MYS, VG_SHP, VG_DEM, VG_POL, VG_BMB, VG_ROB, VG_HEX, VG_SKD, VG_GUN, VG_BCM, VG_BCF, VG_ZOM, VG_COUNT }; /* (round 69: Robin Hood's men, the witch) */
+enum { VG_PIR, VG_ISL, VG_ADM, VG_KNG, VG_SKL, VG_RUM, VG_RID, VG_BAS, VG_STR, VG_MYS, VG_SHP, VG_DEM, VG_POL, VG_BMB, VG_ROB, VG_HEX, VG_SKD, VG_GUN, VG_BCM, VG_BCF, VG_ZOM, VG_NOOB, VG_COUNT }; /* (round 69: Robin Hood's men, the witch) */
 enum { PEV_HURT, PEV_DIE, PEV_SHOT, PEV_DROP, PEV_FLEE, PEV_COIN, PEV_SHOUT, PEV_PUNCH, PEV_RELOAD, PEV_CHANT, PEV_STAB, PEV_BONK, PEV_HURRA, PEV_BOOM, PEV_CONVERT, PEV_SLIME };
 
 typedef struct {
@@ -124,6 +132,7 @@ typedef struct {
                 * 17-12: 2 = Basil-Brine (brine.c) - the same boss rules (never recycled, drowned, revived; a hit takes at most
                 * SHADOW_MAX_HIT ...), his own mind (brine_walk) */
     f32 stun_t; /* 20-12 (no more lying down after every hit): a short stagger - arms flung up, pushed back a little */
+    u8 noob;    /* noob.c: clumsy, storms into people and things, one at a time */
     u8 goblin;  /* 20-12: the treasure goblin (goblin.c): 1 = pottering about, 2 = running away (gob_t s so far) */
     f32 gob_t;
     u8 hunt;    /* a soldier (cop 2): the zombie he is after, + 1 (outbreak.c) */
@@ -134,12 +143,14 @@ typedef struct {
     int zfoe;   /* who it is after: ped index + 1, -1 = Redbeard, 0 = nobody */
     f32 zlook_t, zbite_t;
     Vec3 zgoal; u8 zgoal_on; /* somewhere to go when there is nobody (zombie.c: a car standing still) */
+    f32 sick_t, spew_t, imm_t; /* fish.c: a rotten fish (or the sight of what is left of one) in him - this long yet, till the next time, then nothing for a while */
     f32 taco_t, fart_t; /* taco.c: a spicy taco in him - this long yet, the next flame */
     u8 tq;      /* taco.c, shopping.c: a customer: walks to `goal`, faces goal_yaw */
     u8 buy;     /* shopping.c: what he bought (BUY_*) and still feels ... */
     f32 buy_t, buy_k, buy_pace; /* ... this long yet; how much of it shows (0-1); his own pace */
     u8 dress; /* the figure slot of the clothes he bought (peds_dress), 0: his own */
-    u8 hothead; /* bought a gun: HOTHEAD_K times as quick to pick a fight and to shoot */
+    u8 hothead; /* bought a gun: HOTHEAD_K times as quick to shoot, picks fights and goes for people (shopping.c) */
+    u8 bait;    /* one of the crew that comes for the zombies (rescue.c): the zombies win, and he becomes one of them */
     u8 burn_npc; /* set on fire by somebody else than Redbeard */
     u8 charge;  /* 17-12: Basil-Brine is charging his fire ring (brine.c sets it): stands still, arms up, shaking */
     f32 lazy_dt; /* 18-12 (speed): time not yet updated - far-off walkers are updated every 2nd / 4th frame with the time saved */
@@ -275,7 +286,7 @@ void peds_outfit_wear(Actor *hero, const u8 sel[OUT_ROWS]); /* dresses him (his 
 /* disguises: hat, top and trousers of one gang = that gang leaves him alone (Ped.pal) until he hurts one of them */
 enum { BUY_NONE, BUY_JUMP, BUY_SPEED, BUY_METAL, BUY_GIANT, BUY_FAT, BUY_STRONG, BUY_CLOTHES, BUY_TORNADO, BUY_COUNT };
 int peds_dress(Peds *ps, int i, int colour); /* new clothes from every row of the clothes shop, colour: a car paint for all of him (0: none) */
-#define HOTHEAD_K 1.5f
+#define HOTHEAD_K 2.0f
 int peds_hero_inside(void); /* he is in a shop (under a roof or in its menu) */
 void peds_set_giant(Peds *ps, int i, int on);
 void peds_bump(Peds *ps, int by, int k, Vec3 dir, f32 push); /* k is run into / jumped on by `by` */
@@ -335,8 +346,11 @@ int peds_spawn_zombie(Peds *ps, Vec3 p, f32 yaw, f32 rise); /* rise: seconds it 
 int peds_zombie_eyes(const Peds *ps, int i, Vec3 eye[2]);
 int peds_shop_shut(const Peds *ps, const World *w, Vec3 p); /* 1: p is in / at a shop whose seller has become a zombie */
 void peds_spit_fire(Peds *ps, Vec3 a, Vec3 b, int by); /* everyone (not his pirates, not the sellers) along a flame from a to b catches fire; by: ped index, -1 = Redbeard */
+int peds_marcher(const Peds *ps, int i); /* an activist in a march (not its leader), nothing going on */
+int peds_ordinary(const Peds *ps, int i); /* one of the passers-by, whatever he is doing: also running away, on the ground, marching */
 int peds_calm_walker(const Peds *ps, int i); /* an ordinary pedestrian on his way somewhere, nothing going on */
 u32 peds_zombie_face(int blink);
+int peds_spawn_noob(Peds *ps, const World *w, Vec3 hero); /* Ped.noob, on the pavement near Redbeard, coming his way; -1: no room */
 int peds_spawn_goblin(Peds *ps, Vec3 p, f32 yaw); /* 20-12: Ped.goblin (goblin.c); -1: no room */
 #define GOBLIN_HP 9 /* pistol shots */
 #define GOBLIN_FLEE 10.0f /* s of running away, then gone in a puff of magic */
@@ -351,6 +365,7 @@ void peds_clear_mobs(Peds *ps); /* all mobs and guides gone (and the dead near t
 int peds_spawn_nursery(Peds *ps, int kind, Vec3 p, f32 yaw); /* 19-12: 0 a child of Redbeard's, 1 the pedagogue; slot or -1 */
 void peds_clear_nursery(Peds *ps);
 u32 peds_baby_face(int blink);
+u32 peds_derp_face(int blink); /* the simpleton: square eyes that look each their own way, an open mouth, dribbling */
 int peds_spawn_army(Peds *ps, Vec3 p, f32 yaw, int hp, int kind); /* 16-12: a knight of the army (kind 0..: which knight figure, -1: the king, bigger); slot or -1 */
 void peds_showcase(Peds *ps, Vec3 p, f32 yaw); /* 21-12, test BRW_SHOWCASE: spear + shields in a row */
 int peds_voice(const Peds *ps, int i, int *angry); /* which voice group speaks for pedestrian i, and whether it is in a fighting mood */
@@ -371,6 +386,7 @@ int peds_spawn_soldier(Peds *ps, Vec3 p, f32 yaw, int hp); /* the military (mili
 int peds_spawn_bomber(Peds *ps, Vec3 road, f32 road_yaw, f32 side); /* 20-12: the race's dynamite activist on the road (slot or -1) */
 void peds_bomber_blow(Peds *ps, int i);   /* 20-12: he blows up where he is (a racer drove into him) */
 int peds_spawn_amb_driver(Peds *ps, Vec3 p, f32 yaw); /* 16-12: the ambulance's driver (white shirt, white trousers), seated */
+int peds_spawn_bait(Peds *ps, Vec3 p, f32 yaw, int police); /* rescue.c: an ambulance man / an officer against the zombies */
 int peds_spawn_medic(Peds *ps, Vec3 p, f32 yaw);           /* 16-12: an ambulance man (-1: no figure / no slot) */
 int peds_revive(Peds *ps, const World *w, int c);          /* 16-12: corpse c up on his feet again (the ped index, -1: no slot) */
 /* a pirate let out of a cage at p: says thanks and runs home to the base (goes when he gets there) - slot or -1 */

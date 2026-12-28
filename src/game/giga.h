@@ -16,7 +16,8 @@
 void giga_init(void);
 int giga_near(const World *w, Vec3 p);                    /* at the cauldron (on foot) */
 int giga_buy(Play *p);                                    /* X at the cauldron: 1 = drunk */
-int giga_active(void);                                    /* giga (growing, big or shrinking) */
+int giga_active(void);
+f32 giga_far(f32 r); /* how far off he sees a boss's health: r, much further while he is giga (a step is 60, he looks down on it all) */                                    /* giga (growing, big or shrinking) */
 f32 giga_scale(void);                                     /* his size now (1 = normal) */
 void giga_move(Play *p, f32 mx, f32 mz, int run, f32 dt); /* instead of the normal walking while giga */
 void giga_update(Play *p, f32 dt);                        /* the time, the stomping, the laughing (after combat) */

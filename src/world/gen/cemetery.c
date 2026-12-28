@@ -215,6 +215,29 @@ static void cem_mausoleum(MeshBuilder *mb, f32 x, f32 z) { /* a little stone hou
     }
 }
 
+/* the road north of the cemetery: the sample its path goes to (-1: none) */
+static int cem_road(void) {
+    f32 gx = CEM_X, gz = CEM_Z - CEM_HZ, bd = 230.0f * 230.0f;
+    int b = -1;
+    for (int p = 0; p < g_npath; p++) {
+        f32 dx = g_ic.x + g_path[p].x - gx, dz = g_ic.z + g_path[p].z - gz, d = dx * dx + dz * dz;
+        if (!g_path[p].tunnel && !g_path[p].board && fabsf(dx) < 14.0f && dz < -10.0f && d < bd) bd = d, b = p; /* (straight north, between the houses) */
+    }
+    return b;
+}
+/* (before the ground is final) the bank between that road and the houses: a gentle slope where the path comes down */
+#define CEM_SLOPE 46.0f
+static void cem_grade(void) {
+    int b = cem_road();
+    if (b < 0) return;
+    f32 rx = g_path[b].x, rz = g_path[b].z, dx = CEM_X - g_ic.x - rx, dz = CEM_Z - CEM_HZ - g_ic.z - rz, l = sqrtf(dx * dx + dz * dz) + 1e-3f, r0 = ROAD_HW - 2.0f, r1 = ROAD_HW + CEM_SLOPE;
+    if (l < r1 + 10.0f) return;
+    dx /= l, dz /= l;
+    if (plat_getenv("BRW_SITES")) for (f32 t = 14.0f; t < r1 + 20.0f; t += 6.0f) LOG("cemetery slope: %.0f from the road %.1f high (road %.1f)", t, isl_h(rx + dx * t, rz + dz * t), g_path[b].h);
+    rx -= dz * 8.0f, rz += dx * 8.0f; /* (wider towards the gun shop: the petrol station's yard is on the other side) */
+    grade(rx + dx * r0, rz + dz * r0, rx + dx * r1, rz + dz * r1, 17.0f, 10.0f);
+}
+
 static void cemetery(void) {
     MeshBuilder mb;
     g_cem_r = 0x6d0b1u;
@@ -231,14 +254,10 @@ static void cemetery(void) {
         }
         memset(g_cem_path, 0, sizeof g_cem_path);
         { /* the north gate: a pavement to the road by the pirates' base; the east gate: to the promenade by the beach */
-            f32 gx = CEM_X, gz = CEM_Z - CEM_HZ, bd = 230.0f * 230.0f;
-            int b = -1;
-            for (int p = 0; p < g_npath; p++) {
-                f32 dx = g_ic.x + g_path[p].x - gx, dz = g_ic.z + g_path[p].z - gz, d = dx * dx + dz * dz;
-                if (!g_path[p].tunnel && !g_path[p].board && fabsf(dx) < 14.0f && dz < -10.0f && d < bd) bd = d, b = p; /* (straight north, between the houses) */
-            }
+            f32 gx = CEM_X, gz = CEM_Z - CEM_HZ, bd;
+            int b = cem_road();
             if (b >= 0) {
-                f32 l = sqrtf(bd), rx = g_ic.x + g_path[b].x, rz = g_ic.z + g_path[b].z, t = (ROAD_HW - 1.0f) / l;
+                f32 l = sqrtf(v3_dist2_xz(v3(g_ic.x + g_path[b].x, 0, g_ic.z + g_path[b].z), v3(gx, 0, gz))), rx = g_ic.x + g_path[b].x, rz = g_ic.z + g_path[b].z, t = (ROAD_HW - 1.0f) / l;
                 to[0] = v3(rx + (gx - rx) * t, 0, rz + (gz - rz) * t);
             }
             gx = CEM_X + CEM_HX, gz = CEM_Z, bd = 90.0f * 90.0f, b = -1;

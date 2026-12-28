@@ -309,6 +309,20 @@ static void flatten_dir(f32 cx, f32 cz, f32 fx, f32 fz, f32 hx, f32 zb, f32 zf, 
         }
 }
 
+/* a way up a bank: an even slope from a to b (island-local, their own heights), hw to each side, blended over `blend` */
+static void grade(f32 ax, f32 az, f32 bx, f32 bz, f32 hw, f32 blend) {
+    f32 dx = bx - ax, dz = bz - az, len = sqrtf(dx * dx + dz * dz) + 1e-3f, ha = isl_h(ax, az), hb = isl_h(bx, bz);
+    dx /= len, dz /= len;
+    for (int iz = 0; iz < ISL_N; iz++)
+        for (int ix = 0; ix < ISL_N; ix++) {
+            f32 vx = -ISL_HALF + ix * ISL_CELL - ax, vz = -ISL_HALF + iz * ISL_CELL - az, l = vx * dx + vz * dz, o = fabsf(vx * dz - vz * dx) - hw;
+            int k = hf_index(ix, iz);
+            if (l < 0 || l > len || o > blend || g_rd[k] < ROAD_HW + 0.5f || g_roof[k] || g_tcut[k]) continue;
+            f32 h = ha + (hb - ha) * smooth01(l / len);
+            g_hd[k] = h + (g_hd[k] - h) * smooth01(MAX(o, 0.0f) / blend);
+        }
+}
+
 static f32 isl_h(f32 lx, f32 lz) {
     HeightField f = {-ISL_HALF, -ISL_HALF, ISL_CELL, ISL_N, ISL_N, g_bch_old && g_hold ? g_hold : g_hd, NULL};
     return hf_get(&f, lx, lz);

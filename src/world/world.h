@@ -214,6 +214,7 @@ typedef struct {
     /* 16-12: the gun shop (a town house you walk into): weapons on display, walk up to one and press X to buy it */
     Vec3 gshop_p[MAX_GSHOP]; u8 gshop_wpn[MAX_GSHOP], gshop_price[MAX_GSHOP]; int ngshop; /* (20-12: two gun shops; 22-12: three + the power-ups) */
     Vec3 armor_p; int armor_on; /* 16-12: the armour smith outside the knights' castle - where you buy (in front of the anvil) */
+    Vec3 fish_p, fish_q; int fish_on; /* the ROTTEN FISH stand: the same (fish.c) */
     Vec3 taco_p, taco_q; int taco_on; /* the taco stand: where you buy, which way the queue goes from there (gen/buildings.c, taco.c) */
     f32 grave_hw[24]; /* half as wide as the stone is */
     Vec3 grave[24], cem_c; int ngrave; /* the cemetery: its headstones (foot, the front to -z), its middle (gen/cemetery.c) */

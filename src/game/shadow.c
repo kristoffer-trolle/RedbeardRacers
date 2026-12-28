@@ -443,7 +443,7 @@ void shadow_hud(const Play *p, int sw, int sh, f32 sc) {
     if (si < 0) return;
     const Ped *pd = &p->peds->p[si];
     Vec3 d = v3_sub(pd->a.pos, p->me);
-    if (d.x * d.x + d.z * d.z > 90.0f * 90.0f || fabsf(d.y) > 30.0f) return;
+    if (d.x * d.x + d.z * d.z > giga_far(90.0f) * giga_far(90.0f) || fabsf(d.y) > giga_far(30.0f)) return;
     f32 bw = MIN(sw * 0.4f, 200.0f * sc), bh = 6.0f * sc, x = (sw - bw) * 0.5f, y = 26.0f * sc;
     f32 k = CLAMP((f32)pd->hp / (f32)SHADOW_HP, 0.0f, 1.0f);
     icon_text_draw("[SKULL]", x - 14.0f * sc, y - 2.0f * sc, sc, 0xffffffff);

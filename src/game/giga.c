@@ -40,6 +40,7 @@ int giga_near(const World *w, Vec3 p) {
 }
 
 int giga_active(void) { return g_left > 0; }
+f32 giga_far(f32 r) { return g_left > 0 ? MAX(r, 260.0f) : r; }
 f32 giga_scale(void) { return g_scale; }
 f32 giga_cam(void) { return g_big > 1.0f ? CLAMP((g_scale - 1.0f) / (g_big - 1.0f), 0.0f, 1.0f) : 0.0f; }
 

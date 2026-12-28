@@ -27,8 +27,7 @@ static Model *g_taco;
 static Sound *g_fart;
 static VoiceSet *g_hi, *g_thanks, *g_hot;
 static struct {
-    int q[NQUEUE], n;
-    f32 qt[NQUEUE], serve, pick;
+    StandQ q;
     f32 hero_t, hero_f, hero_eat, hi, talk;
     int first;                     /* the first flame since he ate: he says something */
     struct { int who; f32 t; } fl[6]; /* flames just now (who: ped index, -1 = Redbeard; t <= 0: free) */
@@ -36,7 +35,7 @@ static struct {
 
 void taco_init(Arena *a, const char *root) {
     g_fart = snd_load(a, root, "sfx/taco_fart.bra");
-    T.n = 0, T.serve = T.pick = T.hero_t = T.hero_f = T.hero_eat = T.hi = T.talk = 0, T.first = 0;
+    T.q = (StandQ){.name = "taco"}, T.hero_t = T.hero_f = T.hero_eat = T.hi = T.talk = 0, T.first = 0;
     for (int k = 0; k < 6; k++) T.fl[k].t = 0;
     g_hi = vb_set("voices_tts/tac_%d.bra", 2);
     g_thanks = vb_set("voices_tts/tacy_%d.bra", 1);
@@ -102,46 +101,46 @@ static void fart(Play *p, int who, Vec3 at) {
     if (TESTENV("BRW_LOGTACO")) LOG("taco: a flame from %d at %.1f %.1f", who, at.x, at.z);
 }
 
-static void queue(Play *p, f32 dt) {
+int stand_queue(Play *p, StandQ *Q, Vec3 at, Vec3 f, f32 dt) {
     const World *w = p->w;
     Peds *ps = p->peds;
-    Vec3 f = w->taco_q;
-    for (int j = 0; j < T.n; j++) { /* gone, killed, scared off, or never got there */
-        const Ped *pd = &ps->p[T.q[j]];
-        T.qt[j] += dt;
-        if (pd->active && pd->tq && pd->state == PED_WALK && pd->hp > 0 && T.qt[j] < 45.0f) continue;
-        if (pd->active) ps->p[T.q[j]].tq = 0;
-        for (int k = j + 1; k < T.n; k++) T.q[k - 1] = T.q[k], T.qt[k - 1] = T.qt[k];
-        T.n--, j--, T.serve = 0;
+    int served = -1;
+    for (int j = 0; j < Q->n; j++) { /* gone, killed, scared off, or never got there */
+        const Ped *pd = &ps->p[Q->q[j]];
+        Q->qt[j] += dt;
+        if (pd->active && pd->tq && pd->state == PED_WALK && pd->hp > 0 && pd->sick_t <= 0 && Q->qt[j] < 45.0f) continue;
+        if (pd->active) ps->p[Q->q[j]].tq = 0;
+        for (int k = j + 1; k < Q->n; k++) Q->q[k - 1] = Q->q[k], Q->qt[k - 1] = Q->qt[k];
+        Q->n--, j--, Q->serve = 0;
     }
-    int open = !peds_shop_shut(ps, w, w->taco_p);
-    for (int j = 0; j < T.n; j++) {
-        Ped *pd = &ps->p[T.q[j]];
-        pd->goal = v3_add(w->taco_p, v3_scale(f, STEP * (f32)j));
+    int open = !peds_shop_shut(ps, w, at);
+    for (int j = 0; j < Q->n; j++) {
+        Ped *pd = &ps->p[Q->q[j]];
+        pd->goal = v3_add(at, v3_scale(f, STEP * (f32)j));
         pd->goal_yaw = j ? atan2f(f.z, -f.x) : atan2f(f.x, f.z); /* (the first to the counter, the others to the one before) */
         if (!open) pd->tq = 0;
     }
-    if (T.n && open && v3_dist2_xz(ps->p[T.q[0]].a.pos, w->taco_p) < 1.2f * 1.2f) {
-        if ((T.serve += dt) >= SERVE_T) {
-            Ped *pd = &ps->p[T.q[0]];
-            T.serve = 0;
-            pd->tq = 0, pd->taco_t = TACO_TIME, pd->fart_t = FART_EVERY;
-            pd->wait = 0.6f;
-            if (TESTENV("BRW_LOGTACO")) LOG("taco: ped %d got one (%d in the queue)", T.q[0], T.n - 1);
+    if (Q->n && open && v3_dist2_xz(ps->p[Q->q[0]].a.pos, at) < 1.2f * 1.2f) {
+        if ((Q->serve += dt) >= SERVE_T) {
+            served = Q->q[0];
+            Q->serve = 0;
+            ps->p[served].tq = 0;
+            ps->p[served].wait = 0.6f;
         }
     }
-    if (!open || T.n >= NQUEUE || v3_dist2_xz(p->me, w->taco_p) > 140.0f * 140.0f || (T.pick -= dt) > 0) return;
-    T.pick = play_rnd(1.2f, 3.0f);
+    if (!open || Q->n >= NQUEUE || v3_dist2_xz(p->me, at) > 140.0f * 140.0f || (Q->pick -= dt) > 0) return served;
+    Q->pick = play_rnd(1.2f, 3.0f);
     int best = -1, seen = 0;
     for (int i = 0; i < MAX_STREET; i++) {
         const Ped *q = &ps->p[i];
-        if (!peds_calm_walker(ps, i) || q->tq || q->taco_t > 0 || q->buy || q->big || v3_dist2_xz(q->a.pos, w->taco_p) > SEE * SEE || fabsf(q->a.pos.y - w->taco_p.y) > 6.0f) continue;
+        if (i == served || !peds_calm_walker(ps, i) || q->tq || q->taco_t > 0 || q->sick_t > 0 || q->buy || q->big || v3_dist2_xz(q->a.pos, at) > SEE * SEE || fabsf(q->a.pos.y - at.y) > 6.0f) continue;
         if (play_rnd(0, (f32)++seen) < 1.0f) best = i;
     }
-    if (best < 0) return;
-    T.q[T.n] = best, T.qt[T.n++] = 0;
+    if (best < 0) return served;
+    Q->q[Q->n] = best, Q->qt[Q->n++] = 0;
     ps->p[best].tq = 1, ps->p[best].talk = 0, ps->p[best].goal = ps->p[best].a.pos;
-    if (TESTENV("BRW_LOGTACO")) LOG("taco: ped %d comes to the queue (%d)", best, T.n);
+    if (TESTENV("BRW_LOGTACO") || TESTENV("BRW_LOGFISH")) LOG("%s: ped %d comes to the queue (%d)", Q->name, best, Q->n);
+    return served;
 }
 
 void taco_update(Play *p, f32 dt) {
@@ -158,7 +157,11 @@ void taco_update(Play *p, f32 dt) {
         T.hi = s ? HI_EVERY : 0.5f;
         vb_urgent(g_thanks);
     }
-    queue(p, dt);
+    int got = stand_queue(p, &T.q, w->taco_p, w->taco_q, dt);
+    if (got >= 0) {
+        ps->p[got].taco_t = TACO_TIME, ps->p[got].fart_t = FART_EVERY;
+        if (TESTENV("BRW_LOGTACO")) LOG("taco: ped %d got one (%d in the queue)", got, T.q.n - 1);
+    }
     for (int i = 0; i < MAX_PEDS; i++) { /* those with one inside them */
         Ped *pd = &ps->p[i];
         if (!pd->active || pd->taco_t <= 0) continue;

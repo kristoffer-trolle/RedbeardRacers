@@ -56,6 +56,7 @@ typedef struct {
     f32 tank_yaw; /* a tank: its turret, against the hull */
     u8 tank;      /* 2, 3: the army's against the zombies (outbreak.c), goal slots 4, 5. 1: the military's tank (military.c): goal slot 2; hardly slowed, never frozen or skidding, a blast takes TANK_BLAST */
     u8 gov;       /* 1: the governor's car, 2: the king's (governor.c) - the way home is goal slot 1 / 3 (the ambulance: slot 0) */
+    u8 resc;      /* 1: the ambulance, 2: the police car that comes for the zombies (rescue.c): goal slots 6, 7 */
     f32 eaten_t;  /* > 0: a zombie ate the driver (zombie.c): it stands there empty this long */
     s16 civ;      /* 1 + the car it was before that: again when it is recycled */
 } TrafficCar;
@@ -67,10 +68,10 @@ typedef struct Traffic {
     int allow_cr;  /* ... but pirates drive one when his own is gone / far away (set by the game) */
     int pirate_drv; /* carvis whose driver (bj, the blue-coat pirate) sits in those */
     int siren;      /* 18-12: he drives the police car (siren going): everyone near pulls over onto the pavement (set by the game) */
-    Vec3 goal[6];   /* 19-12: where the cars with goal_on are going (slot 0 the ambulance, 1 the governor, 2 the tank, 3 the king, 4 and 5 the army): road groad, sample gs; rdist = roads to go */
-    int groad[6];
-    f32 gs[6];
-    u8 rdist[6][16];
+    Vec3 goal[8];   /* 19-12: where the cars with goal_on are going (slot 0 the ambulance, 1 the governor, 2 the tank, 3 the king, 4 and 5 the army, 6 and 7 rescue.c): road groad, sample gs; rdist = roads to go */
+    int groad[8];
+    f32 gs[8];
+    u8 rdist[8][16];
 } Traffic;
 #define TANK_BLAST 10
 /* a blast / a fire: the end of an ordinary car */

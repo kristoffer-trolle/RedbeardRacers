@@ -159,7 +159,7 @@ int traffic_goto(Traffic *t, const World *w, int i, Vec3 goal) {
     }
     if (bg < 0) { if (TESTENV("BRW_LOGAMB")) LOG("traffic %d: no road within 65 of %.0f %.1f %.0f", i, goal.x, goal.y, goal.z); return 0; }
     TrafficCar *c = &t->cars[i];
-    int sl = c->tank > 1 ? c->tank + 2 : c->tank ? 2 : c->gov == 2 ? 3 : c->gov ? 1 : 0;
+    int sl = c->resc ? c->resc + 5 : c->tank > 1 ? c->tank + 2 : c->tank ? 2 : c->gov == 2 ? 3 : c->gov ? 1 : 0;
     for (int k = 0; k < w->nlroad; k++)
         if (bg >= w->lroad[k].first && bg < w->lroad[k].first + w->lroad[k].n) t->groad[sl] = k, t->gs[sl] = (f32)(bg - w->lroad[k].first);
     t->goal[sl] = w->lane[bg];
@@ -899,7 +899,7 @@ void traffic_fill_road(Traffic *t, const World *w, Vec3 me, Vec3 eye, Vec3 cam_f
     f32 bs = 0;
     for (int i = 0; i < t->n; i++) {
         const TrafficCar *c = &t->cars[i];
-        if (!c->active || !c->on_lane || c->patrol || c->driver || c->goal_on || c->amb || c->gov || c->tank || c->road == w->ip_lroad || c->burn_t > 0 || c->frozen_t > 0) continue;
+        if (!c->active || !c->on_lane || c->patrol || c->driver || c->goal_on || c->amb || c->gov || c->tank || c->resc || c->road == w->ip_lroad || c->burn_t > 0 || c->frozen_t > 0) continue;
         Vec3 d = v3_sub(c->pos, me);
         f32 dl = v3_len(d);
         if (dl < 110.0f || (c->road == rd && dl < FILL_NEAR)) continue;
@@ -957,7 +957,7 @@ void traffic_recycle(Traffic *t, const World *w, Vec3 player, Vec3 cam_fwd) {
         }
         return;
     }
-    if (c->patrol || c->driver || c->goal_on || c->tank) return; /* (19-12: not the ambulance on its way) */
+    if (c->patrol || c->driver || c->goal_on || c->tank || c->resc) return; /* (19-12: not the ambulance on its way) */
     f32 d2 = d.x * d.x + d.z * d.z;
     int stuck = 0;
     if (c->active && c->on_lane && c->st_t > STUCK_TIME && d2 > STUCK_FAR * STUCK_FAR) { /* a queue: only where he does not see it */

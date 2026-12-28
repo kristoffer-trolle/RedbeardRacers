@@ -33,6 +33,7 @@ static struct {
     f32 bump[MAX_PEDS];
     struct { f32 t; int ice; } eat[MAX_PEDS];
     f32 whirl[MAX_PEDS]; /* 0..1: his tornado */
+    f32 temper[MAX_STREET]; /* with a gun: until he goes for somebody */
     f32 went[MAX_STREET];  /* been to the toilet: not again for so long */
 } S;
 
@@ -69,7 +70,7 @@ static void buys(Play *p, int i, int kind) {
     const char *t = TESTENV("BRW_TEST_POWER"); /* test: this one of them */
     if (kind == CUST_GUN) {
         pd->armed = guns[(int)play_rnd(0, sizeof guns - 0.01f)], pd->hothead = 1;
-        pd->shoot_t = play_rnd(0.5f, 1.5f);
+        pd->shoot_t = play_rnd(0.5f, 1.5f), pd->sign = 0, S.temper[i] = play_rnd(3.0f, 7.0f);
     } else if (kind == CUST_POWER) effect_on(p->peds, i, t ? atoi(t) : power[(int)play_rnd(0, sizeof power - 0.01f)]);
     else if (kind == CUST_GYM) effect_on(p->peds, i, BUY_STRONG);
     else if (kind == CUST_CLOTHES) effect_on(p->peds, i, BUY_CLOTHES);
@@ -78,6 +79,42 @@ static void buys(Play *p, int i, int kind) {
     f32 v = 1.0f - sqrtf(v3_dist2_xz(pd->a.pos, p->me)) / 50.0f;
     if (v > 0 && p->sfx->coin) snd_play(p->sfx->coin, 0.6f * v, 1.0f, play_pan_of(p, pd->a.pos), 0);
     if (TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d bought %s (gun %d) in shop kind %d", i, k_what[pd->buy], pd->armed, kind);
+}
+
+static int shopper(const Peds *ps, int i, int kind) { return peds_calm_walker(ps, i) || (kind == CUST_GUN && peds_marcher(ps, i)); } /* (the activists: guns) */
+
+/* the ones with a gun use it: every now and then one goes for somebody near him - a zombie first, an activist for an officer; the rest
+ * for whoever it is. It ends when one of them is down, or out of reach (peds.c: foe) */
+#if defined(__3DS__) && !defined(BRW_N3DS)
+#define NTEMPER 2 /* at it at once */
+#else
+#define NTEMPER 4
+#endif
+#define TEMPER_R 34.0f
+static void tempers(Play *p, f32 dt) {
+    Peds *ps = p->peds;
+    int busy = 0;
+    for (int i = 0; i < MAX_STREET; i++) busy += ps->p[i].active && ps->p[i].hothead && ps->p[i].foe;
+    for (int i = 0; i < MAX_STREET; i++) {
+        Ped *pd = &ps->p[i];
+        if (!pd->active || !pd->hothead || !pd->armed || pd->tq || pd->foe) continue;
+        if ((S.temper[i] -= dt) > 0) continue;
+        S.temper[i] = 1.5f;
+        if (busy >= NTEMPER || !(peds_calm_walker(ps, i) || pd->demo) || pd->state != PED_WALK || pd->hostile || pd->flee_t > 0 || v3_dist2_xz(pd->a.pos, p->me) > 130.0f * 130.0f) continue;
+        int best = -1;
+        f32 bd = TEMPER_R * TEMPER_R;
+        for (int k = 0; k < MAX_PEDS; k++) {
+            const Ped *o = &ps->p[k];
+            int z = o->active && o->zombie && o->hp > 0 && o->state == PED_WALK, law = pd->demo && o->active && (o->pcop || o->cop == 1) && o->state == PED_WALK && o->hp > 0;
+            if (k == i || (!z && !law && !((peds_calm_walker(ps, k) || (!pd->demo && peds_marcher(ps, k))) && !o->tq)) || fabsf(o->a.pos.y - pd->a.pos.y) > 6.0f) continue;
+            f32 d = v3_dist2_xz(o->a.pos, pd->a.pos) * (z || law ? 0.3f : 1.0f);
+            if (d < bd && world_raycast(p->w, v3_add(pd->a.pos, v3(0, 3.0f, 0)), v3_add(o->a.pos, v3(0, 3.0f, 0))) > 0.97f) bd = d, best = k;
+        }
+        if (best < 0) continue;
+        S.temper[i] = play_rnd(8.0f, 18.0f), busy++;
+        pd->foe = best + 1, pd->talk = 0, pd->wait = 0, pd->shoot_t = play_rnd(0.3f, 0.9f);
+        if (TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d (%s, gun %d) goes for ped %d%s", i, pd->demo ? "activist" : "walker", pd->armed, best, ps->p[best].zombie ? " (zombie)" : "");
+    }
 }
 
 static void wc_off(Peds *ps, int j) { /* up from the toilet, the water off */
@@ -105,7 +142,7 @@ static void trips(Play *p, f32 dt) {
         if (pd->tq != 2) { /* frightened, knocked over, in a fight: before the door he forgets it, inside he comes out afterwards */
             if (S.s[j].step <= S_FRONT) { drop(ps, j--); continue; }
             wc_off(ps, j);
-            if (!peds_calm_walker(ps, i)) continue;
+            if (!shopper(ps, i, c->kind)) continue;
             pd->tq = 2;
             if (S.s[j].step < S_OUT) S.s[j].step = S_OUT;
         }
@@ -147,16 +184,17 @@ static void trips(Play *p, f32 dt) {
     seen = 0;
     for (int i = 0; i < MAX_STREET; i++) {
         const Ped *q = &ps->p[i];
-        if (!peds_calm_walker(ps, i) || q->tq || q->buy || q->hothead || q->taco_t > 0 || q->big || q->mini || q->talk || (w->custom[shop].kind == CUST_WC && S.went[i] > 0) || v3_dist2_xz(q->a.pos, f) > SEE * SEE || fabsf(q->a.pos.y - f.y) > 9.0f) continue;
+        int march = peds_marcher(ps, i);
+        if (!shopper(ps, i, w->custom[shop].kind) || q->tq || q->buy || q->hothead || q->taco_t > 0 || q->sick_t > 0 || q->big || q->mini || q->talk || (w->custom[shop].kind == CUST_WC && S.went[i] > 0) || v3_dist2_xz(q->a.pos, f) > SEE * SEE || fabsf(q->a.pos.y - f.y) > 9.0f) continue;
         if (world_raycast(w, v3_add(q->a.pos, v3(0, 2.5f, 0)), f) < 0.99f) continue; /* (nothing in his way) */
-        if (play_rnd(0, (f32)++seen) < 1.0f) best = i;
+        if (play_rnd(0, (f32)++seen) < (march ? 3.0f : 1.0f)) best = i;
     }
     if (best < 0) return;
     S.s[S.n].ch = -1, S.s[S.n].spot = -1;
     if (w->custom[shop].kind == CUST_WC) S.s[S.n].spot = TESTENV("BRW_WC_SPOT") ? atoi(TESTENV("BRW_WC_SPOT")) : (int)play_rnd(0, 2.99f), S.went[best] = 180.0f;
     S.s[S.n].who = best, S.s[S.n].shop = shop, S.s[S.n].step = S_FRONT, S.s[S.n].t = S.s[S.n].wait = 0, S.n++;
     ps->p[best].tq = 2, ps->p[best].goal = ps->p[best].a.pos;
-    if (TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d goes to shop %d (kind %d)", best, shop, w->custom[shop].kind);
+    if (TESTENV("BRW_LOGSHOP")) LOG("shopping: ped %d%s goes to shop %d (kind %d)", best, ps->p[best].demo ? " (activist)" : "", shop, w->custom[shop].kind);
 }
 
 /* he runs into people - or lands on their heads */
@@ -185,8 +223,9 @@ static void bumps(Play *p, int i) {
 void shopping_update(Play *p, f32 dt) {
     Peds *ps = p->peds;
     trips(p, dt);
+    tempers(p, dt);
     if (TESTENV("BRW_TEST_BUY") && p->frame == 90) /* test: everyone about has been in this kind of shop */
-        for (int i = 0; i < MAX_STREET; i++) if (peds_calm_walker(ps, i) && !ps->p[i].buy) buys(p, i, atoi(TESTENV("BRW_TEST_BUY")));
+        for (int i = 0; i < MAX_STREET; i++) if (shopper(ps, i, atoi(TESTENV("BRW_TEST_BUY"))) && !ps->p[i].buy) buys(p, i, atoi(TESTENV("BRW_TEST_BUY")));
     if (TESTENV("BRW_TEST_BUY_KILL") && p->frame == 150) /* test: whoever bought a gun falls */
         for (int i = 0; i < MAX_STREET; i++) if (ps->p[i].active && ps->p[i].hothead) peds_hurt(ps, i, 99, v3(1, 0, 0), 0);
     if (TESTENV("BRW_TEST_BUY_SHOW") && p->frame >= 90 && p->frame < 90 + atoi(TESTENV("BRW_TEST_BUY_SHOW"))) { /* test: four of them held in front of the camera for so many frames */

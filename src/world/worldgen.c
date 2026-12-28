@@ -275,7 +275,7 @@ static const f32 k_user_clear[][3] = {{-1353.0f, -120.0f, 7.0f}, {-1380.0f, -130
                                      {-1727.0f, -106.0f, 5.0f},
                                      {-1567.6f, -463.4f, 2.5f}, {-1567.6f, -439.4f, 2.5f}, {-1560.2f, -426.3f, 2.5f}}; /* (20-12: the 3 palms on the grass by
                                                                                       * the harbour bridge, round -1568 -451) */ /* (18-12: the palm whose crown hung in front of the painted sign) */ /* (16-12: the street lamp in front of the number plate shop) */ /* (round 55f: the barrel + boxes on the volcano plateau - one got stuck in them) */
-#define N_RCLEAR 27
+#define N_RCLEAR 28
 static f32 g_rclear_x[N_RCLEAR] = {1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f}, g_rclear_z[N_RCLEAR] = {1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f}, g_rclear_r[N_RCLEAR]; /* round 60: the jump ramp's ground (no props,
                                                                                      * palms, lamps); round 62: the barracks' */
 static int sky_blocks(f32 x, f32 z, f32 top, f32 r); /* (gen/skyramp.c: under the sky ramp's deck) */
@@ -290,7 +290,23 @@ static int g_nsky;
 static int g_skip_clear; /* (the Ice Planet up in the sky: the player's clearings are for things on the ground below) */
 static int pk_in(f32 wx, f32 wz);
 static int cem_in(f32 wx, f32 wz, f32 margin); /* (gen/cemetery.c) */
+/* the pavement from the road by the fish stand, past the café, down to the beach promenade (world x, z; buildings.c beach_path) */
+static const f32 k_bpath[][2] = {{-1462.0f, 136.0f}, {-1425.0f, 176.0f}, {-1440.0f, 225.0f}, {-1440.0f, 262.0f}, {-1331.0f, 386.0f}};
+#define N_BPATH ((int)(sizeof k_bpath / sizeof k_bpath[0]))
+/* its side path: from the corner of the cemetery's path to the middle of the last stretch */
+static const f32 k_bpath2[2][2] = {{-1367.8f, 261.8f}, {-1400.0f, 308.0f}};
+static f32 bpath_dist(f32 wx, f32 wz) {
+    f32 best = 1e9f;
+    for (int i = 0; i < N_BPATH; i++) { /* (the last one: the side path) */
+        const f32 *p = i + 1 < N_BPATH ? k_bpath[i] : k_bpath2[0], *q = i + 1 < N_BPATH ? k_bpath[i + 1] : k_bpath2[1];
+        f32 ax = p[0], az = p[1], sx = q[0] - ax, sz = q[1] - az;
+        f32 t = CLAMP(((wx - ax) * sx + (wz - az) * sz) / (sx * sx + sz * sz), 0.0f, 1.0f), dx = ax + sx * t - wx, dz = az + sz * t - wz;
+        best = MIN(best, sqrtf(dx * dx + dz * dz));
+    }
+    return best;
+}
 static int user_cleared(f32 wx, f32 wz) {
+    if (!g_skip_clear && bpath_dist(wx, wz) < (wz > 195.0f ? 8.5f : 5.0f)) return 1; /* (no palms on that pavement) */
     if (g_skip_clear) return 0;
     if (cem_in(wx, wz, 9.0f)) return 1;
     if (pk_in(wx, wz)) return 1; /* 16-12: the car park house's ground */
@@ -1445,6 +1461,15 @@ static void island_generate(Vec3 c) {
             g_taco_lx = sites[best].x, g_taco_lz = sites[best].z;
             g_rclear_x[25] = c.x + sites[best].x, g_rclear_z[25] = c.z + sites[best].z, g_rclear_r[25] = 22.0f;
         }
+        best = -1, bd = 20.0f * 20.0f; /* the town house at ~(-1424, 132) is the ROTTEN FISH stand */
+        for (int i = 0; i < ns; i++) {
+            f32 dx = c.x + sites[i].x + 1424.0f, dz = c.z + sites[i].z - 132.0f;
+            if (sites[i].kind == 2 && dx * dx + dz * dz < bd) bd = dx * dx + dz * dz, best = i;
+        }
+        if (best >= 0) {
+            g_fish_lx = sites[best].x, g_fish_lz = sites[best].z;
+            g_rclear_x[27] = c.x + sites[best].x, g_rclear_z[27] = c.z + sites[best].z, g_rclear_r[27] = 22.0f;
+        }
         best = -1, bd = 20.0f * 20.0f; /* 16-12: the town house at ~(-1773, -456) is Radio Bricks' studio */
         for (int i = 0; i < ns; i++) {
             f32 dx = c.x + sites[i].x + 1773.0f, dz = c.z + sites[i].z + 456.0f;
@@ -1669,11 +1694,25 @@ static void island_generate(Vec3 c) {
                 flatten_dir(px, pz, g_dj_fx, g_dj_fz, DJ_HX + 2.0f, -DJ_Z0 + 2.0f, DJ_Z1 + 1.0f, level, 8.0f);
             }
             crater_rim(rim, 1);
+            for (int iz = 0; iz < ISL_N; iz++) /* the mountain keeps its own shape behind the hall and up beside it (dj_bank fills in
+                                                * right behind the wall), and never stands inside it (the rock over the road tunnel) */
+                for (int ix = 0; ix < ISL_N; ix++) {
+                    int k = hf_index(ix, iz);
+                    f32 vx = -ISL_HALF + ix * ISL_CELL - px, vz = -ISL_HALF + iz * ISL_CELL - pz;
+                    f32 lz = vx * g_dj_fx + vz * g_dj_fz, ax = fabsf(vx * g_dj_fz - vz * g_dj_fx);
+                    if (ax > 46.0f || lz < -48.0f || lz > DJ_Z1 + 1.0f || g_tcut[k] == 1) continue;
+                    if (ax < DJ_HX + (lz < 0.0f ? 8.6f : 1.5f) && lz > DJ_Z0 - 8.6f) { /* (every corner of a cell that reaches into it) */
+                        if (level > g_rh[k] + TUN_H + 3.0f) g_hd[k] = level;
+                        else if (plat_getenv("BRW_SITES")) LOG("DJ club: rock over the tunnel at %.0f %.0f (road %.1f, floor %.1f)", ax, lz, g_rh[k], level);
+                    } else if (lz < 2.0f && !g_roof[k])
+                        g_hd[k] += (natural_height(vx + px, vz + pz) - g_hd[k]) * smooth01((2.0f - lz) / 5.0f);
+                }
             sites[ns++] = (Site){px, pz, 14, 14, 25};
             if (plat_getenv("BRW_SITES")) LOG("volcano plateau at %.0f %.1f %.0f (DJ club, out %.2f %.2f)", c.x + px, level, c.z + pz, g_dj_fx, g_dj_fz);
         }
     }
     sky_plan(); /* 18-12: the sky ramp off the car park house (gen/skyramp.c): its line, and the cutting at its foot */
+    cem_grade(); /* (gen/cemetery.c) */
     /* rebuild the heightfield into the world after flattening */
     HeightField *hf = &g_w->hf[0];
     hf->x0 = c.x - ISL_HALF;
@@ -2220,6 +2259,7 @@ static void island_generate(Vec3 c) {
     race_site(); /* 20-12: the island race's flag and podium (gen/race.c) */
     g_cem_on = 0;
     coast_walk(sites, ns); /* 16-12: the promenade along the south-east coast (before the clutter: nothing put on it) */
+    beach_path();
     cemetery();
     fort_paths(sites, ns); /* in and round the admiral's fort, from both roads (round 36) */
     place_cages();         /* the captured pirates (round 36) */
@@ -2289,7 +2329,7 @@ static void island_generate(Vec3 c) {
             if ((x / KS - VOL_X) * (x / KS - VOL_X) + (z / KS - VOL_Z) * (z / KS - VOL_Z) < 110.0f * 110.0f) continue;
             Vec3 nn = v3(isl_h(x - 2, z) - isl_h(x + 2, z), 4.0f, isl_h(x, z - 2) - isl_h(x, z + 2));
             if (v3_norm(nn).y < 0.85f || bch_t(x, z) > -1.0f) continue; /* (none on the beach) */
-            if (cem_in(x + g_ic.x, z + g_ic.z, 3.0f)) continue;
+            if (cem_in(x + g_ic.x, z + g_ic.z, 3.0f) || bpath_dist(x + g_ic.x, z + g_ic.z) < 6.0f) continue;
             bx[nb] = x, bz[nb] = z, bh[nb] = h, bs[nb] = sc, br[nb] = rot, nb++;
         }
 #undef BRND
@@ -2670,6 +2710,17 @@ static void island_generate(Vec3 c) {
     }
     if (g_w->nwalk) g_w->walk_brk[g_w->nwalk - 1] = 1;
     coast_links(); /* 16-12: the footpaths that ended near the water joined to the promenade */
+    if (plat_getenv("BRW_SITES")) /* test: the lane ends here that meet no other lane (peds.c advance: 7) */
+        for (int i = 0, a = 0; i < g_w->nwalk; i++) {
+            if (!g_w->walk_brk[i]) continue;
+            for (int e = 0; e < 2; e++) {
+                Vec3 q = g_w->walk[e ? i : a];
+                f32 best = 1e9f;
+                for (int k = 0; k < g_w->nwalk; k++) if ((k < a || k > i) && fabsf(g_w->walk[k].y - q.y) < 3.0f) best = MIN(best, v3_dist_xz(g_w->walk[k], q));
+                if (i - a > 3 && best > 7.0f && q.y < 300.0f && q.y > -12.0f) LOG("lane end %.0f %.0f: %.1f to the next lane (%d points)", q.x, q.z, best, i - a + 1);
+            }
+            a = i + 1;
+        }
     bch_lane();
     bch_life(sites, ns);
     free(g_hold), g_hold = NULL;

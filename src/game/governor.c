@@ -1,5 +1,6 @@
 /* Governor Broadside and the king: their cars among the traffic, their weapons, the way home, the mines, his figure on the fort (see governor.h) */
 #include "governor.h"
+#include "giga.h"
 #include "race.h"
 #include "../platform/platform.h"
 #include "../render/render.h"
@@ -155,7 +156,7 @@ static int make_car(Play *p, Lord *L) {
     int near = plat_getenv("BRW_GOV_NEAR") != NULL;
     for (int i = 0; i < t->n; i++) {
         TrafficCar *c = &t->cars[i];
-        if (!c->active || !c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->goal_on) continue;
+        if (!c->active || !c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->resc || c->goal_on) continue;
         if (c->road == w->ip_lroad || c->model == t->cr_model || (!near && v3_dist_xz(c->pos, p->me) < 170.0f)) continue;
         if (near && !traffic_place_near(t, w, i, p->me, 35.0f, 80.0f, p->cam_fwd)) continue;
         c->civ = (s16)(c->model + 1), c->gov = (u8)(KIND(L) + 1), c->model = L->vis, c->hp = GOV_HP;
@@ -618,7 +619,7 @@ void governor_draw(const Play *p) {
 void governor_hud(const Play *p, int sw, int sh, f32 sc) {
     (void)sh;
     const TrafficCar *c = NULL; /* (the nearer of the two) */
-    f32 bd = 70.0f;
+    f32 bd = giga_far(70.0f);
     for (int k = 0; k < NLORD && p->traffic; k++) {
         const Lord *L = &g_l[k];
         if (L->st == GV_WAIT || L->ti < 0 || L->ti >= p->traffic->n || !p->traffic->cars[L->ti].active) continue;

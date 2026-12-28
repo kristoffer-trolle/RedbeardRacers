@@ -40,7 +40,7 @@ typedef struct {
 } Unit;
 static struct { int st; f32 clock, sweep, t; Unit u[UNITS]; int ch; } O;
 
-f32 outbreak_clock(f32 t, int zombies, f32 dt) { return MAX(0.0f, zombies >= OUTBREAK_N ? t + dt : t - 2.0f * dt); }
+f32 outbreak_clock(f32 t, int zombies, f32 dt) { return MAX(0.0f, zombies >= MIN(OUTBREAK_N, zombie_max() - 5) ? t + dt : t - 2.0f * dt); }
 
 static void unit_reset(Unit *u) {
     memset(u, 0, sizeof *u);
@@ -94,7 +94,7 @@ static int send_tank(Play *p, int q) {
     f32 bd = 0;
     for (int i = 0; i < t->n; i++) {
         const TrafficCar *c = &t->cars[i];
-        if (!c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->goal_on || c->eaten_t > 0) continue;
+        if (!c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->resc || c->goal_on || c->eaten_t > 0) continue;
         if (c->road == p->w->ip_lroad || c->model == t->cr_model) continue;
         f32 d = v3_dist_xz(c->pos, p->me);
         if (d > bd) bd = d, best = i;
@@ -201,7 +201,7 @@ static void gun(Play *p, Unit *u, TrafficCar *c, f32 dt) {
 }
 
 /* the road's nearest point to z (z itself if it is near one) */
-static Vec3 by_road(const World *w, Vec3 z) {
+Vec3 outbreak_by_road(const World *w, Vec3 z) {
     f32 bd = 260.0f * 260.0f;
     Vec3 at = z;
     for (int r = 0; r < w->nlroad; r++)
@@ -223,7 +223,7 @@ static void drive_on(Play *p, int q, TrafficCar *c, f32 dt) { /* to the nearest 
     if (!nearest(p, c->pos, o ? &O.u[1 - q].goal : NULL, u->bad_t > 0 ? &u->bad : NULL, &z)) return;
     if (u->foot_t > 8.0f) { u->bad = z, u->bad_t = 40.0f, u->foot_t = 0; return; }
     if (v3_dist_xz(z, u->goal) > 22.0f || !c->goal_on) {
-        if (traffic_goto(p->traffic, p->w, u->ti, by_road(p->w, z))) u->goal = z, u->on_foot = 0;
+        if (traffic_goto(p->traffic, p->w, u->ti, outbreak_by_road(p->w, z))) u->goal = z, u->on_foot = 0;
         else { /* no road there: the soldiers go for it if it is near, else somebody else first */
             u->on_foot = 1;
             if (v3_dist_xz(z, c->pos) > FAR_R) u->bad = z, u->bad_t = 40.0f, u->goal_t = 0.3f;
@@ -253,7 +253,7 @@ static void far_ones(Play *p, f32 dt) {
         }
     }
     if ((O.sweep -= dt) <= 0) {
-        O.sweep = SWEEP_T;
+        O.sweep = SWEEP_T * 36.0f / (f32)MAX(36, p->peds->nzombie); /* (a horde: more soldiers out there) */
         if (n) zombie_far_kill(p->peds, (int)play_rnd(0, (f32)n - 0.01f));
     }
 }

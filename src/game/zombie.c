@@ -14,7 +14,7 @@
 #define ZFIGS 9       /* this many as figures at the most, the rest as numbers */
 #define ZEYES 30.0f   /* the eyes glow this near */
 #else
-#define ZFIGS 16
+#define ZFIGS (16 + ZOMBIE_SLOTS)
 #define ZEYES 70.0f
 #endif
 #define ZFAR 165.0f   /* further from him than this: a number */
@@ -37,6 +37,10 @@ void zombie_init(void) {
     for (int k = 0; k < 3; k++) E[k].car = -1;
 }
 
+int zombie_max(void) {
+    const char *t = TESTENV("BRW_ZOMBIE_MAX"); /* test: as few as on the consoles */
+    return t ? CLAMP(atoi(t), 1, ZOMBIES_MAX) : ZOMBIES_MAX;
+}
 int zombie_far_n(void) { return nF; }
 Vec3 zombie_far_at(int k) { return F[k].pos; }
 void zombie_far_kill(Peds *ps, int k) {
@@ -92,7 +96,7 @@ static void drop_furthest(Play *p, int far) { /* the zombie furthest from Redbea
 }
 
 void zombie_rise(Play *p, Vec3 at, f32 yaw) {
-    if (p->peds->nzombie >= ZOMBIES_MAX) drop_furthest(p, 1);
+    if (p->peds->nzombie >= zombie_max()) drop_furthest(p, 1);
     GroundHit g;
     if (world_ground(p->w, at.x, at.z, at.y + 4.0f, &g)) at.y = g.y;
     int s = peds_spawn_zombie(p->peds, at, yaw, 2.6f);
@@ -111,7 +115,7 @@ void zombie_rise(Play *p, Vec3 at, f32 yaw) {
 }
 
 static int edible_car(const TrafficCar *c) {
-    return c->active && c->on_lane && !c->patrol && !c->driver && !c->shot && !c->amb && !c->tank && !c->gov && !c->goal_on && c->eaten_t <= 0 && c->burn_t <= 0 && c->frozen_t <= 0 && c->skid_t <= 0 && c->hp > 0;
+    return c->active && c->on_lane && !c->resc && !c->patrol && !c->driver && !c->shot && !c->amb && !c->tank && !c->gov && !c->goal_on && c->eaten_t <= 0 && c->burn_t <= 0 && c->frozen_t <= 0 && c->skid_t <= 0 && c->hp > 0;
 }
 
 static void cars(Play *p, f32 dt) {
@@ -134,7 +138,7 @@ static void cars(Play *p, f32 dt) {
         back_to_life(ps, &E[q].z, at, atan2f(-side.z, side.x));
         int car = E[q].car;
         E[q].car = -1;
-        if (ate && ps->nzombie < ZOMBIES_MAX) { /* the driver, on the other side */
+        if (ate && ps->nzombie < zombie_max()) { /* the driver, on the other side */
             c->eaten_t = EMPTY_T;
             peds_spawn_zombie(ps, v3_add(c->pos, v3_scale(side, -4.2f)), atan2f(side.z, -side.x), 0);
             ps->nzombie++;
@@ -175,10 +179,23 @@ static void cars(Play *p, f32 dt) {
     }
 }
 
+/* how many figures this machine manages: fewer when the frames get long, more again when they are short */
+#define FIGS_MIN MIN(16, ZFIGS)
+static int figures_max(f32 dt) {
+    static f32 n = ZFIGS, avg = 1.0f / 60.0f;
+    if (!ZOMBIE_SLOTS) return ZFIGS;
+    avg += (CLAMP(dt, 0.0f, 0.1f) - avg) * 0.05f;
+    if (avg > 1.0f / 52.0f) n -= 6.0f * dt;
+    else if (avg < 1.0f / 57.0f) n += 1.0f * dt;
+    n = CLAMP(n, (f32)FIGS_MIN, (f32)ZFIGS);
+    return (int)n;
+}
+
 void zombie_update(Play *p, f32 dt) {
     Peds *ps = p->peds;
     const World *w = p->w;
-    ps->zombie_max = ZOMBIES_MAX;
+    ps->zombie_max = zombie_max();
+    const int zfigs = figures_max(dt);
     if (TESTENV("BRW_ZOMBIES") && p->frame == 40) /* test: so many round Redbeard */
         for (int k = 0, n = atoi(TESTENV("BRW_ZOMBIES")); k < n; k++) {
             f32 an = p->pl->hero.yaw + ((f32)k - (f32)(n - 1) * 0.5f) * 0.35f, r = TESTENV("BRW_ZOMBIE_R") ? (f32)atof(TESTENV("BRW_ZOMBIE_R")) : 14.0f;
@@ -191,15 +208,15 @@ void zombie_update(Play *p, f32 dt) {
         for (int k = 0; k < n; k++) zombie_rise(p, v3(x + (f32)k * 2.5f, p->me.y + 3.0f, z), 0);
     }
     if (TESTENV("BRW_ZOMBIES_FAR") && p->frame == 40) /* test: so many out in the town, as numbers */
-        for (int k = 0, n = MIN(atoi(TESTENV("BRW_ZOMBIES_FAR")), ZOMBIES_MAX - ps->nzombie); k < n; k++) {
+        for (int k = 0, n = MIN(atoi(TESTENV("BRW_ZOMBIES_FAR")), zombie_max() - ps->nzombie); k < n; k++) {
             Vec3 at = stroll(w, p->me);
             F[nF++] = (ZFar){at, at, at, 4, 0, 0};
         }
     if (TESTENV("BRW_ZOMBIE_DIE") && p->frame == atoi(TESTENV("BRW_ZOMBIE_DIE"))) /* test: they all die */
         for (int i = 0; i < MAX_PEDS; i++)
             if (ps->p[i].active && ps->p[i].zombie) peds_hurt(ps, i, 99, v3(1, 0, 0), 3.0f);
-    int figs = 0, far = -1, live = 0;
-    f32 fd = 0;
+    int figs = 0, far = -1, live = 0, town = 0, tfar = -1; /* (town: in the places of the living) */
+    f32 fd = 0, td = 0;
     for (int i = 0; i < MAX_PEDS; i++) {
         Ped *pd = &ps->p[i];
         if (!pd->active || !pd->zombie || pd->hp <= 0 || pd->state == PED_DEAD) continue;
@@ -210,8 +227,10 @@ void zombie_update(Play *p, f32 dt) {
         f32 d2 = v3_dist2_xz(pd->a.pos, p->me);
         if (fabsf(pd->a.pos.y - p->me.y) > 150.0f) d2 = 1e9f;
         if (d2 > fd) fd = d2, far = i;
+        if (i < POST_END && (town++, d2 > td)) td = d2, tfar = i;
     }
-    if (far >= 0 && (fd > ZFAR * ZFAR || (figs > ZFIGS && fd > 55.0f * 55.0f)) && nF < ZOMBIES_MAX) { /* (one a frame) */
+    if (ZOMBIE_SLOTS && town > 16 && fd <= ZFAR * ZFAR && td > 55.0f * 55.0f) far = tfar, fd = 1e9f; /* (room for people to bite) */
+    if (far >= 0 && (fd > ZFAR * ZFAR || (figs > zfigs && fd > (figs > zfigs + 6 ? 30.0f * 30.0f : 55.0f * 55.0f))) && nF < ZOMBIES_MAX) { /* (one a frame) */
         F[nF++] = keep(&ps->p[far]);
         ps->p[far].active = 0;
         figs--, live--;
@@ -228,7 +247,7 @@ void zombie_update(Play *p, f32 dt) {
             else z->pos = v3_add(z->pos, v3_scale(d, MIN(1.0f, 4.0f * dt / l)));
         }
     }
-    if (nF && figs < ZFIGS && (g_back -= dt) <= 0) { /* one that has come near him: a figure again, where he does not see it happen */
+    if (nF && figs < zfigs && (g_back -= dt) <= 0) { /* one that has come near him: a figure again, where he does not see it happen */
         g_back = 0.35f;
         static int turn;
         int k = turn = (turn + 1) % nF;
@@ -248,8 +267,8 @@ void zombie_update(Play *p, f32 dt) {
         }
     }
     if (nF && (g_grow -= dt) <= 0) { /* and out there they bite people as well */
-        g_grow = ZSPREAD;
-        if (ps->nzombie < ZOMBIES_MAX && !ps->zombie_hunt) {
+        g_grow = ZOMBIES_MAX > 36 ? ZSPREAD * 20.0f / (20.0f + (f32)nF) : ZSPREAD; /* (room for a whole horde: the more, the faster) */
+        if (ps->nzombie < zombie_max() && !ps->zombie_hunt) {
             ZFar z = F[(int)play_rnd(0, (f32)nF - 0.01f)];
             z.hp = 4, z.zpost = 0, z.serve = 0, z.goal = z.pos;
             F[nF++] = z, ps->nzombie++;

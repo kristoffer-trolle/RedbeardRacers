@@ -1,6 +1,7 @@
 /* The people on the street go shopping (World.custom, made with the shops): one walks in at the door, stands at the goods for a
  * moment, and comes out with what he bought:
- *   gun shop       a gun picked at random - and a temper: HOTHEAD_K times as quick to pick a fight and to shoot
+ *   gun shop       a gun picked at random - and a temper: he goes for people round him now and then, HOTHEAD_K times as quick to
+ *                  shoot. The activists in a march buy guns too
  *   power-up shop  one of: jump (hops all the way down the street, on people's heads too), speed (runs people over), double
  *                  health (silver), giant. Never slow time
  *   wind shop      a tornado of his own, on and off: the people round him fly

@@ -27,7 +27,7 @@ static Model *g_laser_beam, *g_laser_gun;
 static Model *g_flamegun;
 static Model *g_bottle; /* round 66: the molotov cocktail */
 static Model *g_musket, *g_slimegun, *g_freezegun, *g_slime, *g_blob, *g_ice; /* the special guns and what they leave */
-static Model *g_puff, *g_spark[4];
+static Model *g_puff, *g_gas, *g_spark[4];
 static Model *g_pistol, *g_blood, *g_tracer, *g_coin, *g_bow, *g_arrow, *g_marker, *g_fire, *g_smoke, *g_ring;
 static Model *g_pu[PU_COUNT]; /* LEGO Racers' power-up brick, one tinted copy per power */
 /* which power-ups the fixed spots hold (and turn into when they come back): ammo and double health twice as often */
@@ -413,6 +413,7 @@ void combat_init(Combat *c, Arena *a, const char *root) {
     g_fire = sphere(a, 0xe0ff7010, 0xd0fff060, "fireball");
     g_smoke = sphere(a, 0xb0302824, 0xa0706860, "smoke");
     g_puff = sphere(a, 0xd0f4f4f8, 0x80ffffff, "white puff");
+    g_gas = sphere(a, 0xd05a9a20, 0x80a8e040, "green cloud");
     for (int k = 0; k < 4; k++) { /* sparkles: little bright bricks in four colours */
         static const u32 col[4] = {0xff60e0, 0x60f0ff, 0xffe040, 0x80ff80};
         MeshBuilder sb;
@@ -483,6 +484,14 @@ void combat_magic_size(Combat *c, Vec3 p, f32 size) {
     c->magic[i].s = size;
 }
 void combat_magic(Combat *c, Vec3 p) { combat_magic_size(c, p, 1.0f); }
+#define HAZE_T 1.7f
+void combat_gunsmoke(Combat *c, Vec3 p, Vec3 dir) {
+    for (int n = 0; n < 2; n++) { /* a cloud that shoots out of the barrel and a slower one at its mouth */
+        int i = 0;
+        for (int k = 0; k < 8; k++) if (c->haze[k].t <= 0) { i = k; break; } else if (c->haze[k].t > c->haze[i].t) i = k;
+        c->haze[i].p = p, c->haze[i].v = v3_scale(dir, n ? 3.0f : 9.0f), c->haze[i].t = 0.001f, c->haze[i].s = n ? 0.75f : 1.0f;
+    }
+}
 
 static void draw_scaled(const Model *m, Vec3 p, f32 sx, f32 sy, f32 sz);
 void combat_flames(Vec3 p, f32 time) { /* flickering flames and a column of smoke (a burning car) */
@@ -587,6 +596,18 @@ static void draw_fx(Combat *c) {
         }
     }
     if (pow_on) r_model_alpha(255), r_depth_write(1);
+    int haze_on = 0;
+    for (int i = 0; i < 8; i++) { /* a big gun's smoke: very see-through, drifting on, swelling and thinning out; a flash first */
+        f32 t = c->haze[i].t, S = c->haze[i].s;
+        if (t <= 0) continue;
+        f32 k = t / HAZE_T, r = (1.0f + 3.2f * sqrtf(k)) * S, go = 1.0f - expf(-3.0f * t);
+        Vec3 p = v3_add(c->haze[i].p, v3(c->haze[i].v.x * go * 0.6f, c->haze[i].v.y * go * 0.6f + 1.8f * t, c->haze[i].v.z * go * 0.6f));
+        if (!haze_on) haze_on = 1, r_depth_write(0);
+        if (S >= 1.0f && t < 0.09f && g_fire) r_model_alpha(130), draw_scaled(g_fire, c->haze[i].p, 1.1f, 0.9f, 1.1f);
+        r_model_alpha((int)(46.0f * (1.0f - k) + 1.0f));
+        if (g_puff) draw_scaled(g_puff, p, r, r * 0.8f, r);
+    }
+    if (haze_on) r_model_alpha(255), r_depth_write(1);
     for (int i = 0; i < 8; i++) { /* burnt-out cars: flat black, no wheels, sitting on the ground */
         if (c->wreck[i].t <= 0) continue;
         CarVis *cv = carvis_get(c->wreck[i].vis);
@@ -735,11 +756,19 @@ static const int k_menu[13][13] = {{ALL_GUNS, IT_HEALTH, IT_CLOSE, -1}, {ALL_GUN
 static const char *k_paint_name[CAR_PAINTS - 1] = {"GREEN", "RED", "BLUE", "YELLOW", "BLACK", "WHITE", "PINK", "ORANGE", "PURPLE", "TURQUOISE", "LIME", "LIGHT BLUE", "BROWN"};
 const char *combat_paint_name(int paint) { return paint >= 1 && paint < CAR_PAINTS ? lang_tr(k_paint_name[paint - 1]) : "?"; }
 #define MENU_KIND(c) ((unsigned)(c)->shop_kind < sizeof k_menu / sizeof k_menu[0] ? (c)->shop_kind : 0)
-static int shop_n(const Combat *c) { int n = 0; if (MENU_KIND(c) == 5) return CAR_PAINTS; while (k_menu[MENU_KIND(c)][n] >= 0) n++; return n; }
+#define HEALTH_PRICE 1
+#define SKIP_ITEM(c, it) ((it) == IT_HEALTH && (c)->hp >= combat_max_hp(c) - 0.01f) /* (full health is only for sale to someone who is hurt) */
+static int shop_n(const Combat *c) {
+    int n = 0;
+    if (MENU_KIND(c) == 5) return CAR_PAINTS;
+    for (const int *m = k_menu[MENU_KIND(c)]; *m >= 0; m++) n += !SKIP_ITEM(c, *m);
+    return n;
+}
 static int shop_item(const Combat *c, int sel) {
     sel %= shop_n(c);
     if (MENU_KIND(c) == 5) return sel < CAR_PAINTS - 1 ? IT_PAINT + 1 + sel : IT_CLOSE; /* (every paint, then CLOSE) */
-    return k_menu[MENU_KIND(c)][sel];
+    const int *m = k_menu[MENU_KIND(c)];
+    for (;; m++) if (!SKIP_ITEM(c, *m) && sel-- == 0) return *m;
 }
 static const char *item_name(int it) {
     if (IS_PAINT(it)) { /* the painter: "PAINT THE CAR RED" */
@@ -762,7 +791,7 @@ static const char *item_name(int it) {
 }
 static int item_price(const Combat *c, int it) {
     return it >= IT_GUN ? k_wares[it - IT_GUN].price : it == 22 ? TORNADO_PRICE : it == 21 ? SLOW_PRICE : it == 20 ? NITRO_PRICE : it == 19 || it == 5 ? 10 : it == 18 ? ULTRA_PRICE : IS_PAINT(it) ? PAINT_PRICE
-         : it == 8 ? (c->heli_paid ? 0 : HELI_PRICE) : it == IT_HEALTH ? 2 : 0;
+         : it == 8 ? (c->heli_paid ? 0 : HELI_PRICE) : it == IT_HEALTH ? HEALTH_PRICE : 0;
 }
 
 /* the picture in front of each shop line (icons.h) */
@@ -891,7 +920,9 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
         if (c->fx[i].t > 0 && (c->fx[i].t += dt) > 4.0f) c->fx[i].t = 0;
     for (int i = 0; i < 4; i++)
         if (c->pow[i].t > 0 && (c->pow[i].t += dt) > 0.5f) c->pow[i].t = 0;
-    for (int i = 0; i < 4; i++)
+    for (int i = 0; i < 8; i++)
+        if (c->haze[i].t > 0 && (c->haze[i].t += dt) > HAZE_T) c->haze[i].t = 0;
+    for (int i = 0; i < (int)(sizeof c->magic / sizeof c->magic[0]); i++)
         if (c->magic[i].t > 0 && (c->magic[i].t += dt) > 2.0f * MAX(1.0f, c->magic[i].s * 0.65f)) c->magic[i].t = 0;
     for (int i = 0; i < 8; i++) c->wreck[i].t -= dt;
     chests_update(c, w, hero->pos, dt);
@@ -1489,6 +1520,19 @@ static f32 chest_yaw(Vec3 p) { /* (a safe's heading: from its place - fixed, no 
     u32 h = (u32)(int)(p.x * 7.0f) * 73856093u ^ (u32)(int)(p.z * 7.0f) * 19349663u;
     return (f32)(h % 628u) * 0.01f;
 }
+void combat_gas(Vec3 p, f32 r, f32 t, f32 a) {
+    static const signed char at[6][3] = {{0, 0, 0}, {8, 1, 2}, {-7, 2, 5}, {1, 3, -8}, {-4, 6, -3}, {5, 5, 6}};
+    if (!g_gas) return;
+    r_depth_write(0);
+    r_model_alpha((int)(255.0f * a) + 1);
+    for (int i = 0; i < 6; i++) {
+        f32 s = r * (0.62f + 0.08f * sinf(t * 1.7f + i * 2.1f)), k = r * 0.075f;
+        draw_scaled(g_gas, v3(p.x + at[i][0] * k + 0.4f * sinf(t + i), p.y + at[i][1] * k * 0.8f + t * 0.15f, p.z + at[i][2] * k), s, s * 0.75f, s);
+    }
+    r_model_alpha(255);
+    r_depth_write(1);
+}
+
 void combat_draw(Combat *c, const Actor *hero, int on_foot, const Peds *ps, f32 time) {
     draw_fx(c);
     extern const World *g_combat_world;
@@ -2090,7 +2134,7 @@ menu:;
             char line[64];
             int it = shop_item(c, i);
             f32 ly = my + 19 * sc + (i - first) * lh;
-            if (i == c->shop_sel) r_quad2d(mx + 3 * sc, ly - 2 * sc, mw - 6 * sc, lh - 1 * sc, 0, 0, 0, 0, 0, 0xffffff30);
+            if (i == c->shop_sel % shop_n(c)) r_quad2d(mx + 3 * sc, ly - 2 * sc, mw - 6 * sc, lh - 1 * sc, 0, 0, 0, 0, 0, 0xffffff30);
             shop_icon(it, mx + 6 * sc, ly - 1 * sc, sc);
             u32 lc = i == c->shop_sel ? 0xffffffff : (c->gold >= item_price(c, it) ? 0xc0c0c0ff : 0x808080ff);
             font_draw_shadow(item_name(it), mx + 20 * sc, ly + 1 * sc, sc, lc);

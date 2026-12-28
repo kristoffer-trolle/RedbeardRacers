@@ -81,7 +81,7 @@ static int make_amb(Play *p) {
     const World *w = p->w;
     for (int i = 0; i < t->n; i++) {
         TrafficCar *c = &t->cars[i];
-        if (!c->active || !c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank) continue;
+        if (!c->active || !c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->resc) continue;
         if (c->road == w->ip_lroad || c->model == t->cr_model || v3_dist_xz(c->pos, p->me) < 170.0f) continue;
         c->amb = 1, c->model = A.vis, c->hp = 3;
         LOG("ambulance: traffic car %d is the ambulance (%.0f %.0f)", i, c->pos.x, c->pos.z);

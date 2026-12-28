@@ -1,5 +1,6 @@
 /* The military: the tank, its gun and the soldiers beside it (see military.h) */
 #include "military.h"
+#include "giga.h"
 #include "outbreak.h"
 #include "race.h"
 #include "../platform/platform.h"
@@ -89,7 +90,7 @@ static int send_tank(Play *p) {
     f32 bd = 0;
     for (int i = 0; i < t->n; i++) { /* the one furthest off */
         const TrafficCar *c = &t->cars[i];
-        if (!c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->goal_on) continue;
+        if (!c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->resc || c->goal_on) continue;
         if (c->road == p->w->ip_lroad || c->model == t->cr_model) continue;
         f32 d = v3_dist_xz(c->pos, p->me);
         if (d > bd) bd = d, best = i;
@@ -137,7 +138,7 @@ static Vec3 muzzle(const Mat4 *car, f32 yaw, Vec3 *dir) {
 static void bang_out(Play *p, Vec3 at, Vec3 dir) {
     f32 near = CLAMP(1.0f - v3_dist_xz(at, p->me) / 200.0f, 0.15f, 1.0f);
     if (p->sfx->boom) snd_play(p->sfx->boom, 0.8f * near, 1.5f, play_pan_of(p, at), 0);
-    combat_magic_size(p->cmb, v3_add(at, v3_scale(dir, 0.5f)), 0.8f);
+    combat_gunsmoke(p->cmb, v3_add(at, v3_scale(dir, 0.5f)), dir);
 }
 
 static void burst(Play *p, Vec3 at, int own) { /* own 1: Redbeard's, 2: at the zombies (hurts nobody else), 3: the king's */
@@ -422,7 +423,7 @@ void military_hud(const Play *p, int sw, int sh, f32 sc) {
     (void)sh;
     if (!tank_alive(p->traffic)) return;
     const TrafficCar *c = &p->traffic->cars[M.ti];
-    if (v3_dist_xz(c->pos, p->me) > 90.0f) return;
+    if (v3_dist_xz(c->pos, p->me) > giga_far(90.0f)) return;
     f32 bw = MIN(sw * 0.3f, 150.0f * sc), bh = 5.0f * sc, x = (sw - bw) * 0.5f, y = 62.0f * sc; /* (under the governor's) */
     f32 k = CLAMP((f32)c->hp / (f32)MIL_HP, 0.0f, 1.0f);
     icon_text_draw("[TANK]", x - 14.0f * sc, y - 2.5f * sc, sc, 0xffffffff);

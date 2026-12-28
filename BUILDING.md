@@ -18,6 +18,7 @@ python -I tools/lang_font.py --fetch
 python -I tools/lang_font.py gamedata/out/pc
 python -I tools/sfx_fuse.py          # the TNT fuse sound (made, not ripped)
 python -I tools/sfx_weather.py       # the rain and the thunder (made, not ripped)
+python -I tools/sfx_noob.py          # the noob's growl (made, not ripped)
 
 BRW_DATA=gamedata/out/pc ./build/brw.exe
 ```
@@ -40,6 +41,7 @@ python -I tools/head/make_head.py gamedata/out
 python -I tools/lang_font.py gamedata/out/pc gamedata/out/wii
 python -I tools/sfx_fuse.py          # (again: now for the Wii data too)
 python -I tools/sfx_weather.py       # (the same)
+python -I tools/sfx_noob.py          # (the same)
 mkdir -p build-test && gcc -O2 -o build-test/bra_adpcm.exe tools/bra_adpcm.c
 python -I tools/used_files.py build/brw.exe gamedata/out/pc
 python -I tools/make_pack.py --used gamedata/out/used_files.txt gamedata/out/wii gamedata/out/pc
