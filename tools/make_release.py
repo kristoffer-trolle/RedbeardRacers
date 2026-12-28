@@ -104,8 +104,7 @@ def apk_only():
         disc_files = [n for n in z.namelist() if n.lower().endswith((".jam", ".cab", ".iso")) or n.endswith("pack.bin")]
         if disc_files:
             sys.exit("disc data in the APK: %s" % disc_files)
-    if os.path.isdir(out):
-        shutil.rmtree(out)
+    setup_tool.patient(setup_tool.remove_dir, out)
     os.makedirs(out)
     shutil.copyfile(apk, os.path.join(out, name))
     with open(os.path.join(out, "update.txt"), "wb") as f:
@@ -120,13 +119,11 @@ def main():
         check_dlls(p(f))
     ver, disc = update_list.version()
     out = p("dist", ver)
-    if os.path.isdir(out):
-        shutil.rmtree(out)
+    setup_tool.patient(setup_tool.remove_dir, out)
     os.makedirs(out)
     disc_mus = make_pack.disc_music()
     st = p("dist", "stage")
-    if os.path.isdir(st):
-        shutil.rmtree(st)
+    setup_tool.patient(setup_tool.remove_dir, st)
 
     def put(src, *dst):
         d = os.path.join(st, *dst)
@@ -174,7 +171,7 @@ def main():
         for a, b in fs:
             put(p(a), w, "setup/sd", c + ("new" if b.startswith("..") else ""), os.path.basename(b))
     zip_dir(os.path.join(st, "windows"), os.path.join(out, "%s-%s-windows.zip" % (NAME, ver)))
-    shutil.rmtree(st)
+    setup_tool.patient(setup_tool.remove_dir, st)
 
     apk = p("build-android", "RedbeardRacers.apk")
     files = [("pc", "@", p("build", "brw.exe"), "pc-brw.exe"), ("wii", "@", p("build-wii", "brw.dol"), "wii-boot.dol"), ("wii", "meta.xml", p("wii", "meta.xml"), "wii-meta.xml"),
