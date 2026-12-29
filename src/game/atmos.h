@@ -47,6 +47,7 @@ void atmos_pool(Vec3 p, f32 r);                  /* pool of lamp light on the gr
 #include "../world/world.h"
 void atmos_beam(const World *w, Vec3 car, Vec3 f, f32 k); /* 14-12: his own car's headlight cone, lying on the ground, k 0..1 */
 void atmos_pool_dir(Vec3 p, Vec3 f, f32 rl, f32 rw); /* a stretched pool: rl along f, rw across (headlight beams) */
+void atmos_glow_blue(Vec3 p, f32 size);
 void atmos_glow_green(Vec3 p, f32 size);         /* the space base's green lights */
 void atmos_pool_green(Vec3 p, f32 r);
 /* round 58f: orange glow (additive, through fog and dark): queued, drawn by atmos_oglow_flush() after the screen tint;

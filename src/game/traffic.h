@@ -84,6 +84,7 @@ void traffic_spawn(Traffic *t, const World *w, int count, u32 seed, int exclude,
 /* Moves cars. player: the player's car or NULL (on foot). obst: other things to stop
  * for (parked cars, the player on foot). Cars never drive through each other. */
 void traffic_update(Traffic *t, const World *w, Car *player, const Vec3 *obst, int nobst, f32 dt);
+void traffic_blue_lamps(const Traffic *t, Vec3 eye, f32 now); /* the ambulance / police car on its way (after the screen tint) */
 void traffic_draw(const Traffic *t, const Mat4 *view_proj, Vec3 eye, f32 max_dist);
 Mat4 traffic_matrix(const TrafficCar *c);
 /* Nearest AI car within `range` of p, or -1. */

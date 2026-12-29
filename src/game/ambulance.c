@@ -351,16 +351,9 @@ void ambulance_set_zap(const Sound *s) {
     A.ok = vb_set("voices_tts/ambok_%d.bra", 4);
 }
 
-void ambulance_draw(const Play *p) { (void)p; } /* (the car: traffic_draw; the lights: ambulance_glow) */
+void ambulance_draw(const Play *p) { (void)p; } /* (the car: traffic_draw; the blue lamps: traffic_blue_lamps) */
 
 void ambulance_glow(const Play *p) {
-    const CarVis *cv = carvis_get(A.vis);
-    if (!cv) return;
-    if (A.st == A_DRIVE || A.st == A_OUT) { /* the blue lights flash by turns */
-        Mat4 bm = carvis_body_xf(cv, &A.m);
-        int k = fmodf((f32)p->now * 5.0f, 1.0f) < 0.5f;
-        atmos_glow(m4_point(&bm, v3(-3.65f, 5.6f, k ? 1.0f : -1.0f)), 2.4f, 1.0f);
-    }
     for (int i = 0; i < 2; i++) /* the defibrillator's flash */
         if (A.flash[i] > 0 && A.med[i] >= 0) {
             const Ped *pd = &p->peds->p[A.med[i]];

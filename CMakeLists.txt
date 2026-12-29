@@ -15,6 +15,7 @@ set(BRW_SOURCES
   src/core/arena.c
   src/asset/model.c
   src/asset/arttex.c
+  src/asset/signfont.c
   src/render/font.c
   src/platform/jpeg_pc.c
   src/world/world.c

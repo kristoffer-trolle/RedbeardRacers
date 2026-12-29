@@ -781,24 +781,10 @@ static void curve_signs(int first, int count) {
 static void sign_letters(MeshBuilder *mb, const char *t, f32 cx, f32 y0, f32 zf, f32 px, u32 ink) {
     t = lang_tr(t); /* (21-12: the sign in the chosen language - lang/<code>.txt) */
     if (lang_has_cjk(t)) { sign_cjk(mb, t, v3(cx, y0 + 2.5f * px, zf - 0.27f), v3(-1, 0, 0), 7.0f * px, ink); return; }
-    t = sign_ascii(t);
-    /* (19-12: Ø and Æ - '#' and '&' - 5 wide like dj_sign_text: 3 wide they read as O and E) */
-    static const char *oe = "0111110011101011100111110", *ae = "0111110100111101010010111";
-    int n = (int)strlen(t), cols = 0;
-    for (int i = 0; i < n; i++) cols += (t[i] == '#' || t[i] == '&' ? 5 : 3) + 1;
-    f32 w = cols * px;
-    int col = 0;
-    for (int i = 0; i < n; i++) {
-        int gw = t[i] == '#' || t[i] == '&' ? 5 : 3;
-        const char *g = t[i] == '#' ? oe : t[i] == '&' ? ae : glyph3x5(t[i]);
-        for (int r = 0; r < 5; r++)
-            for (int c = 0; c < gw; c++)
-                if (g[r * gw + c] == '1') {
-                    f32 x = cx + w * 0.5f - (col + c + 1) * px, y = y0 + (4 - r) * px; /* read from -z: first letter at +x */
-                    mb_box(mb, v3(x, y, zf - 0.25f), v3(x + px, y + px, zf), ink);
-                }
-        col += gw + 1;
-    }
+    /* 29-12: real lettering (asset/signfont.c), as big as the block letters were and no wider than they had room for */
+    int cols = 0;
+    for (const char *p = t; *p; p++) cols += (*p & 0xC0) != 0x80 ? 4 : 0;
+    sign_text(mb, SF_SLAB, t, v3(cx, y0 + 2.6f * px, zf - 0.09f), v3(-1, 0, 0), v3(0, 1, 0), 5.6f * px, (f32)cols * px, ink);
 }
 
 /* register a ladder (building frame) from (x, y0, z) up to y1; out = the climber's side (frame direction) */
@@ -2222,30 +2208,78 @@ static void fish_stand(MeshBuilder *mb) {
         if (plat_getenv("BRW_SITES")) LOG("fish stand: buy at %.1f %.1f %.1f, the queue goes %.2f %.2f", g_w->fish_p.x, g_w->fish_p.y, g_w->fish_p.z, g_w->fish_q.x, g_w->fish_q.z);
     }
 }
+/* ---- 29-12: a shop's front (facing -z at -Z): what the flat houses lacked. Pillars at the corners on stone feet, display windows set in
+ * frames with goods behind them, a sloping striped awning, the name on a board under lamps on bent arms, a cornice with studs. ---- */
+static void front_window(MeshBuilder *mb, f32 x0, f32 x1, f32 y0, f32 y1, f32 z, u32 frame, u32 base) {
+    wall_pic(mb, ART_SHOPWIN, x0, x1, y0, y1, z - 0.08f, -1, 0xffffff, 1.0f);
+    mb_box(mb, v3(x0 - 0.5f, y0, z - 0.55f), v3(x0, y1, z), frame), mb_box(mb, v3(x1, y0, z - 0.55f), v3(x1 + 0.5f, y1, z), frame);
+    mb_box(mb, v3(x0 - 0.5f, y1, z - 0.55f), v3(x1 + 0.5f, y1 + 0.5f, z), frame);
+    mb_box(mb, v3(x0 - 0.9f, y0 - 0.5f, z - 1.1f), v3(x1 + 0.9f, y0, z), frame);
+    for (int k = 0; k < 3; k++) { /* panels under the window */
+        f32 w = (x1 - x0) / 3.0f, x = x0 + w * k;
+        mb_box(mb, v3(x + 0.25f, y0 - 1.6f, z - 0.3f), v3(x + w - 0.25f, y0 - 0.7f, z), base);
+    }
+}
+static void front_awning(MeshBuilder *mb, f32 x0, f32 x1, f32 y, f32 z, f32 out, u32 c0, u32 c1) {
+    int n = MAX(4, (int)((x1 - x0) / 1.7f)) | 1;
+    for (int k = 0; k < n; k++) {
+        f32 a = x0 + (x1 - x0) * k / n, b = x0 + (x1 - x0) * (k + 1) / n, m = (a + b) * 0.5f, yo = y - out * 0.55f;
+        u32 c = k & 1 ? c1 : c0;
+        mb_quad(mb, v3(a, y, z), v3(a, yo, z - out), v3(b, yo, z - out), v3(b, y, z), c, 1.0f);
+        mb_quad(mb, v3(b, y - 0.06f, z), v3(b, yo - 0.06f, z - out), v3(a, yo - 0.06f, z - out), v3(a, y - 0.06f, z), c, 0.55f);
+        mb_quad(mb, v3(a, yo - 0.55f, z - out), v3(a, yo, z - out), v3(b, yo, z - out), v3(b, yo - 0.55f, z - out), c, 0.9f); /* the flap, a point under each stripe */
+        mb_quad(mb, v3(m, yo - 1.0f, z - out), v3(a, yo - 0.55f, z - out), v3(b, yo - 0.55f, z - out), v3(m, yo - 1.0f, z - out), c, 0.9f);
+    }
+    for (int s = 0; s < 2; s++) { f32 x = s ? x1 : x0; mb_quad(mb, v3(x, y - out * 0.55f, z - out), v3(x, y, z), v3(x, y - out * 0.55f, z), v3(x, y - out * 0.55f, z), c0, 0.75f); }
+}
+static void front_frame(MeshBuilder *mb, f32 X, f32 Z, f32 by, f32 H, u32 pillar, u32 trim) {
+    for (int s = -1; s <= 1; s += 2) {
+        f32 a = s < 0 ? -X - 0.5f : X - 1.7f;
+        mb_box(mb, v3(a, by, -Z - 0.6f), v3(a + 2.2f, by + H, -Z + 1.6f), pillar);
+        mb_box(mb, v3(a - 0.3f, by - 0.3f, -Z - 0.9f), v3(a + 2.5f, by + 1.5f, -Z + 1.9f), 0x8C8E8C);
+        mb_box(mb, v3(a - 0.3f, by + H - 2.6f, -Z - 0.9f), v3(a + 2.5f, by + H - 1.8f, -Z + 1.9f), trim);
+    }
+    mb_box(mb, v3(-X - 0.9f, by + H - 0.6f, -Z - 1.1f), v3(X + 0.9f, by + H + 0.5f, -Z + 0.4f), trim); /* the cornice, studs along it */
+    mb_box(mb, v3(-X - 0.5f, by + H - 1.1f, -Z - 0.7f), v3(X + 0.5f, by + H - 0.6f, -Z), pillar);
+    for (f32 x = -X + 0.4f; x <= X; x += 1.6f) turned_at(mb, v3(x, by + H + 0.5f, -Z - 0.35f), 6, 0.46f, 0.46f, 0.3f, trim, 1);
+}
+/* the name board: the picture at its left (art < 0: none), the name in real letters, a frame, lamps over it */
+static void front_board(MeshBuilder *mb, const char *name, int art, f32 hw, f32 y0, f32 y1, f32 z, u32 board, u32 frame, u32 ink) {
+    f32 h = y1 - y0, pw = art >= 0 ? h * 2.0f : 0.0f, ym = (y0 + y1) * 0.5f;
+    const char *t = lang_tr(name);
+    mb_box(mb, v3(-hw - 0.35f, y0 - 0.35f, z - 0.4f), v3(hw + 0.35f, y1 + 0.35f, z), frame);
+    mb_box(mb, v3(-hw, y0, z - 0.5f), v3(hw, y1, z - 0.4f), board);
+    if (art >= 0) wall_pic(mb, art, hw - pw, hw, y0, y1, z - 0.58f, -1, 0xffffff, 1.0f); /* (seen from -z the left is +x) */
+    Vec3 c = v3(-pw * 0.5f, ym, z - 0.6f);
+    if (lang_has_cjk(t)) sign_cjk(mb, t, c, v3(-1, 0, 0), h * 0.85f, ink);
+    else sign_text(mb, SF_SLAB, t, c, v3(-1, 0, 0), v3(0, 1, 0), h * 0.6f, 2.0f * hw - pw - 1.4f, ink);
+    for (int k = -1; k <= 1; k++) { /* lamps on bent arms */
+        f32 x = k * hw * 0.66f;
+        mb_box(mb, v3(x - 0.1f, y1 + 0.9f, z - 1.6f), v3(x + 0.1f, y1 + 1.1f, z), 0x232325);
+        mb_box(mb, v3(x - 0.1f, y1 + 0.5f, z - 1.7f), v3(x + 0.1f, y1 + 1.1f, z - 1.5f), 0x232325);
+        turned_at(mb, v3(x, y1 + 0.05f, z - 1.6f), 6, 0.7f, 0.2f, 0.55f, 0x2C6238, 0);
+    }
+}
 static void burger_bar(MeshBuilder *mb, u32 rgb) {
     (void)rgb;
     const f32 X = 16, Z = 11, H = 15, T = 0.8f, D = 4.0f; /* (16-12: H 11 -> 15, the camera went through the roof) */
-    const u32 RED = 0xC91A09, YEL = 0xF2CD37;
+    const u32 RED = 0x9E2A1E, YEL = 0xD9A52B;
     f32 by = g_by;
-    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, -Z), v3(-D, by + H, -Z + T), RED, H); /* red walls, an open door at -z */
-    solid(mb, v3(0, 0, 0), t_house, v3(D, by, -Z), v3(X, by + H, -Z + T), RED, H);
-    solid(mb, v3(0, 0, 0), t_house, v3(-D, by + 8.5f, -Z), v3(D, by + H, -Z + T), RED, H);
-    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z - T), v3(X, by + H, Z), RED, H);
-    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, -Z), v3(-X + T, by + H, Z), RED, H);
-    solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, -Z), v3(X, by + H, Z), RED, H);
-    for (int sd = -1; sd <= 1; sd += 2) { /* big windows, a yellow awning */
-        f32 x0 = sd < 0 ? -X + 2 : D + 1.5f, x1 = sd < 0 ? -D - 1.5f : X - 2;
-        mb_quad(mb, v3(x0, by + 2.0f, -Z - 0.1f), v3(x0, by + 8, -Z - 0.1f), v3(x1, by + 8, -Z - 0.1f), v3(x1, by + 2.0f, -Z - 0.1f), 0x30405a, 0.9f);
-        mb_box(mb, v3(x0 - 0.4f, by + 8.0f, -Z - 2.0f), v3(x1 + 0.4f, by + 8.5f, -Z), YEL);
+    solid(mb, v3(0, 0, 0), 0, v3(-X, by, -Z), v3(-D, by + H, -Z + T), RED, H); /* red walls, an open door at -z */
+    solid(mb, v3(0, 0, 0), 0, v3(D, by, -Z), v3(X, by + H, -Z + T), RED, H);
+    solid(mb, v3(0, 0, 0), 0, v3(-D, by + 8.5f, -Z), v3(D, by + H, -Z + T), RED, H);
+    solid(mb, v3(0, 0, 0), 0, v3(-X, by, Z - T), v3(X, by + H, Z), RED, H);
+    solid(mb, v3(0, 0, 0), 0, v3(-X, by, -Z), v3(-X + T, by + H, Z), RED, H);
+    solid(mb, v3(0, 0, 0), 0, v3(X - T, by, -Z), v3(X, by + H, Z), RED, H);
+    for (int sd = -1; sd <= 1; sd += 2) {
+        f32 x0 = sd < 0 ? -X + 2.6f : D + 1.6f, x1 = sd < 0 ? -D - 1.6f : X - 2.6f;
+        front_window(mb, x0, x1, by + 2.3f, by + 7.0f, -Z, 0xE4E0D2, 0x6E1A14);
+        front_awning(mb, x0 - 0.8f, x1 + 0.8f, by + 9.0f, -Z, 3.0f, 0xA8261C, 0xE4E0D2);
     }
-    mb_box(mb, v3(-D - 1.0f, by + 8.0f, -Z - 2.5f), v3(D + 1.0f, by + 8.6f, -Z), YEL);
-    /* the name on the front, the roof, the sign and the big burger up there */
-    mb_box(mb, v3(-8.0f, by + 9.0f, -Z - 0.35f), v3(8.0f, by + 10.9f, -Z), YEL);
-    sign_letters(mb, "MC PIRATE", 0.0f, by + 9.2f, -Z - 0.35f, 0.3f, RED);
-    for (int sd = -1; sd <= 1; sd += 2) /* 19-12 (3): burger signs on the facade (tools/art/burger_sign.png) */
-        art_decal(mb, ART_BURGERS, v3(sd * 10.5f, by + 12.9f, -Z - 0.06f), v3(-1, 0, 0), 7.0f, 3.5f);
-    art_decal(mb, ART_BURGERS, v3(0.0f, by + 12.9f, -Z - 0.06f), v3(-1, 0, 0), 6.0f, 3.0f);
-    solid(mb, v3(0, 0, 0), t_house, v3(-X, by + H, -Z), v3(X, by + H + 0.5f, Z), 0x5a5a60, 1.0f);
+    front_awning(mb, -D - 0.6f, D + 0.6f, by + 10.0f, -Z, 3.6f, 0xD9A52B, 0xE4E0D2);
+    front_frame(mb, X, Z, by, H, 0xE4E0D2, 0xD9A52B);
+    front_board(mb, "MC PIRATE", ART_BURGERS, 11.0f, by + 10.7f, by + 13.3f, -Z, 0x6E1A14, 0xE4E0D2, 0xD9A52B);
+    solid(mb, v3(0, 0, 0), 0, v3(-X, by + H, -Z), v3(X, by + H + 0.5f, Z), 0x5a5a60, 1.0f);
     for (int sd = -1; sd <= 1; sd += 2) mb_box(mb, v3(sd * 11.0f - 0.4f, by + H + 0.5f, -Z + 1.6f), v3(sd * 11.0f + 0.4f, by + H + 3.0f, -Z + 2.4f), 0x2a2a30);
     mb_box(mb, v3(-15.0f, by + H + 3.0f, -Z + 1.6f), v3(15.0f, by + H + 8.5f, -Z + 2.4f), YEL);
     mb_box(mb, v3(-14.4f, by + H + 3.5f, -Z + 1.5f), v3(14.4f, by + H + 8.0f, -Z + 1.6f), RED);
@@ -2302,27 +2336,13 @@ static void gun_shop(MeshBuilder *mb, u32 rgb, int pu) {
     solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z - T), v3(X, by + H, Z), rgb, H);
     solid(mb, v3(0, 0, 0), t_house, v3(-X, by, -Z), v3(-X + T, by + H, Z), rgb, H);
     solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, -Z), v3(X, by + H, Z), rgb, H);
-    for (int sd = -1; sd <= 1; sd += 2) { /* shop windows and a red awning over the door */
-        f32 x0 = sd < 0 ? -X + 3 : D + 2, x1 = sd < 0 ? -D - 2 : X - 3;
-        mb_quad(mb, v3(x0, by + 2.5f, -Z - 0.1f), v3(x0, by + 8, -Z - 0.1f), v3(x1, by + 8, -Z - 0.1f), v3(x1, by + 2.5f, -Z - 0.1f), 0x30405a, 0.9f);
-        mb_box(mb, v3(x0 - 0.4f, by + 2, -Z - 0.5f), v3(x1 + 0.4f, by + 2.5f, -Z), 0x2a2a30);
+    for (int sd = -1; sd <= 1; sd += 2) {
+        f32 x0 = sd < 0 ? -X + 3.4f : D + 2, x1 = sd < 0 ? -D - 2 : X - 3.4f;
+        front_window(mb, x0, x1, by + 2.4f, by + 8.0f, -Z, 0x5E3F26, 0x4A3220);
     }
-    mb_box(mb, v3(-D - 1.0f, by + 8.6f, -Z - 3.0f), v3(D + 1.0f, by + 9.2f, -Z), 0xC91A09);
-    /* the name (16-12: a big sign on the front and on the roof) - KLODS + KRUDT, "bricks and gunpowder" */
-    mb_box(mb, v3(-10.0f, by + 9.3f, -Z - 0.35f), v3(10.0f, by + 10.9f, -Z), 0x1c1c22);
-    sign_letters(mb, pu ? "POWER-UPS" : "BRICKS + BOOM", 0.0f, by + 9.35f, -Z - 0.35f, 0.3f, 0xF2CD37);
-    for (int sd = -1; sd <= 1 && !pu; sd += 2) { /* 19-12 (3): weapon signs on the facade (tools/art/weapon_sign.png) */
-        mb_box(mb, v3(sd * 11.0f - 4.3f, by + 11.6f, -Z - 0.3f), v3(sd * 11.0f + 4.3f, by + 16.2f, -Z), 0x2a1a10);
-        art_decal(mb, ART_WEAPONS, v3(sd * 11.0f, by + 13.9f, -Z - 0.34f), v3(-1, 0, 0), 8.2f, 4.1f);
-    }
-    if (!pu) art_decal(mb, ART_WEAPONS, v3(0.0f, by + 14.6f, -Z - 0.06f), v3(-1, 0, 0), 9.0f, 4.5f);
-    else /* (the power-up shop: big coloured power-up bricks on the facade instead) */
-        for (int k = 0; k < NPUSHOP; k++) {
-            static const u32 col[NPUSHOP] = {0x3a8ae8, 0xF2CD37, 0xE84A3A, 0x9aa0a8, 0x40c060, 0x8a6ad8};
-            f32 x = -13.5f + k * 5.4f;
-            mb_box(mb, v3(x - 1.8f, by + 12.0f, -Z - 0.6f), v3(x + 1.8f, by + 15.6f, -Z), col[k]);
-            mb_box(mb, v3(x - 0.7f, by + 15.6f, -Z - 0.5f), v3(x + 0.7f, by + 16.1f, -Z - 0.1f), col[k]);
-        }
+    front_awning(mb, -D - 1.4f, D + 1.4f, by + 11.0f, -Z, 4.0f, pu ? 0x24508C : 0x2C6238, 0xE4E0D2);
+    front_frame(mb, X, Z, by, H, 0x9A8E78, 0x5E3F26);
+    front_board(mb, pu ? "POWER-UPS" : "BRICKS + BOOM", pu ? -1 : ART_WEAPONS, 13.0f, by + 11.9f, by + 15.3f, -Z, 0x1B1B1B, 0x5E3F26, 0xD9A52B);
     solid(mb, v3(0, 0, 0), t_house, v3(-X, by + H, -Z), v3(X, by + H + 0.5f, Z), 0x5a5a60, 1.0f); /* a flat roof */
     for (int sd = -1; sd <= 1; sd += 2) mb_box(mb, v3(sd * 11.0f - 0.4f, by + H + 0.5f, -Z + 1.6f), v3(sd * 11.0f + 0.4f, by + H + 3.0f, -Z + 2.4f), 0x2a2a30);
     mb_box(mb, v3(-15.0f, by + H + 3.0f, -Z + 1.6f), v3(15.0f, by + H + 8.5f, -Z + 2.4f), 0xC91A09); /* the roof sign: red, gold letters */
@@ -3269,7 +3289,9 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
         }
         int fl = 1 + (int)(rnd() % 3);
         lit = 0; /* (a plain town house) */
+        { Vec3 wp = m4_point(&xf, v3(0, 0, 0)); g_house_new = fabsf(wp.x + 1813.0f) < 6.0f && fabsf(wp.z + 447.0f) < 6.0f; } /* 29-12: the sample house */
         colonial(&mb, v3(0, 0, 0), -16, -11, 16, 11, fl, T->wall_rgb[rnd() % 3], 0);
+        g_house_new = 0;
         if (rnd() % 3 != 0) pirate_flag(&mb, -10, 0, base + fl * 11.0f + 22 * 0.45f - 1.0f, 0.8f); /* on the roof ridge */
         /* 21-12: LR's white flag (bricks.bpl sFlag) at the other end of every town house's ridge (breakable) */
         if (!gone) bpl_prop_at(&xf, "sFlag", "white", v3(10, base + fl * 11.0f + 22 * 0.45f - 1.0f, 0), v3(0, 0, -1), 1.3f, 0);

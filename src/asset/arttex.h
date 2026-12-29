@@ -9,7 +9,9 @@ enum { ART_TILES, ART_PLASTER, ART_CONCRETE, ART_RUBBER, ART_METAL, ART_BRICKS,
        ART_SURF_PLASTER, ART_SURF_PANELS, ART_ROOF,
        /* 19-12 (3): signs, windows, the islanders (ART_* with a magenta key in tools/dev/arttex.py: see-through outside the shape) */
        ART_VAULT2, ART_SIGN_UP, ART_SIGN_DOWN, ART_COIN, ART_WC, ART_DISCO, ART_WEAPONS, ART_WIN1, ART_WIN2, ART_WIN3, ART_CLOTHES,
-       ART_BURGERS, ART_SMITH, ART_THATCH, ART_SHIELD, ART_MINE, ART_TNT, ART_SAND, ART_CARPAINT, ART_BODY_SWIM, ART_FISH, ART_COUNT };
+       ART_BURGERS, ART_SMITH, ART_THATCH, ART_SHIELD, ART_MINE, ART_TNT, ART_SAND, ART_CARPAINT, ART_BODY_SWIM, ART_FISH,
+       /* 29-12: vehicles, shop fronts, fences */
+       ART_CAR_FRONT, ART_CAR_BACK, ART_GLASS, ART_BADGE, ART_AID, ART_DOOR, ART_FENCE, ART_SHOPWIN, ART_HOUSEWIN, ART_COUNT };
 const unsigned char *art_rgb(int id); /* its pixels (rows as uploaded, 3 bytes each) */
 u32 art_tex(int id); /* render handle, made on first use (0 = failed) */
 #endif

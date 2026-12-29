@@ -1,4 +1,6 @@
 #include "traffic.h"
+#include "ambulance.h"
+#include "police.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1031,6 +1033,18 @@ void traffic_draw(const Traffic *t, const Mat4 *vp, Vec3 eye, f32 max_dist) {
             carvis_draw_as(carvis_get(c->model), carvis_get(t->pirate_drv), &m);
         else
             carvis_draw(carvis_get(c->model), &m, 1);
+    }
+}
+
+void traffic_blue_lamps(const Traffic *t, Vec3 eye, f32 now) {
+    for (int i = 0; i < t->n; i++) {
+        const TrafficCar *c = &t->cars[i];
+        if (!c->active || !(c->amb || c->resc) || v3_dist2_xz(c->pos, eye) > 400.0f * 400.0f) continue;
+        const CarVis *cv = carvis_get(c->model);
+        Mat4 m = traffic_matrix(c), bm;
+        if (!cv) continue;
+        bm = carvis_body_xf(cv, &m);
+        blue_lamps(&bm, c->model == ambulance_vis(), now + (f32)i * 0.37f);
     }
 }
 

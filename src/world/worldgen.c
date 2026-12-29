@@ -13,6 +13,7 @@
 
 #include "../asset/meshbuild.h"
 #include "../asset/arttex.h"
+#include "../asset/signfont.h"
 #include "../render/render.h"
 #include "../platform/platform.h"
 #include "world.h"
@@ -200,6 +201,32 @@ static void art_decal(MeshBuilder *mb, int art, Vec3 c, Vec3 r, f32 w, f32 h) {
     Vec3 rr = v3_scale(r, w * 0.5f), up = v3(0, h * 0.5f, 0);
     mb_texture(mb, t);
     mb_quad_uv(mb, v3_sub(v3_add(c, rr), up), v3_add(v3_add(c, rr), up), v3_add(v3_sub(c, rr), up), v3_sub(v3_sub(c, rr), up), 1, 1, 0, 0, 0xe8e8e8, 1.0f);
+    mb_texture(mb, 0);
+}
+
+/* 29-12: a turned shape round the y axis (a post, a foot, a hat): n sides, radius r0 at y0 to r1 at y1, a lid on top or not */
+static void turned(MeshBuilder *mb, int n, f32 r0, f32 r1, f32 y0, f32 y1, u32 rgb, int lid) {
+    for (int k = 0; k < n; k++) {
+        f32 a0 = 6.2831853f * (f32)k / (f32)n, a1 = 6.2831853f * (f32)(k + 1) / (f32)n, am = (a0 + a1) * 0.5f;
+        f32 c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1), sh = 0.76f + 0.1f * cosf(am) - 0.09f * sinf(am) + (r1 < r0 * 0.5f ? 0.08f : 0.0f);
+        mb_quad(mb, v3(c0 * r0, y0, s0 * r0), v3(c0 * r1, y1, s0 * r1), v3(c1 * r1, y1, s1 * r1), v3(c1 * r0, y0, s1 * r0), rgb, sh);
+        if (lid) mb_quad(mb, v3(0, y1, 0), v3(c1 * r1, y1, s1 * r1), v3(c0 * r1, y1, s0 * r1), v3(0, y1, 0), rgb, 1.0f);
+    }
+}
+/* the same standing at (x, y, z) */
+static void turned_at(MeshBuilder *mb, Vec3 p, int n, f32 r0, f32 r1, f32 h, u32 rgb, int lid) {
+    for (int k = 0; k < n; k++) {
+        f32 a0 = 6.2831853f * (f32)k / (f32)n, a1 = 6.2831853f * (f32)(k + 1) / (f32)n, am = (a0 + a1) * 0.5f;
+        Vec3 c0 = v3(cosf(a0), 0, sinf(a0)), c1 = v3(cosf(a1), 0, sinf(a1)), t = v3(p.x, p.y + h, p.z);
+        mb_quad(mb, v3_add(p, v3_scale(c0, r0)), v3_add(t, v3_scale(c0, r1)), v3_add(t, v3_scale(c1, r1)), v3_add(p, v3_scale(c1, r0)), rgb, 0.76f + 0.1f * cosf(am) - 0.09f * sinf(am));
+        if (lid) mb_quad(mb, t, v3_add(t, v3_scale(c1, r1)), v3_add(t, v3_scale(c0, r1)), t, rgb, 1.0f);
+    }
+}
+/* a picture on a wall facing -z (d -1) or +z (1): x0..x1 (x0 < x1), y0..y1 at z, tinted */
+static void wall_pic(MeshBuilder *mb, int art, f32 x0, f32 x1, f32 y0, f32 y1, f32 z, int d, u32 rgb, f32 sh) {
+    mb_texture(mb, art_tex(art));
+    if (d < 0) mb_quad_uv(mb, v3(x0, y0, z), v3(x0, y1, z), v3(x1, y1, z), v3(x1, y0, z), 1, 1, 0, 0, rgb, sh);
+    else mb_quad_uv(mb, v3(x1, y0, z), v3(x1, y1, z), v3(x0, y1, z), v3(x0, y0, z), 1, 1, 0, 0, rgb, sh);
     mb_texture(mb, 0);
 }
 
@@ -569,10 +596,117 @@ static u32 house_wall(Vec3 o, int fort) {
     return t ? t : t_house;
 }
 
+/* 29-12: a town house built like the 1990s sets: a stone foot, the corners in big blocks, windows in deep frames with sills and
+ * lintels, an arched porch, a cornice, a thick tiled roof with a ridge and a dormer. Same size and collision as colonial(). */
+static int g_house_new; /* (the sample: only the house(s) worldgen points out) */
+static void house_frame(MeshBuilder *mb, f32 x0, f32 x1, f32 y0, f32 y1, f32 z, int d) { /* one window on the wall at z (facing d * z) */
+    const u32 FR = 0xE4E0D2, SILL = 0x9A968A;
+    f32 a = d < 0 ? z - 0.45f : z, b = d < 0 ? z : z + 0.45f;
+    wall_pic(mb, ART_HOUSEWIN, x0, x1, y0, y1, z + d * 0.1f, d, 0xffffff, d < 0 ? 0.95f : 0.8f);
+    mb_box(mb, v3(x0 - 0.5f, y0, a), v3(x0, y1 + 0.5f, b), FR), mb_box(mb, v3(x1, y0, a), v3(x1 + 0.5f, y1 + 0.5f, b), FR);
+    mb_box(mb, v3(x0 - 0.8f, y1, d < 0 ? z - 0.6f : z), v3(x1 + 0.8f, y1 + 0.7f, d < 0 ? z : z + 0.6f), FR);
+    mb_box(mb, v3(x0 - 0.9f, y0 - 0.55f, d < 0 ? z - 0.95f : z), v3(x1 + 0.9f, y0, d < 0 ? z : z + 0.95f), SILL);
+}
+static void town_house(MeshBuilder *mb, f32 x0, f32 z0, f32 x1, f32 z1, int floors, u32 rgb) {
+    const f32 FH = 11.0f;
+    const u32 STONE = 0x9C988C, BLOCK = 0xD0A83C, TRIM = 0xE4E0D2, WOOD = 0x5E4A32;
+    f32 by = g_by, top = by + floors * FH, xm = (x0 + x1) * 0.5f, zm = (z0 + z1) * 0.5f;
+    cbox(v3(x0, by, z0), v3(x1, top, z1));
+    mb_box(mb, v3(x0, by, z0), v3(x1, top, z1), rgb); /* plain bricks: the shape does the work, not a patterned wall */
+    art_box(mb, ART_W_STONE, v3(x0 - 0.5f, by - 0.5f, z0 - 0.5f), v3(x1 + 0.5f, by + 1.6f, z1 + 0.5f), STONE, 6.0f);
+    for (int c = 0; c < 4; c++) { /* the corners: long and short blocks by turns */
+        f32 cx = c & 1 ? x1 : x0, cz = c & 2 ? z1 : z0;
+        for (int k = 0; k * 1.9f + 1.6f < floors * FH - 1.0f; k++) {
+            f32 lx = k & 1 ? 2.6f : 1.4f, lz = k & 1 ? 1.4f : 2.6f, y = by + 1.6f + k * 1.9f;
+            mb_box(mb, v3(c & 1 ? cx - lx : cx - 0.3f, y, c & 2 ? cz - lz : cz - 0.3f), v3(c & 1 ? cx + 0.3f : cx + lx, y + 1.8f, c & 2 ? cz + 0.3f : cz + lz), BLOCK);
+        }
+    }
+    for (int f = 0; f < floors; f++) {
+        f32 y0 = by + f * FH + 3.4f, y1 = y0 + 5.2f;
+        for (int k = -1; k <= 1; k++) {
+            f32 x = xm + k * (x1 - x0) * 0.31f;
+            if (f || k) house_frame(mb, x - 2.3f, x + 2.3f, y0, y1, z0, -1);
+            if (k) house_frame(mb, x - 2.3f, x + 2.3f, y0, y1, z1, 1);
+            if ((f || k) && !(f & 1)) { /* a flower box under it */
+                mb_box(mb, v3(x - 2.2f, y0 - 1.3f, z0 - 1.5f), v3(x + 2.2f, y0 - 0.5f, z0 - 0.5f), WOOD);
+                for (int q = 0; q < 5; q++) turned_at(mb, v3(x - 1.7f + q * 0.85f, y0 - 0.5f, z0 - 1.0f), 4, 0.5f, 0.1f, 0.75f + 0.2f * (q & 1), q & 1 ? 0xA8261C : 0x2C6238, 0);
+            }
+        }
+        for (int sd = 0; sd < 2; sd++) { /* the sides: two each */
+            f32 x = sd ? x1 + 0.1f : x0 - 0.1f, o = sd ? 0.45f : -0.45f;
+            for (int k = -1; k <= 1; k += 2) {
+                f32 z = zm + k * (z1 - z0) * 0.22f;
+                Vec3 p[4] = {v3(x, y0, z - 2.2f), v3(x, y1, z - 2.2f), v3(x, y1, z + 2.2f), v3(x, y0, z + 2.2f)};
+                mb_texture(mb, art_tex(ART_HOUSEWIN));
+                if (sd) mb_quad_uv(mb, p[0], p[1], p[2], p[3], 0, 1, 1, 0, 0xffffff, 0.85f);
+                else mb_quad_uv(mb, p[3], p[2], p[1], p[0], 0, 1, 1, 0, 0xffffff, 0.7f);
+                mb_texture(mb, 0);
+                for (int q = 0; q < 2; q++) mb_box(mb, v3(MIN(x, x + o), y0, z + (q ? 2.2f : -2.7f)), v3(MAX(x, x + o), y1, z + (q ? 2.7f : -2.2f)), TRIM);
+                mb_box(mb, v3(MIN(x, x + o), y1, z - 3.0f), v3(MAX(x, x + o), y1 + 0.7f, z + 3.0f), TRIM);
+                mb_box(mb, v3(MIN(x, x + o * 1.8f), y0 - 0.55f, z - 3.0f), v3(MAX(x, x + o * 1.8f), y0, z + 3.0f), 0x9A968A);
+            }
+        }
+        if (f) mb_box(mb, v3(x0 - 0.35f, by + f * FH - 0.3f, z0 - 0.35f), v3(x1 + 0.35f, by + f * FH + 0.4f, z1 + 0.35f), TRIM); /* a band between the floors */
+    }
+    { /* the porch: two posts, a flat arch of blocks, a little tiled roof, the door in it, two steps */
+        wall_pic(mb, ART_DOOR, xm - 2.2f, xm + 2.2f, by + 0.6f, by + 8.4f, z0 - 0.12f, -1, 0xffffff, 1.0f);
+        for (int s = -1; s <= 1; s += 2) {
+            turned_at(mb, v3(xm + s * 3.4f, by + 0.5f, z0 - 3.4f), 8, 0.75f, 0.75f, 0.7f, STONE, 1);
+            turned_at(mb, v3(xm + s * 3.4f, by + 1.2f, z0 - 3.4f), 8, 0.5f, 0.42f, 6.6f, TRIM, 0);
+            turned_at(mb, v3(xm + s * 3.4f, by + 7.8f, z0 - 3.4f), 8, 0.45f, 0.8f, 0.6f, TRIM, 1);
+            mb_quad(mb, v3(xm + s * 2.9f, by + 7.0f, z0 - 3.8f), v3(xm + s * 2.9f, by + 8.4f, z0 - 3.8f), v3(xm + s * 1.2f, by + 8.4f, z0 - 3.8f), v3(xm + s * 1.9f, by + 7.9f, z0 - 3.8f), TRIM, 0.85f);
+        }
+        mb_box(mb, v3(xm - 4.3f, by + 8.4f, z0 - 4.2f), v3(xm + 4.3f, by + 9.2f, z0), TRIM);
+        mb_texture(mb, art_tex(ART_ROOF));
+        mb_quad_uv(mb, v3(xm - 4.8f, by + 9.2f, z0 - 4.8f), v3(xm - 4.2f, by + 11.2f, z0), v3(xm + 4.2f, by + 11.2f, z0), v3(xm + 4.8f, by + 9.2f, z0 - 4.8f), 0, 0, 1.6f, 1, 0x9C3A28, 1.0f);
+        mb_texture(mb, 0);
+        for (int s = -1; s <= 1; s += 2) mb_quad(mb, v3(xm + s * 4.8f, by + 9.2f, z0 - 4.8f), v3(xm + s * 4.2f, by + 11.2f, z0), v3(xm + s * 4.2f, by + 9.2f, z0), v3(xm + s * 4.2f, by + 9.2f, z0), TRIM, 0.8f);
+        mb_box(mb, v3(xm - 4.6f, by - 0.6f, z0 - 4.6f), v3(xm + 4.6f, by + 0.5f, z0), STONE);
+        mb_box(mb, v3(xm - 3.4f, by - 0.6f, z0 - 5.8f), v3(xm + 3.4f, by + 0.05f, z0 - 4.6f), 0x8A867A);
+        cbox(v3(xm - 4.2f, by, z0 - 4.0f), v3(xm - 2.8f, by + 8.4f, z0 - 2.8f)), cbox(v3(xm + 2.8f, by, z0 - 4.0f), v3(xm + 4.2f, by + 8.4f, z0 - 2.8f));
+    }
+    /* the roof: a cornice on small blocks, thick eaves, tiles, a ridge, gables in timber, a dormer and a chimney with pots */
+    mb_box(mb, v3(x0 - 0.7f, top - 0.7f, z0 - 0.7f), v3(x1 + 0.7f, top, z1 + 0.7f), TRIM);
+    for (f32 x = x0 + 1.0f; x < x1; x += 2.4f) mb_box(mb, v3(x, top - 1.5f, z0 - 0.6f), v3(x + 0.9f, top - 0.7f, z0), TRIM);
+    f32 ov = 1.6f, ridge = top + (z1 - z0) * 0.5f;
+    Vec3 a0 = v3(x0 - ov, top - 0.6f, z0 - ov), a1 = v3(x1 + ov, top - 0.6f, z0 - ov), b0 = v3(x0 - ov, ridge, zm), b1 = v3(x1 + ov, ridge, zm);
+    Vec3 c0 = v3(x0 - ov, top - 0.6f, z1 + ov), c1 = v3(x1 + ov, top - 0.6f, z1 + ov), dn = v3(0, -0.6f, 0);
+    mb_texture(mb, art_tex(ART_ROOF));
+    mb_quad_uv(mb, a0, b0, b1, a1, 0, 0, (x1 - x0) / 7.0f, 2.6f, 0x9C3A28, 1.0f);
+    mb_quad_uv(mb, c1, b1, b0, c0, 0, 0, (x1 - x0) / 7.0f, 2.6f, 0x9C3A28, 0.75f);
+    mb_texture(mb, 0);
+    mb_quad(mb, v3_add(a0, dn), a0, a1, v3_add(a1, dn), 0x6E2A1C, 0.9f), mb_quad(mb, v3_add(c1, dn), c1, c0, v3_add(c0, dn), 0x6E2A1C, 0.7f);
+    for (int e = 0; e < 2; e++) { /* the gable ends: white boards along the slopes, plain wall with two beams */
+        Vec3 a = e ? a1 : a0, b = e ? b1 : b0, c = e ? c1 : c0;
+        f32 x = e ? x1 : x0;
+        mb_quad(mb, v3_add(a, v3_scale(dn, 1.8f)), a, b, v3_add(b, v3_scale(dn, 1.8f)), TRIM, 0.85f), mb_quad(mb, v3_add(b, v3_scale(dn, 1.8f)), b, c, v3_add(c, v3_scale(dn, 1.8f)), TRIM, 0.8f);
+        mb_quad(mb, v3(x, top, z0), v3(x, ridge - 0.4f, zm), v3(x, ridge - 0.4f, zm), v3(x, top, z1), rgb, e ? 0.82f : 0.62f);
+        mb_box(mb, v3(x - 0.2f, top, zm - 0.4f), v3(x + 0.2f, ridge - 1.0f, zm + 0.4f), WOOD);
+        mb_box(mb, v3(x - 0.2f, top + (ridge - top) * 0.45f, zm - 5.0f), v3(x + 0.2f, top + (ridge - top) * 0.45f + 0.7f, zm + 5.0f), WOOD);
+    }
+    mb_box(mb, v3(x0 - ov, ridge - 0.3f, zm - 0.5f), v3(x1 + ov, ridge + 0.35f, zm + 0.5f), 0x7E2E20);
+    { /* the dormer in the front slope */
+        f32 dx = xm, dz = z0 + 1.6f, dy = top + 1.0f, dh = 5.2f, dw = 3.0f;
+        mb_box(mb, v3(dx - dw, dy, dz), v3(dx + dw, dy + dh, zm), rgb);
+        house_frame(mb, dx - 1.8f, dx + 1.8f, dy + 1.2f, dy + 4.6f, dz, -1);
+        f32 r = dy + dh + 2.4f;
+        mb_quad(mb, v3(dx - dw, dy + dh, dz), v3(dx, r, dz), v3(dx, r, dz), v3(dx + dw, dy + dh, dz), TRIM, 0.95f);
+        mb_texture(mb, art_tex(ART_ROOF));
+        mb_quad_uv(mb, v3(dx - dw - 0.7f, dy + dh - 0.5f, dz - 0.8f), v3(dx, r + 0.1f, dz - 0.8f), v3(dx, r + 0.1f, zm), v3(dx - dw - 0.7f, dy + dh - 0.5f, zm), 0, 0, 1.2f, 0.8f, 0x9C3A28, 0.8f);
+        mb_quad_uv(mb, v3(dx + dw + 0.7f, dy + dh - 0.5f, zm), v3(dx, r + 0.1f, zm), v3(dx, r + 0.1f, dz - 0.8f), v3(dx + dw + 0.7f, dy + dh - 0.5f, dz - 0.8f), 0, 0, 1.2f, 0.8f, 0x9C3A28, 0.92f);
+        mb_texture(mb, 0);
+    }
+    art_box(mb, ART_BRICKS, v3(x1 - 6, top, zm + 1), v3(x1 - 2.6f, ridge + 3.2f, zm + 4), 0x8E4A36, 4.0f);
+    mb_box(mb, v3(x1 - 6.4f, ridge + 3.2f, zm + 0.6f), v3(x1 - 2.2f, ridge + 3.9f, zm + 4.4f), STONE);
+    for (int k = 0; k < 2; k++) turned_at(mb, v3(x1 - 5.2f + k * 1.8f, ridge + 3.9f, zm + 2.5f), 6, 0.55f, 0.45f, 1.3f, 0xA0583C, 0);
+    roof_coll(a0, a1, b0, b1, c0, c1, x0, x1, top, z0, z1, zm);
+}
+
 static int g_no_balcony; /* (Radio Bricks: its big sign hangs there) */
 static void colonial(MeshBuilder *mb, Vec3 o, f32 x0, f32 z0, f32 x1, f32 z1, int floors, u32 rgb, int fort) {
     const f32 FH = 11.0f, e = 0.12f; /* tall storeys: room for interiors (figure ~5 high) */
     f32 top = g_by + floors * FH;
+    if (g_house_new && !fort) { town_house(mb, x0, z0, x1, z1, floors, rgb); return; }
     tbox(mb, house_wall(o, fort), v3(x0, g_by, z0), v3(x1, top, z1), rgb, FH); /* a plaster wall, tinted (19-12: one of several) */
     mb_texture(mb, 0);
     cbox(v3_add(o, v3(x0, g_by, z0)), v3_add(o, v3(x1, top, z1)));
@@ -2903,14 +3037,22 @@ World *world_generate(Arena *a, const char *root, const char (*names)[64], int n
     w->portals = (Portal *)arena_alloc(a, sizeof(Portal) * 32, 4);
     w->walk = (Vec3 *)arena_alloc(a, sizeof(Vec3) * MAX_WALK, 4);
     w->walk_brk = (u8 *)arena_alloc(a, MAX_WALK, 1);
-    { /* the classic black LEGO street lamp: pole, arm, lantern with a light-yellow glass */
+    { /* the street lamp: a round foot, a slim post with rings, a six-sided lantern (narrow at the bottom) under a pointed hat */
         MeshBuilder lm;
+        const u32 IRON = 0x26282A, GLASS = 0xF6E6A0;
         mb_begin(&lm, a, 16.0f);
-        mb_box(&lm, v3(-1.2f, 0, -1.2f), v3(1.2f, 0.8f, 1.2f), 0x1b1b1b);
-        mb_box(&lm, v3(-0.45f, 0.8f, -0.45f), v3(0.45f, 11.5f, 0.45f), 0x1b1b1b);
-        mb_box(&lm, v3(-1.3f, 11.5f, -1.3f), v3(1.3f, 12.0f, 1.3f), 0x1b1b1b);
-        mb_box(&lm, v3(-1.0f, 12.0f, -1.0f), v3(1.0f, 13.6f, 1.0f), 0xfff4b0);
-        mb_box(&lm, v3(-1.4f, 13.6f, -1.4f), v3(1.4f, 14.3f, 1.4f), 0x1b1b1b);
+        turned(&lm, 6, 1.25f, 1.25f, 0, 0.45f, IRON, 1);
+        turned(&lm, 6, 0.95f, 0.45f, 0.45f, 1.5f, IRON, 0);
+        turned(&lm, 6, 0.30f, 0.22f, 1.5f, 10.6f, IRON, 0);
+        turned(&lm, 6, 0.42f, 0.42f, 3.2f, 3.6f, IRON, 1);
+        turned(&lm, 6, 0.25f, 0.95f, 10.6f, 11.3f, IRON, 1);
+        turned(&lm, 6, 0.72f, 1.10f, 11.3f, 13.4f, GLASS, 0);
+        for (int k = 0; k < 6; k++) { /* the bars between the panes */
+            f32 a0 = k * 1.0471976f - 0.09f, a1 = a0 + 0.18f;
+            mb_quad(&lm, v3(cosf(a0) * 0.78f, 11.3f, sinf(a0) * 0.78f), v3(cosf(a0) * 1.16f, 13.4f, sinf(a0) * 1.16f), v3(cosf(a1) * 1.16f, 13.4f, sinf(a1) * 1.16f), v3(cosf(a1) * 0.78f, 11.3f, sinf(a1) * 0.78f), IRON, 0.9f);
+        }
+        turned(&lm, 6, 1.45f, 0.30f, 13.4f, 14.4f, IRON, 0);
+        turned(&lm, 6, 0.30f, 0.05f, 14.4f, 15.1f, IRON, 0);
         g_lamp = mb_finish(&lm, "street lamp");
     }
     g_pine = make_pine(a);
@@ -3106,15 +3248,50 @@ World *world_generate(Arena *a, const char *root, const char (*names)[64], int n
                 g_stall[k] = mb_finish(&pm, "market stall");
             }
         }
-        mb_begin(&pm, a, 12.0f); /* low white picket fence */
-        mb_box(&pm, v3(0, 0.7f, -0.12f), v3(10, 1.0f, 0.12f), 0xF4F4F4);
-        mb_box(&pm, v3(0, 1.6f, -0.12f), v3(10, 1.9f, 0.12f), 0xF4F4F4);
-        for (f32 x = 0.4f; x < 10; x += 1.2f) mb_box(&pm, v3(x - 0.25f, 0, -0.2f), v3(x + 0.25f, 2.4f, 0.2f), 0xF4F4F4);
-        g_fence[0] = mb_finish(&pm, "picket fence");
-        mb_begin(&pm, a, 12.0f); /* high plank fence */
-        for (f32 x = 0.5f; x < 10; x += 4.5f) mb_box(&pm, v3(x - 0.3f, 0, -0.3f), v3(x + 0.3f, 5.2f, 0.3f), 0x5a3a20);
-        for (int k = 0; k < 4; k++) mb_box(&pm, v3(0, 0.3f + k * 1.2f, -0.15f), v3(10, 1.3f + k * 1.2f, 0.15f), k & 1 ? 0x8a6038 : 0x7a5228);
-        g_fence[1] = mb_finish(&pm, "plank fence");
+        { /* 29-12: low garden fence - pointed pales of uneven height on two rails, a thicker post with a cap at every joint */
+            const u32 PALE = 0xE0DCCC, POST = 0xCFC9B6;
+            mb_begin(&pm, a, 12.0f);
+            for (int k = 0; k < 2; k++) mb_box(&pm, v3(0, 0.55f + k * 0.95f, -0.02f), v3(10, 0.8f + k * 0.95f, 0.16f), POST);
+            for (int k = 0; k < 9; k++) {
+                f32 x = 1.0f + k * 1.0f, h = 2.05f + 0.13f * (f32)((k * 5) % 3), w = 0.27f;
+                for (int f = 0; f < 2; f++) { /* front and back: a board and its point */
+                    f32 z = f ? 0.0f : -0.18f, sh = f ? 0.72f : 0.95f;
+                    mb_quad(&pm, v3(x - w, 0.05f, z), v3(x - w, h, z), v3(x + w, h, z), v3(x + w, 0.05f, z), PALE, sh);
+                    mb_quad(&pm, v3(x - w, h, z), v3(x, h + 0.42f, z), v3(x, h + 0.42f, z), v3(x + w, h, z), PALE, sh);
+                }
+                mb_quad(&pm, v3(x - w, 0.05f, -0.18f), v3(x - w, h, -0.18f), v3(x - w, h, 0), v3(x - w, 0.05f, 0), PALE, 0.6f);
+                mb_quad(&pm, v3(x + w, 0.05f, -0.18f), v3(x + w, h, -0.18f), v3(x + w, h, 0), v3(x + w, 0.05f, 0), PALE, 0.8f);
+            }
+            mb_box(&pm, v3(-0.32f, 0, -0.3f), v3(0.32f, 2.5f, 0.34f), POST);
+            mb_box(&pm, v3(-0.45f, 2.5f, -0.43f), v3(0.45f, 2.7f, 0.47f), PALE);
+            turned(&pm, 4, 0.5f, 0.02f, 2.7f, 3.1f, PALE, 0);
+            g_fence[0] = mb_finish(&pm, "picket fence");
+            /* high fence: old boards (a picture of them, tools/art/fence_wood.png), every board its own height and point, a round
+             * pole with rope at the joint */
+            mb_begin(&pm, a, 12.0f);
+            u32 wood = art_tex(ART_FENCE);
+            static const f32 top[8] = {5.0f, 4.7f, 5.2f, 4.85f, 5.05f, 4.6f, 5.15f, 4.8f};
+            for (int k = 0; k < 8; k++) {
+                f32 x0 = k * 1.25f + 0.04f, x1 = x0 + 1.17f, xm = (x0 + x1) * 0.5f, h = top[k], u0 = (k & 3) * 0.25f, u1 = u0 + 0.25f;
+                u32 tint = (k * 3) % 4 == 0 ? 0xD8D0C4 : (k & 1) ? 0xF4ECE0 : 0xFFFFFF;
+                mb_texture(&pm, wood);
+                for (int f = 0; f < 2; f++) {
+                    f32 z = f ? 0.12f : -0.12f, sh = f ? 0.78f : 1.0f;
+                    mb_quad_uv(&pm, v3(x0, 0, z), v3(x0, h, z), v3(x1, h, z), v3(x1, 0, z), u0, 1, u1, 0.12f, tint, sh);
+                    const Vec3 t[3] = {v3(x0, h, z), v3(xm, h + 0.55f, z), v3(x1, h, z)};
+                    const f32 uv[6] = {u0, 0.12f, (u0 + u1) * 0.5f, 0, u1, 0.12f};
+                    u32 c = (u32)(((tint >> 16) & 255) * sh) << 16 | (u32)(((tint >> 8) & 255) * sh) << 8 | (u32)((tint & 255) * sh);
+                    const u32 cc[3] = {c, c, c};
+                    mb_tri(&pm, t, uv, cc);
+                }
+                mb_texture(&pm, 0);
+            }
+            for (int k = 0; k < 2; k++) mb_box(&pm, v3(0, 1.0f + k * 2.6f, 0.12f), v3(10, 1.45f + k * 2.6f, 0.34f), 0x54422E);
+            turned(&pm, 6, 0.46f, 0.38f, 0, 5.7f, 0x5E4A32, 1);
+            turned(&pm, 6, 0.38f, 0.04f, 5.7f, 6.3f, 0x8A7450, 0);
+            for (int k = 0; k < 2; k++) turned(&pm, 6, 0.52f, 0.52f, 1.05f + k * 2.6f, 1.4f + k * 2.6f, 0xB49C68, 1); /* rope */
+            g_fence[1] = mb_finish(&pm, "plank fence");
+        }
         mb_begin(&pm, a, 12.0f); /* lookout platform: planks on beams with a low rim */
         mb_box(&pm, v3(-9, -0.5f, -9), v3(9, 0, 9), 0x8a6038);
         for (int k = -1; k <= 1; k += 2) {

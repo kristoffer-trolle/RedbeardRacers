@@ -305,6 +305,13 @@ int police_update(Play *p, f32 dt) {
     return blown;
 }
 
+void blue_lamps(const Mat4 *body, int amb, f32 t) {
+    f32 c = fmodf(t * 1.6f, 1.0f), h = fmodf(c * 6.0f, 1.0f); /* two quick flashes on one side, then two on the other */
+    int k = c < 0.5f;
+    if (fmodf(c, 0.5f) > 0.36f || h > 0.62f) return;
+    f32 s = k ? 1.6f : -1.6f;
+    atmos_glow_blue(m4_point(body, amb ? v3(0.9f, 7.4f, s) : v3(-1.75f, 6.05f, s)), 4.2f);
+}
 void police_draw(const Play *p) {
     double now = p->now;
     const CarVis *cv = g_polvis >= 0 ? carvis_get(g_polvis) : NULL;
@@ -316,13 +323,12 @@ void police_draw(const Play *p) {
             carvis_draw_ex(cv, NULL, NULL, NULL, &m);
             carvis_spin(0);
             Mat4 bm = carvis_body_xf(cv, &m);
-            int blue = fmodf((f32)now * 4.0f + k * 0.5f, 1.0f) < 0.5f; /* blue and red by turns */
-            atmos_glow(m4_point(&bm, v3(-3.65f, 3.9f, blue ? 1.0f : -1.0f)), 2.2f, 1.0f);
+            blue_lamps(&bm, 0, (f32)now + k * 0.3f);
         } else {
             r_draw_model(g_polcar, &m);
             if (fmodf((f32)now * 4.0f + k, 1.0f) < 0.5f) { /* the blue light flashes */
                 Vec3 lp = m4_point(&m, v3(-0.7f, 5.4f, 0));
-                atmos_glow(lp, 2.2f, 1.0f);
+                atmos_glow_blue(lp, 2.2f);
             }
         }
         if (P[k].burn_t > 0) combat_flames(P[k].car.pos, (f32)now);

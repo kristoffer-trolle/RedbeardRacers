@@ -10,7 +10,7 @@ static Model *g_sky_kind[3]; /* 22-12: [1] the tropical sky (deep blue over a tu
 #define CLOUD_LV 4
 static Model *g_cloud[CLOUD_LV]; /* 22-12: the cloud dome at CLOUD_LV opacities (no per-draw colour on the Wii) */
 static Model *g_moon_halo, *g_moonpath;
-static Model *g_sky, *g_sun, *g_moon, *g_shadow, *g_glow, *g_pool, *g_glow_g, *g_pool_g;
+static Model *g_sky, *g_sun, *g_moon, *g_shadow, *g_glow, *g_pool, *g_glow_g, *g_pool_g, *g_glow_b;
 static Model *g_beam; /* the headlight beam (atmos_pool_dir) */
 /* 14-12: his own car's headlights = ONE long cone lying on the ground: BEAM_R rows along x 0..1 by BEAM_C columns across z -1..1,
  * every vertex its own "bone" so atmos_beam can lay it on the ground point by point (r_draw_skinned) */
@@ -230,6 +230,10 @@ void atmos_init(Arena *a) {
     mb.alpha_rgb = 1;
     disc(&mb, 0xf0d8ffd8, 0x0040ff70, 14);
     g_glow_g = mb_finish(&mb, "green glow");
+    mb_begin(&mb, a, 1.2f); /* the police car's and the ambulance's blue lamps */
+    mb.alpha_rgb = 1;
+    disc(&mb, 0xff5a9cff, 0x000a3cff, 14);
+    g_glow_b = mb_finish(&mb, "blue glow");
 
     /* blob shadow: unit disc, dark in the middle, fading out at the rim */
     mb_begin(&mb, a, 1.2f);
@@ -363,6 +367,10 @@ void atmos_init(Arena *a) {
 
 void atmos_glow_green(Vec3 p, f32 size) {
     if (g_glow_g) draw_billboard(g_glow_g, p, v3_sub(g_atmos_eye, p), size);
+}
+
+void atmos_glow_blue(Vec3 p, f32 size) {
+    if (g_glow_b) draw_billboard(g_glow_b, p, v3_sub(g_atmos_eye, p), size);
 }
 
 void atmos_pool_green(Vec3 p, f32 r) {

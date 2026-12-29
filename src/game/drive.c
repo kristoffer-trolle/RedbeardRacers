@@ -4373,6 +4373,12 @@ int drive_run(GameCtx *g) {
             atmos_glow_green(v3_add(w->ug_c, v3(0, 22.0f, 0)), 9.0f * ugk); /* over the command centre's green dome */
         }
         radiost_lights(w, eye, day.night, now);
+        ambulance_glow(&ctx);
+        traffic_blue_lamps(&traffic, eye, (f32)now);
+        if (G.in_car && !G.heli && G.burn_t <= 0 && (G.vis == police_vis() || G.vis == ambulance_vis()) && carvis_get(G.vis)) { /* his own */
+            Mat4 m = car_matrix(&G.car), bm = carvis_body_xf(carvis_get(G.vis), &m);
+            blue_lamps(&bm, G.vis == ambulance_vis(), (f32)now);
+        }
         if (day.night > 0.02f) { /* lamps, windows of light on the ground, headlights */
             Vec3 vd = v3_norm(v3_sub(target, eye));
             for (int i = 0; i < w->nlamps; i++) {
