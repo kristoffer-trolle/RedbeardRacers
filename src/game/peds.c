@@ -932,12 +932,12 @@ static void peds_init_kinds(Peds *ps, Arena *a, const char *root) {
             if (!mb_begin(&mb, a, 10.0f)) break;
             mb_box(&mb, v3(-0.15f, 0, -0.15f), v3(0.15f, 4.9f, 0.15f), 0x8a6038);                 /* stick: just into the board's bottom edge
                                                                                                     * (it went up through the board) */
-            mb_box(&mb, v3(-0.12f, 4.6f, -3.7f), v3(0.12f, 8.6f, 3.7f), 0xF4F4F4);                 /* board */
-            u32 ink = s & 1 ? 0xC91A09 : 0x0055BF;
+            mb_box(&mb, v3(-0.12f, 4.6f, -3.7f), v3(0.12f, 8.6f, 3.7f), 0xE8E6DC);                 /* board */
+            u32 ink = s & 1 ? 0xA8261C : 0x24508C;
             for (int line = 0; line < 2; line++) { /* (21-12: in the chosen language - block_text) */
                 f32 y = line ? 5.45f : 7.25f;
-                block_text(&mb, slogan[s][line], v3(0.12f, y, 0), v3(0, 0, -1), v3(1, 0, 0), 0.2f, 0.08f, 7.0f, ink);  /* front */
-                block_text(&mb, slogan[s][line], v3(-0.12f, y, 0), v3(0, 0, 1), v3(-1, 0, 0), 0.2f, 0.08f, 7.0f, ink); /* back */
+                block_text(&mb, slogan[s][line], v3(0.12f, y, 0), v3(0, 0, -1), v3(1, 0, 0), 0.3f, 0.02f, 6.8f, ink);  /* front */
+                block_text(&mb, slogan[s][line], v3(-0.12f, y, 0), v3(0, 0, 1), v3(-1, 0, 0), 0.3f, 0.02f, 6.8f, ink); /* back */
             }
             ps->sign[ps->nsign++] = mb_finish(&mb, "sign");
         }

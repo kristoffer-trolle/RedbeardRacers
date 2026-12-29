@@ -4162,6 +4162,7 @@ int drive_run(GameCtx *g) {
                 }
             }
         }
+        carvis_glass_begin();
         traffic_draw(&traffic, &cvp, eye, MIN(VIEW_DIST * 0.8f, wfar));
         PMARK(2);
         for (int k = 0; k < traffic.n; k++) /* cars on fire (the flamethrower) */
@@ -4345,6 +4346,7 @@ int drive_run(GameCtx *g) {
         toilet_draw3d(w, have_hero ? &G.hero : NULL); /* 16-12: the stream, the splashes, the tap, the cloud */
         if (have_hero && !G.in_car && !cmb.dead_t) toilet_mirror_draw(&ctx, &G.hero, eye, dt); /* 19-12 (3): the big mirror (last: it draws in front) */
         PMARK(4);
+        carvis_glass_draw(); /* 29-12: the cars' windscreens */
         tornado_draw(&ctx); /* (see-through) */
         shopping_draw_air(&ctx);
         weather_draw(eye); /* 22-12: the rain (tinted with the rest) */
@@ -4374,10 +4376,11 @@ int drive_run(GameCtx *g) {
         }
         radiost_lights(w, eye, day.night, now);
         ambulance_glow(&ctx);
+        police_lamps(&ctx);
         traffic_blue_lamps(&traffic, eye, (f32)now);
-        if (G.in_car && !G.heli && G.burn_t <= 0 && (G.vis == police_vis() || G.vis == ambulance_vis()) && carvis_get(G.vis)) { /* his own */
-            Mat4 m = car_matrix(&G.car), bm = carvis_body_xf(carvis_get(G.vis), &m);
-            blue_lamps(&bm, G.vis == ambulance_vis(), (f32)now);
+        if (G.in_car && !G.heli && G.burn_t <= 0 && carvis_get(G.vis)) { /* his own (one he built with lamps on, too) */
+            Mat4 m = car_matrix(&G.car);
+            blue_lamps(carvis_get(G.vis), &m, (f32)now);
         }
         if (day.night > 0.02f) { /* lamps, windows of light on the ground, headlights */
             Vec3 vd = v3_norm(v3_sub(target, eye));

@@ -432,6 +432,25 @@ int carvis_find(const char *prefix) {
 
 /* round 70: the built cars. Every copy made of the old body (paint, white flash, burnt) is let go: they lived in the slot's arena,
  * which the car builder reuses */
+#define MAX_GLASS 24
+static struct { const Model *m; Mat4 at; } g_glass[MAX_GLASS];
+static int g_nglass, g_glass_wait;
+static void glass_one(const Model *m, const Mat4 *at) {
+    r_model_alpha(120);
+    r_draw_model(m, at);
+    r_model_alpha(255);
+}
+void carvis_glass_begin(void) { g_glass_wait = 1, g_nglass = 0; }
+void carvis_glass_draw(void) {
+    for (int i = 0; i < g_nglass; i++) glass_one(g_glass[i].m, &g_glass[i].at);
+    g_glass_wait = g_nglass = 0;
+}
+void carvis_custom_glass(int slot, Model *glass, const Vec3 *lamp, int nlamp) {
+    if (slot < 0 || slot >= CARVIS_NCUSTOM || !g_cust_on[slot]) return;
+    CarVis *cv = &g_cust[slot];
+    cv->glass = glass, cv->nlamp = MIN(nlamp, CARVIS_LAMPS);
+    for (int i = 0; i < cv->nlamp; i++) cv->lamp[i] = lamp[i];
+}
 void carvis_custom_clear(int slot) {
     if (slot < 0 || slot >= CARVIS_NCUSTOM || !g_cust_on[slot]) return;
     CarVis *cv = &g_cust[slot];
@@ -441,7 +460,9 @@ void carvis_custom_clear(int slot) {
         g_paint[n++] = g_paint[i];
     }
     g_npaint = n;
-    r_model_release(cv->flash), r_model_release(cv->burnt), r_model_release(cv->body);
+    r_model_release(cv->flash), r_model_release(cv->burnt), r_model_release(cv->body), r_model_release(cv->glass);
+    cv->glass = NULL, cv->nlamp = 0;
+    g_nglass = 0; /* (none waiting to be drawn from its arena) */
     g_cust_on[slot] = 0;
 }
 
@@ -615,6 +636,10 @@ void carvis_draw_ex(const CarVis *cv, const Model *body, const CarVis *drv, cons
         if (g_carvis_driver_wide > 1.001f) /* 16-12: Redbeard full of burgers - wider sideways (and a bit deeper), out over the doors */
             for (int k = 0; k < 3; k++) d.m[8 + k] *= g_carvis_driver_wide, d.m[k] *= 1.0f + (g_carvis_driver_wide - 1.0f) * 0.4f;
         r_draw_skinned(drv_model ? drv_model : drv->driver, &d, drv->driver_bones, drv->driver_skel->nbones);
+    }
+    if (cv->glass && (!body || body != cv->burnt)) {
+        if (!g_glass_wait) glass_one(cv->glass, &m);
+        else if (g_nglass < MAX_GLASS) g_glass[g_nglass].m = cv->glass, g_glass[g_nglass++].at = m;
     }
 }
 

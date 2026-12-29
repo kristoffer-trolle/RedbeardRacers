@@ -5,7 +5,7 @@ static f32 g_statue_lx = 1e9f, g_statue_lz = 1e9f; /* the site (local), set by w
 #define STATUE_H 20.0f /* the column's height (the statue stands on its top) */
 
 static void statue_plinth(MeshBuilder *mb) {
-    const u32 CON = 0xb8b4aa, CON2 = 0x9c988e, GOLD = 0xF2CD37, DARK = 0x3a2a10;
+    const u32 CON = 0xb8b4aa, CON2 = 0x9c988e, GOLD = 0xD9A52B, DARK = 0x3a2a10;
     const f32 by = g_by, H = STATUE_H;
     solid(mb, v3(0, 0, 0), 0, v3(-13.0f, by - 1.0f, -10.0f), v3(13.0f, by + 1.2f, 10.0f), CON2, 8.0f);   /* the steps */
     solid(mb, v3(0, 0, 0), 0, v3(-10.5f, by + 1.2f, -8.0f), v3(10.5f, by + 2.4f, 8.0f), CON, 8.0f);

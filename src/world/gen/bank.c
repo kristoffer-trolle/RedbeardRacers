@@ -6,14 +6,8 @@
 static f32 g_bank_lx = 1e9f, g_bank_lz = 1e9f;
 /* the site (local), set by worldgen */
 
-static void bank_coin(MeshBuilder *mb, f32 cx, f32 cy, f32 z, f32 r, f32 th) { /* a gold coin facing -z (rings of boxes) */
-    const u32 GOLD = 0xF2CD37, DARK = 0xC89A20;
-    for (int k = 0; k < 9; k++) {
-        f32 y0 = cy - r + (f32)k * (2.0f * r / 9.0f), y1 = y0 + 2.0f * r / 9.0f, ym = (y0 + y1) * 0.5f - cy;
-        f32 hw = sqrtf(MAX(0.0f, r * r - ym * ym));
-        mb_box(mb, v3(cx - hw, y0, z), v3(cx + hw, y1, z + th), GOLD);
-    }
-    mb_box(mb, v3(cx - r * 0.62f, cy - r * 0.62f, z - 0.15f), v3(cx + r * 0.62f, cy + r * 0.62f, z), DARK); /* the raised middle */
+static void bank_coin(MeshBuilder *mb, f32 cx, f32 cy, f32 z, f32 r, f32 th) { /* a round gold coin facing -z */
+    rod(mb, v3(cx, cy, z + th), v3(cx, cy, z), r, r, 16, 0xD9A52B), rod(mb, v3(cx, cy, z), v3(cx, cy, z + th), r, r, 16, 0xD9A52B);
 }
 /* 19-12 (3: the big coins nicer): the coin's body (a little smaller) with the picture of a pirate coin on its face
  * (tools/art/gold_coin.png, see-through round it) - and on the back too when it is thick enough to be seen from behind */
@@ -26,7 +20,7 @@ static void bank_coin_pic(MeshBuilder *mb, f32 cx, f32 cy, f32 z, f32 r, f32 th,
 static void bank(MeshBuilder *mb) {
     const f32 X = 17, Z = 11, ZB = 14, H1 = 13, H = 27, /* (19-12: 48 was too high - the sky ramp (gen/skyramp.c)
                                                        * crosses over it, its underside ~33 over the floor) */ T = 0.9f, D = 4.5f, DH = 9.0f;
-    const u32 CON = 0xA6A49C, CON2 = 0x8a8880, GOLD = 0xF2CD37, MARBLE = 0xE6E1D6, GLASS = 0x2a3848;
+    const u32 CON = 0xB4AFA2, CON2 = 0x8a8880, GOLD = 0xD9A52B, MARBLE = 0xE6E1D6, GLASS = 0x2a3848;
     f32 by = g_by;
     /* the walls: the hall (open glass doors at the front, -z) and the tower over it */
     solid(mb, v3(0, 0, 0), t_stone, v3(-X, by, -Z), v3(-D, by + H, -Z + T), CON, 12.0f);
@@ -40,7 +34,9 @@ static void bank(MeshBuilder *mb) {
     /* pillars up the front and a heavy band over the doors */
     for (int k = 0; k < 4; k++) {
         f32 x = k < 2 ? -X + 1.2f + k * 6.0f : X - 1.2f - (k - 2) * 6.0f;
-        mb_box(mb, v3(x - 1.1f, by, -Z - 1.2f), v3(x + 1.1f, by + H, -Z), CON2);
+        turned_at(mb, v3(x, by + 1.4f, -Z - 1.0f), 10, 1.15f, 0.95f, H - 3.6f, 0xC8C4B6, 0); /* round columns on square feet */
+        mb_box(mb, v3(x - 1.5f, by, -Z - 2.4f), v3(x + 1.5f, by + 1.4f, -Z), CON2), mb_box(mb, v3(x - 1.5f, by + H - 1.4f, -Z - 2.4f), v3(x + 1.5f, by + H, -Z), CON2);
+        turned_at(mb, v3(x, by + H - 2.2f, -Z - 1.0f), 10, 0.95f, 1.45f, 0.8f, 0xC8C4B6, 0);
     }
     mb_box(mb, v3(-X - 0.4f, by + DH + 2.5f, -Z - 1.6f), v3(X + 0.4f, by + DH + 3.5f, -Z), CON2);
     /* rows of dark windows on the tower (all four sides) */
@@ -48,8 +44,7 @@ static void bank(MeshBuilder *mb) {
         for (int k = 0; k < 5; k++) {
             f32 x0 = -X + 3.5f + k * 6.4f, x1 = x0 + 3.2f;
             if (k == 2) continue; /* (the middle: the coin column) */
-            mb_quad(mb, v3(x0, y, -Z - 0.05f), v3(x0, y + 4.0f, -Z - 0.05f), v3(x1, y + 4.0f, -Z - 0.05f), v3(x1, y, -Z - 0.05f), GLASS, 0.9f);
-            mb_quad(mb, v3(x1, y, ZB + 0.05f), v3(x1, y + 4.0f, ZB + 0.05f), v3(x0, y + 4.0f, ZB + 0.05f), v3(x0, y, ZB + 0.05f), GLASS, 0.9f);
+            house_frame(mb, ART_HOUSEWIN, x0, x1, y, y + 4.0f, -Z, -1), house_frame(mb, ART_HOUSEWIN, x0, x1, y, y + 4.0f, ZB, 1);
         }
     for (f32 y = by + H1 + 4.0f; y < by + H - 4.0f; y += 7.0f)
         for (int k = 0; k < 4; k++) {
@@ -77,7 +72,7 @@ static void bank(MeshBuilder *mb) {
     int grp = shop_group();
     for (int k = 0; k < 2; k++) { /* 0 = pay in (green, -x seen from inside: right of the door seen from outside), 1 = take out (red) */
         f32 cx = k ? 8.5f : -8.5f, cz = 6.0f;
-        u32 col = k ? 0xC81E1E : 0x2E9A3A;
+        u32 col = k ? 0xA8261C : 0x2C6238;
         mb_box(mb, v3(cx - 4.0f, by, cz - 0.9f), v3(cx + 4.0f, by + 3.4f, cz + 0.9f), 0x6a4a2a); /* the wooden counter */
         mb_box(mb, v3(cx - 4.1f, by + 3.4f, cz - 1.0f), v3(cx + 4.1f, by + 3.6f, cz + 1.0f), MARBLE);
         mb_box(mb, v3(cx - 4.0f, by + 0.6f, cz - 0.95f), v3(cx + 4.0f, by + 1.2f, cz - 0.9f), col); /* (a band in its colour) */
@@ -100,10 +95,7 @@ static void bank(MeshBuilder *mb) {
     { /* the vault door in the back wall: a big round steel door with gold bolts and a wheel (19-12 (3: it was ugly - 70
        * boxes): a picture, tools/art/vault_door2.png, see-through round it, on a dark steel slab in the wall) */
         const f32 vz = ZB - T - 0.05f, vy = by + 6.2f, R = 5.4f;
-        for (int k = 0; k < 7; k++) { /* (the slab: round, a little smaller, so its edge shows as the door's thickness) */
-            f32 y0 = vy - R + (f32)k * (2.0f * R / 7.0f), y1 = y0 + 2.0f * R / 7.0f, ym = (y0 + y1) * 0.5f - vy, hw = sqrtf(MAX(0.0f, R * R - ym * ym)) * 0.92f;
-            mb_box(mb, v3(-hw, y0 + 0.2f, vz - 0.6f), v3(hw, y1 - 0.2f, vz), 0x4a4e56);
-        }
+        rod(mb, v3(0, vy, vz), v3(0, vy, vz - 0.6f), R, R * 0.96f, 16, 0x4A4D50); /* (the slab) */
         art_decal(mb, ART_VAULT2, v3(0, vy, vz - 0.65f), v3(-1, 0, 0), 2.0f * R, 2.0f * R);
         /* gold bars stacked by the door */
         for (int sd = -1; sd <= 1; sd += 2)

@@ -12,8 +12,9 @@ static void ps_window(MeshBuilder *mb, f32 x0, f32 x1, f32 y0, f32 y1, f32 z, in
     f32 o = sd * 0.08f;
     pbox(mb, ART_SURF_PLASTER, v3(x0 - 0.3f, y0 - 0.3f, sd < 0 ? z - 0.12f : z), v3(x1 + 0.3f, y1 + 0.3f, sd < 0 ? z : z + 0.12f), FR);
     Vec3 a = v3(x0, y0, z + o * 2.0f), b = v3(x0, y1, z + o * 2.0f), c = v3(x1, y1, z + o * 2.0f), d = v3(x1, y0, z + o * 2.0f);
-    if (sd < 0) mb_quad(mb, a, b, c, d, GL, 1.0f);
-    else mb_quad(mb, d, c, b, a, GL, 1.0f);
+    (void)a, (void)b, (void)c, (void)d, (void)GL, (void)o;
+    wall_pic(mb, ART_GLASS, x0, x1, y0, y1, z + sd * 0.16f, sd, 0xffffff, 1.0f);
+    mb_box(mb, v3(x0 - 0.6f, y0 - 0.75f, sd < 0 ? z - 0.7f : z), v3(x1 + 0.6f, y0 - 0.3f, sd < 0 ? z : z + 0.7f), 0x8C8E8C);
     f32 zb0 = sd < 0 ? z - 0.3f : z + 0.12f, zb1 = sd < 0 ? z - 0.12f : z + 0.3f;
     for (int i = 1; i < cols; i++) {
         f32 x = x0 + (x1 - x0) * i / cols;
@@ -27,7 +28,7 @@ static void ps_window(MeshBuilder *mb, f32 x0, f32 x1, f32 y0, f32 y1, f32 z, in
 
 static void police_station(MeshBuilder *mb) {
     const f32 by = g_by;
-    const u32 WH = 0xF4F4F2, BK = 0x18181c, RED = 0xC91A09, BLUE = 0x1f5fc0;
+    const u32 WH = 0xE8E6DC, BK = 0x18181c, RED = 0xA8261C, BLUE = 0x24508C;
     const f32 TX = 7.0f, TZ0 = -1.0f, TZ1 = 15.0f, TH = 30.0f; /* the tower: x +-7, three storeys */
     { /* the paved square: grey stone tiles over the levelled ground (not on the road) */
         mb_texture(mb, t_cobble);
@@ -73,7 +74,7 @@ static void police_station(MeshBuilder *mb) {
     for (int i = 0; i < 9; i++) pbox(mb, ART_SURF_PLASTER, v3(-3.4f + i * 0.85f, by + TH + 3.7f, 6.5f), v3(-3.2f + i * 0.85f, by + TH + 5.3f, 6.6f), 0xA0A0A0);
     pbox(mb, ART_SURF_PLASTER, v3(-TX + 0.6f, by + TH + 0.6f, 0.2f), v3(-TX + 1.1f, by + TH + 15.0f, 0.7f), RED);
     pbox(mb, ART_SURF_PLASTER, v3(-TX + 0.45f, by + TH + 15.0f, 0.05f), v3(-TX + 1.25f, by + TH + 15.8f, 0.85f), RED);
-    pbox(mb, ART_SURF_PLASTER, v3(-TX - 1.0f, by + 23.0f, 3.0f), v3(-TX - 0.5f, by + 26.4f, 6.4f), 0x1f9fe8); /* the blue dish */
+    pbox(mb, ART_SURF_PLASTER, v3(-TX - 1.0f, by + 23.0f, 3.0f), v3(-TX - 0.5f, by + 26.4f, 6.4f), 0x3E7FA0); /* the blue dish */
     pbox(mb, ART_SURF_PLASTER, v3(-TX - 0.5f, by + 24.4f, 4.4f), v3(-TX, by + 25.0f, 5.0f), 0xC8C8C8);
     pbox(mb, ART_SURF_PLASTER, v3(TX, by + 26.0f, 3.0f), v3(TX + 1.8f, by + 27.2f, 4.4f), 0xC8C8C8); /* the loudspeaker */
     pbox(mb, ART_SURF_PLASTER, v3(TX + 1.8f, by + 25.7f, 2.8f), v3(TX + 2.3f, by + 27.5f, 4.6f), 0xD8D8D8);
@@ -125,7 +126,7 @@ static void police_station(MeshBuilder *mb) {
     }
     for (int sd = 0; sd < 2; sd++) /* blue lamps on the deck's corners */
         pbox(mb, ART_SURF_PLASTER, v3(sd ? CX1 - 1.3f : CX0 + 0.3f, by + CY + 1.2f, 2.0f), v3(sd ? CX1 - 0.3f : CX0 + 1.3f, by + CY + 2.2f, 3.0f), 0x2050ff);
-    pbox(mb, ART_SURF_PLASTER, v3(CX1 - 0.5f, by + 9.0f, 0.2f), v3(CX1 + 0.1f, by + 11.0f, 1.0f), 0xF2CD37); /* the yellow alarm box */
+    pbox(mb, ART_SURF_PLASTER, v3(CX1 - 0.5f, by + 9.0f, 0.2f), v3(CX1 + 0.1f, by + 11.0f, 1.0f), 0xD9A52B); /* the yellow alarm box */
     { /* the barrier across the carport's mouth: red and white stripes on a grey post */
         solid(mb, v3(0, 0, 0), 0, v3(CX0 + 1.8f, by, -0.4f), v3(CX0 + 3.4f, by + 3.2f, 1.2f), 0x7a7a7e, 4.0f);
         const f32 bx0 = CX0 + 3.4f, bx1 = CX1 - 1.0f;

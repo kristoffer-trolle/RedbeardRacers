@@ -89,18 +89,18 @@ static void bch_shape(const Site *s, int ns) {
 static Model *g_bch_stand, *g_bch_guns;
 static Model *g_bch_towel[4], *g_bch_para[4], *g_bch_castle, *g_bch_ball;
 static void bch_models(Arena *a) {
-    static const u32 col[4] = {0xC91A09, 0x0055BF, 0xF2CD37, 0xFF6FB0};
+    static const u32 col[4] = {0xA8261C, 0x24508C, 0xD9A52B, 0xFF6FB0};
     MeshBuilder mb;
     for (int t = 0; t < 4; t++) {
         mb_begin(&mb, a, 6.0f); /* a towel along x, 7 long: striped */
-        for (int k = 0; k < 7; k++) mb_box(&mb, v3(-3.5f + k, -0.3f, -1.6f), v3(-2.5f + k, 0.14f, 1.6f), (k & 1) ? 0xF4F4F4 : col[t]);
+        for (int k = 0; k < 7; k++) mb_box(&mb, v3(-3.5f + k, -0.3f, -1.6f), v3(-2.5f + k, 0.14f, 1.6f), (k & 1) ? 0xE8E6DC : col[t]);
         g_bch_towel[t] = mb_finish(&mb, "beach towel");
         mb_begin(&mb, a, 10.0f); /* a parasol: an eight-sided top in two colours */
         mb_box(&mb, v3(-0.14f, -0.4f, -0.14f), v3(0.14f, 7.6f, 0.14f), 0xd0d0d0);
         for (int k = 0; k < 8; k++) {
             f32 a0 = k * 0.7853982f, a1 = a0 + 0.7853982f, R = 4.6f;
             Vec3 c = v3(0, 7.9f, 0), p = v3(cosf(a0) * R, 6.3f, sinf(a0) * R), q = v3(cosf(a1) * R, 6.3f, sinf(a1) * R);
-            u32 cc = (k & 1) ? 0xF4F4F4 : col[t], dk = mul_rgb(cc, 170, 170, 180), ct[3] = {cc, cc, cc}, cb[3] = {dk, dk, dk};
+            u32 cc = (k & 1) ? 0xE8E6DC : col[t], dk = mul_rgb(cc, 170, 170, 180), ct[3] = {cc, cc, cc}, cb[3] = {dk, dk, dk};
             f32 uv[6] = {0};
             Vec3 up[3] = {c, q, p}, dn[3] = {c, p, q};
             mb_tri(&mb, up, uv, ct), mb_tri(&mb, dn, uv, cb);
@@ -108,8 +108,8 @@ static void bch_models(Arena *a) {
         g_bch_para[t] = mb_finish(&mb, "beach parasol");
     }
     mb_begin(&mb, a, 12.0f); /* an ice cream stand: a striped counter along z (the customers at -x), the tubs, cones, a big cone on a pole */
-    for (int k = 0; k < 8; k++) mb_box(&mb, v3(-1.25f, -0.8f, -4.0f + k), v3(1.25f, 2.7f, -3.0f + k), (k & 1) ? 0xF4F4F4 : 0xFF6FB0);
-    mb_box(&mb, v3(-1.5f, 2.7f, -4.2f), v3(1.5f, 2.95f, 4.2f), 0xF4F4F4);
+    for (int k = 0; k < 8; k++) mb_box(&mb, v3(-1.25f, -0.8f, -4.0f + k), v3(1.25f, 2.7f, -3.0f + k), (k & 1) ? 0xE8E6DC : 0xFF6FB0);
+    mb_box(&mb, v3(-1.5f, 2.7f, -4.2f), v3(1.5f, 2.95f, 4.2f), 0xE8E6DC);
     static const u32 tub[4] = {0xFF8AC0, 0xFFF4D8, 0x6a3c20, 0x8ae0b0};
     for (int k = 0; k < 4; k++) {
         f32 z = -3.2f + 1.45f * k;
@@ -132,7 +132,7 @@ static void bch_models(Arena *a) {
     mb_box(&mb, v3(-2.2f, 8.5f, 3.3f), v3(0.3f, 9.7f, 5.8f), 0xFF6FB0);
     mb_box(&mb, v3(-1.95f, 9.7f, 3.55f), v3(0.05f, 10.6f, 5.55f), 0xFFF4D8);
     mb_box(&mb, v3(-1.65f, 10.6f, 3.85f), v3(-0.25f, 11.3f, 5.25f), 0x6a3c20);
-    mb_box(&mb, v3(-1.2f, 11.3f, 4.3f), v3(-0.7f, 11.8f, 4.8f), 0xC91A09);
+    mb_box(&mb, v3(-1.2f, 11.3f, 4.3f), v3(-0.7f, 11.8f, 4.8f), 0xA8261C);
     g_bch_stand = mb_finish(&mb, "ice cream stand");
     mb_begin(&mb, a, 14.0f); /* a gun stall, like the market's: a counter along z (the customers at -x), posts, a striped awning, guns laid out, a sign */
     mb_box(&mb, v3(-2.0f, -0.8f, -5), v3(1.6f, 3.0f, 5), 0x8a6038);
@@ -143,7 +143,7 @@ static void bch_models(Arena *a) {
     }
     for (int st = 0; st < 6; st++) {
         f32 z0 = -5.6f + st * (11.2f / 6), z1 = z0 + 11.2f / 6;
-        u32 cc = (st & 1) ? 0xF4F4F4 : 0x262a30;
+        u32 cc = (st & 1) ? 0xE8E6DC : 0x262a30;
         mb_quad(&mb, v3(-3.4f, 7.4f, z0), v3(-3.4f, 7.4f, z1), v3(3.0f, 9.0f, z1), v3(3.0f, 9.0f, z0), cc, 1.0f);
         mb_quad(&mb, v3(3.0f, 9.0f, z0), v3(3.0f, 9.0f, z1), v3(-3.4f, 7.4f, z1), v3(-3.4f, 7.4f, z0), cc, 0.8f);
     }
@@ -166,10 +166,10 @@ static void bch_models(Arena *a) {
     }
     mb_box(&mb, v3(-0.8f, 0.7f, -0.8f), v3(0.8f, 2.4f, 0.8f), S);
     mb_box(&mb, v3(-0.06f, 2.4f, -0.06f), v3(0.06f, 3.9f, 0.06f), 0x5a3a20);
-    mb_box(&mb, v3(0.06f, 3.2f, -0.05f), v3(1.0f, 3.8f, 0.05f), 0xC91A09);
+    mb_box(&mb, v3(0.06f, 3.2f, -0.05f), v3(1.0f, 3.8f, 0.05f), 0xA8261C);
     g_bch_castle = mb_finish(&mb, "sand castle");
     mb_begin(&mb, a, 3.0f); /* a beach ball */
-    static const u32 bc[6] = {0xC91A09, 0xF4F4F4, 0x0055BF, 0xF4F4F4, 0xF2CD37, 0xF4F4F4};
+    static const u32 bc[6] = {0xA8261C, 0xE8E6DC, 0x24508C, 0xE8E6DC, 0xD9A52B, 0xE8E6DC};
     for (int k = 0; k < 6; k++)
         for (int j = 0; j < 4; j++) {
             f32 a0 = k * 1.0471976f, a1 = a0 + 1.0471976f, b0 = -1.5707963f + j * 0.7853982f, b1 = b0 + 0.7853982f, R = 1.0f;

@@ -2,13 +2,15 @@
 #ifndef BRW_POLICE_H
 #define BRW_POLICE_H
 
+#include "carvis.h"
 #include "play.h"
 
 #define POLICE_CARS 2
 
 void police_init(Arena *a);
 int police_update(Play *p, f32 dt); /* returns how many police cars blew up this frame */
-void blue_lamps(const Mat4 *body, int amb, f32 t); /* the flashing blue lamps on the police car / the ambulance (body: carvis_body_xf) */
+void police_lamps(const Play *p); /* the chasing cars' (after the screen tint) */
+void blue_lamps(const CarVis *cv, const Mat4 *car, f32 t); /* a car's flashing blue lamps (car: where carvis_draw put it) */
 void police_draw(const Play *p);
 int police_banner(void);               /* the flashing "POLITI!" (the first 20 s) */
 int police_near(Vec3 p, f32 r);        /* a police car within r of p */

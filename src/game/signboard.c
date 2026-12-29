@@ -5,6 +5,7 @@
 #include "icons.h"
 #include "keys.h"
 #include "../asset/meshbuild.h"
+#include "../asset/signfont.h"
 #include "../render/render.h"
 
 #include <math.h>
@@ -98,6 +99,14 @@ static int line_cols(const SignText *t, int l) {
     for (int i = 0; i < t->n[l]; i++) glyph(t->c[l][i], &w), cols += w + 1;
     return cols ? cols - 1 : 0;
 }
+/* one line in real letters round the middle c (r = the reader's right); 0 = it has Chinese in it: drawn character by character instead */
+static int line_letters(MeshBuilder *mb, const SignText *t, int l, Vec3 c, Vec3 r, f32 h, f32 maxw, u32 ink) {
+    char s[SIGN_LEN * 3 + 4];
+    for (int i = 0; i < t->n[l]; i++) if (t->c[l][i] >= 0x2E80) return 0;
+    line_utf8(t, l, s, sizeof s);
+    if (s[0]) sign_text(mb, SF_SLAB, s, c, r, v3(0, 1, 0), h, maxw, ink);
+    return 1;
+}
 static void build_bill(Board *B);
 static void build(Board *B) {
     if (!B->mem) return;
@@ -119,7 +128,8 @@ static void build(Board *B) {
     f32 mid = 4.8f, top = mid + (lines == 2 ? 6.0f : 2.5f) * px; /* (two lines: 5 + 2 + 5 rows, centred) */
     for (int l = 0; l < 2; l++) {
         int lc = line_cols(&B->t, l);
-        f32 x0 = -lc * px * 0.5f, ytop = top - l * 7.0f * px;
+        f32 x0 = -lc * px * 0.5f, ytop = top - l * 7.0f * px, yc = lines == 2 ? 5.75f - l * 1.9f : 4.8f, h = lines == 2 ? 1.5f : 2.0f;
+        if (line_letters(&mb, &B->t, l, v3(0, yc, 0.27f), v3(1, 0, 0), h, 10.2f, ink) && line_letters(&mb, &B->t, l, v3(0, yc, -0.27f), v3(-1, 0, 0), h, 10.2f, ink)) continue;
         int at = 0;
         for (int i = 0; i < B->t.n[l]; i++) {
             int w;
@@ -144,8 +154,8 @@ static void build(Board *B) {
     B->dirty = 0;
 }
 
-/* 16-12: the billboard's board - wilder than the sign: a purple-to-pink board in a yellow frame with coloured
- * bulbs, every letter its own bright colour with a black shadow, on the front (the back plain). Local: x across (-13..13), y up (0..11),
+/* 16-12: the billboard's board - a red board in a yellow frame with
+ * bulbs, gold and white letters with a dark shadow, on the front (the back plain). Local: x across (-13..13), y up (0..11),
  * the board's faces at z = +-0.35. Drawn after the night tint, so it shines in the dark. */
 static void build_bill(Board *B) {
     MeshBuilder mb;
@@ -153,18 +163,18 @@ static void build_bill(Board *B) {
     const f32 W = 13.0f, H = 11.0f, T = 0.3f;
     /* (16-12: only the front (+z) shows the text - the back is plain grey-brown steel) */
     const u32 BACK = 0x6e665c;
-    mb_box(&mb, v3(-W - 0.6f, -0.6f, 0.0f), v3(W + 0.6f, H + 0.6f, T + 0.05f), 0xF2CD37); /* the yellow frame */
+    mb_box(&mb, v3(-W - 0.6f, -0.6f, 0.0f), v3(W + 0.6f, H + 0.6f, T + 0.05f), 0xD9A52B); /* the yellow frame */
     mb_box(&mb, v3(-W - 0.6f, -0.6f, -T - 0.05f), v3(W + 0.6f, H + 0.6f, 0.0f), BACK);
-    for (int sd = -1; sd <= 1; sd += 2) { /* the board: the front purple at the top, hot pink at the bottom; the back plain */
+    for (int sd = -1; sd <= 1; sd += 2) { /* the board: the front red; the back plain */
         f32 z = sd * (T + 0.06f);
         Vec3 p[4] = {v3(-W * sd, 0, z), v3(-W * sd, H, z), v3(W * sd, H, z), v3(W * sd, 0, z)};
         f32 uv[8] = {0};
-        u32 c[4] = {0xF0208C, 0x5A10B4, 0x5A10B4, 0xF0208C};
+        u32 c[4] = {0x8E2018, 0xA8261C, 0xA8261C, 0x8E2018};
         if (sd < 0) c[0] = c[3] = 0x5e5850, c[1] = c[2] = BACK;
         if (sd < 0) { Vec3 q = p[0]; p[0] = p[3], p[3] = q; q = p[1]; p[1] = p[2], p[2] = q; }
         mb_quad4(&mb, p, uv, c);
     }
-    static const u32 bulb[4] = {0xFFF6A0, 0xFF5050, 0x60F0FF, 0x80FF60};
+    static const u32 bulb[4] = {0xFFF2B8, 0xE8C860, 0xFFF2B8, 0xE8C860};
     int nb = 0;
     for (f32 x = -W; x <= W + 0.01f; x += 1.3f, nb++) /* the bulbs round the frame */
         for (int e = 0; e < 2; e++) {
@@ -174,7 +184,7 @@ static void build_bill(Board *B) {
     for (f32 y = 1.0f; y < H - 0.5f; y += 1.3f, nb++)
         for (int e = -1; e <= 1; e += 2)
             mb_box(&mb, v3(e * (W + 0.3f) - 0.22f, y - 0.22f, 0.0f), v3(e * (W + 0.3f) + 0.22f, y + 0.22f, T + 0.3f), bulb[nb & 3]);
-    static const u32 ink[6] = {0xFFE020, 0x40F0FF, 0x90FF40, 0xFF9020, 0xFFFFFF, 0xFF70E0};
+    static const u32 ink[6] = {0xD9A52B, 0xD9A52B, 0xD9A52B, 0xD9A52B, 0xD9A52B, 0xD9A52B};
     int cols = MAX(line_cols(&B->t, 0), line_cols(&B->t, 1));
     int lines = B->t.n[1] ? 2 : 1;
     f32 py = lines == 2 ? 0.75f : 1.5f, px = cols ? MIN(py, 24.0f / (f32)cols) : py; /* (tall letters when the line is long) */
@@ -183,7 +193,11 @@ static void build_bill(Board *B) {
     int ci = 0;
     for (int l = 0; l < 2; l++) {
         int lc = line_cols(&B->t, l);
-        f32 x0 = -lc * px * 0.5f, ytop = top - l * 7.0f * py;
+        f32 x0 = -lc * px * 0.5f, ytop = top - l * 7.0f * py, yc = lines == 2 ? 7.9f - l * 4.8f : H * 0.5f, h = lines == 2 ? 3.9f : 6.0f;
+        if (line_letters(&mb, &B->t, l, v3(0.16f, yc - 0.18f, T + 0.07f), v3(1, 0, 0), h, 24.0f, 0x141618)) { /* (a shadow under them) */
+            line_letters(&mb, &B->t, l, v3(0, yc, T + 0.1f), v3(1, 0, 0), h, 24.0f, l ? 0xE8E6DC : 0xD9A52B);
+            continue;
+        }
         int at = 0;
         for (int i = 0; i < B->t.n[l]; i++) {
             int w;

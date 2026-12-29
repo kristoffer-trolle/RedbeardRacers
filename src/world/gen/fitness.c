@@ -6,19 +6,19 @@
  * middle treadmill (World.gym_at/gym_dir; the rhythm games in src/game/gym.c). */
 static f32 g_gym_lx = 1e9f, g_gym_lz = 1e9f; /* the site (local), set by worldgen */
 
-static void gym_dumbbell(MeshBuilder *mb, f32 x0, f32 x1, f32 y, f32 z, f32 r) { /* a bar along x with a plate at each end */
-    const u32 BAR = 0xB8B8BC, PL = 0x1c1c20;
-    mb_box(mb, v3(x0, y - r * 0.18f, z - r * 0.18f), v3(x1, y + r * 0.18f, z + r * 0.18f), BAR);
+static void gym_dumbbell(MeshBuilder *mb, f32 x0, f32 x1, f32 y, f32 z, f32 r) { /* a bar along x with round plates at each end */
+    f32 w = (x1 - x0) * 0.13f;
+    rod(mb, v3(x0 + w, y, z), v3(x1 - w, y, z), r * 0.2f, r * 0.2f, 6, 0xA8ACB0);
     for (int e = 0; e < 2; e++) {
-        f32 xa = e ? x1 - r * 0.9f : x0 + r * 0.2f;
-        mb_box(mb, v3(xa, y - r, z - r), v3(xa + r * 0.7f, y + r, z + r), PL);
-        mb_box(mb, v3(xa - 0.02f, y - r * 0.7f, z - r * 0.7f), v3(xa + r * 0.72f, y + r * 0.7f, z + r * 0.7f), 0x34343a);
+        f32 a = e ? x1 - w : x0 + w, d = e ? w : -w;
+        rod(mb, v3(a - d * 0.7f, y, z), v3(a, y, z), r * 0.72f, r * 0.72f, 10, 0x3A3C3E), rod(mb, v3(a, y, z), v3(a + d, y, z), r, r, 12, 0x232325);
+        rod(mb, v3(a + d, y, z), v3(a + d * 1.25f, y, z), r * 0.3f, r * 0.25f, 6, 0xA8ACB0);
     }
 }
 
 static void fitness(MeshBuilder *mb) {
     const f32 X = 19, Z = 11, ZB = 16, H = 15, /* (18-12 v2: wider and deeper - the front stays where it was, the back grows: ZB) */ T = 0.8f, D = 4.0f, DH = 8.5f;
-    const u32 WALL = 0x8a1a16, BK = 0x18181c, GOLD = 0xF2CD37;
+    const u32 WALL = 0x8E3A2C, BK = 0x18181c;
     f32 by = g_by;
     /* the walls (an open door at -z), a black band round the top, a flat roof */
     solid(mb, v3(0, 0, 0), t_house, v3(-X, by, -Z), v3(-D, by + H, -Z + T), WALL, H);
@@ -29,15 +29,11 @@ static void fitness(MeshBuilder *mb) {
     solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, -Z), v3(X, by + H, ZB), WALL, H);
     mb_box(mb, v3(-X - 0.1f, by + H - 2.0f, -Z - 0.1f), v3(X + 0.1f, by + H, ZB + 0.1f), BK);
     solid(mb, v3(0, 0, 0), 0, v3(-X, by + H, -Z), v3(X, by + H + 0.5f, ZB), 0x3a3a40, 1.0f);
-    for (int sd = -1; sd <= 1; sd += 2) { /* front windows */
-        f32 x0 = sd < 0 ? -X + 2.5f : D + 2.0f, x1 = sd < 0 ? -D - 2.0f : X - 2.5f;
-        mb_quad(mb, v3(x0, by + 2.5f, -Z - 0.1f), v3(x0, by + 9.0f, -Z - 0.1f), v3(x1, by + 9.0f, -Z - 0.1f), v3(x1, by + 2.5f, -Z - 0.1f), 0x30405a, 0.9f);
-        mb_box(mb, v3(x0 - 0.4f, by + 2.0f, -Z - 0.5f), v3(x1 + 0.4f, by + 2.5f, -Z), BK);
-    }
-    /* the sign over the door: PIRATFITNESS in gold on black, a little dumbbell either side */
-    mb_box(mb, v3(-14.5f, by + 9.4f, -Z - 0.4f), v3(14.5f, by + 12.4f, -Z), BK);
-    sign_letters(mb, "PIRATE GYM", 0.0f, by + 9.9f, -Z - 0.4f, 0.4f, GOLD);
-    for (int sd = -1; sd <= 1; sd += 2) gym_dumbbell(mb, sd * 12.8f - 0.9f, sd * 12.8f + 0.9f, by + 10.9f, -Z - 0.55f, 0.45f);
+    for (int sd = -1; sd <= 1; sd += 2) front_window(mb, sd < 0 ? -X + 3.4f : D + 2.0f, sd < 0 ? -D - 2.0f : X - 3.4f, by + 2.5f, by + 8.4f, -Z, 0x232325, 0x3A3C3E);
+    front_awning(mb, -D - 0.8f, D + 0.8f, by + 10.0f, -Z, 3.4f, 0x1B1B1B, 0xD9A52B);
+    front_frame(mb, X, Z, by, H, 0x4A4D50, 0x1B1B1B);
+    front_board(mb, "PIRATE GYM", -1, 13.0f, by + 10.6f, by + 13.2f, -Z, 0x1B1B1B, 0xD9A52B, 0xD9A52B);
+    for (int sd = -1; sd <= 1; sd += 2) gym_dumbbell(mb, sd * 11.4f - 0.9f, sd * 11.4f + 0.9f, by + 11.9f, -Z - 0.75f, 0.45f);
     /* on the roof: a huge dumbbell on two posts, and a Jolly Roger */
     for (int sd = -1; sd <= 1; sd += 2) mb_box(mb, v3(sd * 5.0f - 0.4f, by + H + 0.5f, 1.6f), v3(sd * 5.0f + 0.4f, by + H + 3.0f, 2.4f), 0x2a2a30);
     gym_dumbbell(mb, -10.0f, 10.0f, by + H + 4.6f, 2.0f, 2.4f);
@@ -74,7 +70,7 @@ static void fitness(MeshBuilder *mb) {
         mb_box(mb, v3(lx - 2.0f, by + 0.3f, lz - 2.6f), v3(lx + 2.0f, by + 0.35f, lz + 2.6f), 0xb08050);
         for (int sd = -1; sd <= 1; sd += 2) {
             mb_box(mb, v3(lx + sd * 2.6f - 0.2f, by + 0.3f, lz + 2.2f), v3(lx + sd * 2.6f + 0.2f, by + 5.0f, lz + 2.6f), 0x5a5a60);
-            mb_box(mb, v3(lx + sd * 2.6f - 0.2f, by + 3.6f, lz + 1.7f), v3(lx + sd * 2.6f + 0.2f, by + 3.8f, lz + 2.6f), 0xC81E1E);
+            mb_box(mb, v3(lx + sd * 2.6f - 0.2f, by + 3.6f, lz + 1.7f), v3(lx + sd * 2.6f + 0.2f, by + 3.8f, lz + 2.6f), 0xA8261C);
         }
         mb_box(mb, v3(lx - 2.8f, by + 5.0f, lz + 2.2f), v3(lx + 2.8f, by + 5.3f, lz + 2.6f), 0x5a5a60);
         if (g_cxf) {
@@ -98,7 +94,7 @@ static void fitness(MeshBuilder *mb) {
     { /* the punching bag from the ceiling (middle, nearer the door) */
         const f32 px = 4.0f, pz = 1.0f;
         mb_box(mb, v3(px - 0.08f, by + 8.5f, pz - 0.08f), v3(px + 0.08f, by + H, pz + 0.08f), 0x8a8a90);
-        mb_box(mb, v3(px - 0.9f, by + 3.0f, pz - 0.9f), v3(px + 0.9f, by + 8.5f, pz + 0.9f), 0xC81E1E);
+        mb_box(mb, v3(px - 0.9f, by + 3.0f, pz - 0.9f), v3(px + 0.9f, by + 8.5f, pz + 0.9f), 0xA8261C);
         mb_box(mb, v3(px - 0.95f, by + 7.6f, pz - 0.95f), v3(px + 0.95f, by + 8.0f, pz + 0.95f), BK);
         mb_box(mb, v3(px - 0.95f, by + 3.5f, pz - 0.95f), v3(px + 0.95f, by + 3.9f, pz + 0.95f), BK);
         cbox(v3(px - 0.9f, by + 3.0f, pz - 0.9f), v3(px + 0.9f, by + 8.5f, pz + 0.9f));

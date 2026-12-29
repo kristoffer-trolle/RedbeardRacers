@@ -1041,10 +1041,8 @@ void traffic_blue_lamps(const Traffic *t, Vec3 eye, f32 now) {
         const TrafficCar *c = &t->cars[i];
         if (!c->active || !(c->amb || c->resc) || v3_dist2_xz(c->pos, eye) > 400.0f * 400.0f) continue;
         const CarVis *cv = carvis_get(c->model);
-        Mat4 m = traffic_matrix(c), bm;
-        if (!cv) continue;
-        bm = carvis_body_xf(cv, &m);
-        blue_lamps(&bm, c->model == ambulance_vis(), now + (f32)i * 0.37f);
+        Mat4 m = traffic_matrix(c);
+        blue_lamps(cv, &m, now + (f32)i * 0.37f);
     }
 }
 

@@ -52,9 +52,7 @@ static struct {
     Arena *main;
     int np, ncol, ntex;
     const BplPiece *pc;
-    const u8 *cells;
-    const BplVert *v;
-    const u16 *t;
+    struct { const BplVert *v; const u16 *t; const u8 *cell; } *of; /* each brick's own corners, triangles and cells */
     const BplColor *col;
     u32 tex[32];
     int chas, cyl, chas_col;
@@ -72,13 +70,13 @@ static u32 body_colour(int p) {
     struct { u32 c; f32 a; } k[8] = {{0, 0}};
     int n = 0, best = -1;
     f32 chosen = 0, zmin = 1e9f;
-    for (u32 v = 0; v < pc->vcount; v++) zmin = MIN(zmin, L.v[pc->vfirst + v].pos[2] / 256.0f);
+    for (u32 v = 0; v < pc->vcount; v++) zmin = MIN(zmin, L.of[p].v[v].pos[2] / 256.0f);
     for (u32 t = 0; t < pc->tcount; t++) {
         const BplVert *v[3];
         Vec3 q[3];
         f32 lo = 1e9f;
         for (int i = 0; i < 3; i++) {
-            v[i] = &L.v[pc->vfirst + L.t[3 * (pc->tfirst + t) + (u32)i]];
+            v[i] = &L.of[p].v[L.of[p].t[3 * t + (u32)i]];
             q[i] = v3(v[i]->pos[0] / 256.0f, v[i]->pos[1] / 256.0f, v[i]->pos[2] / 256.0f);
             lo = MIN(lo, q[i].z);
         }
@@ -93,6 +91,91 @@ static u32 body_colour(int p) {
     }
     for (int i = 0; i < n; i++) if (best < 0 || k[i].a > k[best].a) best = i;
     return chosen > 1.0f || best < 0 ? 0xffffffffu : k[best].c;
+}
+
+/* 29-12: bricks LEGO Racers has not got, made here (added after the library's own, their types never used by it): a see-through
+ * windscreen 6 and 4 studs wide (leaning back over 2 studs, its side panes, a stud on each upper corner) and a round blue lamp.
+ * X = along the car, Y = across, Z = plates. Corner flags: 1 the chosen colour, 2 an underside, 3 glass (drawn apart, see-through) */
+enum { OWN_WIDE, OWN_SCREEN, OWN_LAMP, NOWN };
+#define TYPE_WIDE 0x1500
+#define TYPE_SCREEN 0x1501
+#define TYPE_LAMP 0x1502
+#define GLASS_RGB 0x7CCBEE
+#define GLASS_EDGE 0x4FA2BE
+#define LAMP_RGB 0x2C5FD6
+static struct { BplVert v[200]; u16 t[3 * 120]; u8 cell[2 * 12]; int nv, nt; } g_own[NOWN];
+static void own_face(int b, const f32 (*p)[3], int n, u32 rgb, int flags) { /* a flat face, seen from both sides */
+    BplVert *v = g_own[b].v + g_own[b].nv;
+    Vec3 q[3];
+    for (int i = 0; i < 3; i++) q[i] = v3(p[i][0], p[i][1], p[i][2] * PLATE);
+    Vec3 nn = v3_norm(v3_cross(v3_sub(q[1], q[0]), v3_sub(q[2], q[0])));
+    if (g_own[b].nv + n > 200 || g_own[b].nt + n - 2 > 120) return;
+    for (int i = 0; i < n; i++) {
+        memset(&v[i], 0, sizeof v[i]);
+        for (int k = 0; k < 3; k++) v[i].pos[k] = (s16)lrintf(p[i][k] * 256.0f);
+        v[i].n[0] = (s8)lrintf(nn.x * 127.0f), v[i].n[1] = (s8)lrintf(nn.y * 127.0f), v[i].n[2] = (s8)lrintf(nn.z * 127.0f);
+        v[i].rgb[0] = (u8)(rgb >> 16), v[i].rgb[1] = (u8)(rgb >> 8), v[i].rgb[2] = (u8)rgb, v[i].flags = (u8)flags;
+    }
+    for (int i = 2; i < n; i++) {
+        u16 *t = g_own[b].t + 3 * g_own[b].nt++;
+        t[0] = (u16)g_own[b].nv, t[1] = (u16)(g_own[b].nv + i - 1), t[2] = (u16)(g_own[b].nv + i);
+    }
+    g_own[b].nv += n;
+}
+static void own_box(int b, f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1, u32 rgb) {
+    const f32 f[6][4][3] = {{{x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}}, {{x0, y0, z0}, {x0, y1, z0}, {x1, y1, z0}, {x1, y0, z0}},
+                            {{x1, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x1, y0, z1}}, {{x0, y0, z0}, {x0, y0, z1}, {x0, y1, z1}, {x0, y1, z0}},
+                            {{x0, y1, z0}, {x0, y1, z1}, {x1, y1, z1}, {x1, y1, z0}}, {{x0, y0, z0}, {x1, y0, z0}, {x1, y0, z1}, {x0, y0, z1}}};
+    for (int k = 0; k < 6; k++) own_face(b, f[k], 4, rgb, 0);
+}
+static void own_screen(int b, int w) {
+    const f32 W = (f32)w, e = 0.14f;
+    const f32 front[4][3] = {{1.92f, 0, 1}, {1.92f, W, 1}, {1.0f, W, 6}, {1.0f, 0, 6}};
+    own_face(b, front, 4, GLASS_RGB, 3);
+    for (int s = 0; s < 2; s++) {
+        f32 y = s ? W - 0.02f : 0.02f, in = s ? -e : e;
+        const f32 l[4][3] = {{0, y, 1}, {1.92f, y, 1}, {1.0f, y, 6}, {0, y, 6}}, r[4][3] = {{0, y, 1}, {0, y, 6}, {1.0f, y, 6}, {1.92f, y, 1}};
+        own_face(b, s ? r : l, 4, GLASS_RGB, 3);
+        const f32 c[4][3] = {{1.94f, y, 1}, {1.94f, y + in, 1}, {1.02f, y + in, 6}, {1.02f, y, 6}}; /* its corner, brighter like a thick edge */
+        own_face(b, c, 4, GLASS_EDGE, 0);
+        const f32 c2[4][3] = {{1.94f, y, 1}, {1.02f, y, 6}, {1.02f - e, y, 6}, {1.94f - e, y, 1}};
+        own_face(b, c2, 4, GLASS_EDGE, 0);
+        own_box(b, 0, s ? W - 1.0f : 0, 5.75f, 1.0f, s ? W : 1.0f, 6, GLASS_EDGE);    /* the tab with the stud */
+        own_box(b, 0, s ? W - e : 0, 0, 1.98f, s ? W : e, 1, GLASS_EDGE);             /* the foot */
+    }
+    own_box(b, 0.86f, 0, 5.75f, 1.02f, W, 6, GLASS_EDGE);
+    own_box(b, 1.8f, 0, 0, 1.98f, W, 1, GLASS_EDGE);
+    u8 *c = g_own[b].cell; /* (the middle: open for the driver, the front row clear of the steering wheel) */
+    for (int y = 0; y < w; y++) {
+        int edge = y == 0 || y == w - 1, side = y < (w - 2) / 2 || y >= w - (w - 2) / 2;
+        c[2 * y] = edge ? 0x86 : 0, c[2 * y + 1] = edge ? 0x40 : 0;
+        c[2 * (w + y)] = 0x06, c[2 * (w + y) + 1] = side ? 0x80 : 0x43;
+    }
+}
+static int own_bricks(BplPiece *pc, int np) {
+    static const struct { const char *name; u16 type; u8 w, d; } k[NOWN] = {{"XWNDW6", TYPE_WIDE, 2, 6}, {"XWNDW4", TYPE_SCREEN, 2, 4}, {"XLAMP", TYPE_LAMP, 1, 1}};
+    memset(g_own, 0, sizeof g_own);
+    own_screen(OWN_WIDE, 6), own_screen(OWN_SCREEN, 4);
+    f32 top[8][3];
+    for (int r = 0; r < 2; r++) { /* the lamp: a round brick, a wider ring round its foot */
+        f32 rad = r ? 0.4f : 0.5f, z0 = r ? 0.8f : 0, z1 = r ? 2.6f : 0.8f;
+        for (int i = 0; i < 8; i++) {
+            f32 a = 0.7853982f * ((f32)i + 0.5f), b = a + 0.7853982f, x0 = 0.5f + cosf(a) * rad, y0 = 0.5f + sinf(a) * rad, x1 = 0.5f + cosf(b) * rad, y1 = 0.5f + sinf(b) * rad;
+            const f32 q[4][3] = {{x0, y0, z0}, {x1, y1, z0}, {x1, y1, z1}, {x0, y0, z1}};
+            own_face(OWN_LAMP, q, 4, LAMP_RGB, 0);
+            top[i][0] = x0, top[i][1] = y0, top[i][2] = z1;
+        }
+        own_face(OWN_LAMP, (const f32(*)[3])top, 8, 0x4C86F0, 0);
+    }
+    g_own[OWN_LAMP].cell[0] = 0x03, g_own[OWN_LAMP].cell[1] = 0x80;
+    for (int i = 0; i < NOWN; i++, np++) {
+        memset(&pc[np], 0, sizeof pc[np]);
+        snprintf(pc[np].name, sizeof pc[np].name, "%s", k[i].name);
+        pc[np].type = k[i].type, pc[np].w = k[i].w, pc[np].d = k[i].d;
+        pc[np].vcount = (u32)g_own[i].nv, pc[np].tcount = (u32)g_own[i].nt;
+        L.of[np].v = g_own[i].v, L.of[np].t = g_own[i].t, L.of[np].cell = g_own[i].cell;
+    }
+    return np;
 }
 
 int carbuild_init(Arena *a, const char *root) {
@@ -111,12 +194,23 @@ int carbuild_init(Arena *a, const char *root) {
     L.col = (const BplColor *)(b + o), o += 16u * ncol;
     const char *texp = (const char *)(b + o);
     o += 48u * ntex;
-    L.pc = (const BplPiece *)(b + o), o += 36u * np;
-    L.cells = b + o, o += 2u * nc;
+    const BplPiece *fp = (const BplPiece *)(b + o);
+    o += 36u * np;
+    const u8 *cells = b + o;
+    o += 2u * nc;
     o = (o + 3) & ~(size_t)3;
-    L.v = (const BplVert *)(b + o), o += 20u * nv;
-    L.t = (const u16 *)(b + o), o += 6u * nt;
+    const BplVert *fv = (const BplVert *)(b + o);
+    o += 20u * nv;
+    const u16 *ft = (const u16 *)(b + o);
+    o += 6u * nt;
     if (o > size) { LOG("car builder: bricks.bpl is cut short"); return 0; }
+    BplPiece *pcs = (BplPiece *)arena_alloc(a, sizeof(BplPiece) * (np + (u32)NOWN), 32);
+    L.of = arena_alloc(a, sizeof *L.of * (np + (u32)NOWN), 32);
+    if (!pcs || !L.of || np + NOWN > MAX_PIECES) return 0;
+    memcpy(pcs, fp, sizeof *pcs * np);
+    for (int i = 0; i < np; i++) L.of[i].v = fv + fp[i].vfirst, L.of[i].t = ft + 3 * fp[i].tfirst, L.of[i].cell = cells + 2 * fp[i].cfirst;
+    L.pc = pcs;
+    np = (u16)own_bricks(pcs, np);
     L.np = np, L.ncol = ncol, L.ntex = MIN((int)ntex, 32);
     for (int i = 0; i < L.ntex; i++) L.tex[i] = texcache_get(texp + 48 * i);
     L.chas = L.cyl = -1;
@@ -132,7 +226,7 @@ int carbuild_init(Arena *a, const char *root) {
     for (int i = 0; i < ncol; i++) if (!strncmp(L.col[i].name, "black", 12)) L.chas_col = i;
     if (L.chas < 0 || L.cyl < 0 || !L.npal) { LOG("car builder: no chassis / stud in the brick library"); return 0; }
     L.chs[0] = L.chas, L.nchs++;
-    for (int i = 0; i < MAX_PIECES; i++) L.body[i] = i < np ? body_colour(i) : 0xffffffffu;
+    for (int i = 0; i < MAX_PIECES; i++) L.body[i] = i < np - NOWN ? body_colour(i) : 0xffffffffu;
     L.ok = 1;
     LOG("car builder: %d bricks, %d colours, %d textures (%u KB)", L.npal, ncol, L.ntex, (unsigned)(size >> 10));
     if (plat_getenv("BRW_LOGBRICKS")) { /* test: the brick library (names, sizes, colours) */
@@ -159,7 +253,7 @@ static const u8 *cell_at(int p, int x, int y, int rot) {
     int w = L.pc[p].w, d = L.pc[p].d, i;
     if (rot & 1) i = rot & 2 ? y * d + (d - x - 1) : x + d * (w - y - 1);
     else i = rot & 2 ? (w - x - 1) * d + (d - y - 1) : x * d + y;
-    return L.cells + 2 * (L.pc[p].cfirst + (u32)i);
+    return L.of[p].cell + 2 * i;
 }
 static int low_of(const u8 *c) { int lo = c[1] & 0x3f; return lo > (c[0] & 0x3f) ? 0 : lo; }
 static u64 plates(int lo, int hi) { return hi <= lo ? 0 : ((hi >= 64 ? 0 : 1ull << hi) - 1) & ~((1ull << lo) - 1); }
@@ -278,6 +372,8 @@ static u32 col_rgb(int c) { const BplColor *k = &L.col[c % L.ncol]; return (u32)
 static int g_recolour = 1; /* the block an ornament sits on takes the chosen colour (not for the props in the world) */
 static int g_army; /* the tank: army colours for the plain ones */
 static u32 army_rgb(int c) { return c == 8 ? 0x5C6B36 : c == 6 ? 0x5A4630 : c == 2 ? 0xA3925F : c == 4 ? 0x3E4434 : col_rgb(c); }
+static int g_glass;  /* which faces emit_piece makes: 0 all, 1 everything but the glass, 2 only the glass */
+static u32 g_camo;   /* the tank: a texture over every plain face (straight down on it / from the side) */
 static f32 g_zcut; /* 21-12: carbuild_brick_flat - everything under this height (plates) pressed up to it, then down to 0 */
 static void emit_piece(MeshBuilder *mb, int p, int col, int x, int y, int rot, int h, Vec3 off, u8 alpha, u32 tint) {
     const BplPiece *pc = &L.pc[p];
@@ -285,13 +381,14 @@ static void emit_piece(MeshBuilder *mb, int p, int col, int x, int y, int rot, i
     f32 w = pc->w, d = pc->d;
     u32 base = g_army ? army_rgb(col) : col_rgb(col);
     for (u32 t = 0; t < pc->tcount; t++) {
-        const u16 *tri = L.t + 3 * (pc->tfirst + t);
-        Vec3 q[3];
+        const u16 *tri = L.of[p].t + 3 * t;
+        Vec3 q[3], fn = v3(0, 0, 0);
         f32 uv[6];
         u32 rgb[3];
-        int tex = 0;
+        int tex = 0, glass = L.of[p].v[tri[0]].flags == 3;
+        if (g_glass && (g_glass == 2) != glass) continue;
         for (int k = 0; k < 3; k++) {
-            const BplVert *v = &L.v[pc->vfirst + tri[k]];
+            const BplVert *v = &L.of[p].v[tri[k]];
             f32 X = v->pos[0] / 256.0f, Y = v->pos[1] / 256.0f, Z = v->pos[2] / 256.0f;
             if (g_zcut > 0) Z = MAX(Z, g_zcut) - g_zcut;
             f32 nx = v->n[0] / 127.0f, ny = v->n[1] / 127.0f, nz = v->n[2] / 127.0f, RX, RY, NX, NY;
@@ -305,14 +402,21 @@ static void emit_piece(MeshBuilder *mb, int p, int col, int x, int y, int rot, i
             Vec3 n = v3(NX, nz, -NY);
             f32 l = MIN(1.0f, 0.45f + MAX(0.0f, n.x * k_light.x + n.y * k_light.y + n.z * k_light.z));
             u32 c = (u32)v->rgb[0] << 16 | (u32)v->rgb[1] << 8 | v->rgb[2];
-            if (v->flags || (recolour && !v->tex && c == L.body[p])) c = base;
+            fn = v3_add(fn, n);
+            if ((v->flags && v->flags != 3) || (recolour && !v->tex && c == L.body[p])) c = base;
             if (v->flags == 2) l *= 0.55f; /* (the underside) */
             if (tint) c = tint;
+            if (g_camo) c = 0xffffff;
             rgb[k] = shade(c, l, alpha);
             uv[k * 2] = v->uv[0] / 1024.0f, uv[k * 2 + 1] = v->uv[1] / 1024.0f;
             tex = v->tex;
         }
-        mb_texture(mb, tex > 0 && tex <= L.ntex && !tint ? L.tex[tex - 1] : 0);
+        if (g_camo)
+            for (int k = 0; k < 3; k++) {
+                int up = fabsf(fn.y) > 1.6f, end = fabsf(fn.x) > fabsf(fn.z);
+                uv[k * 2] = (up || !end ? q[k].x : q[k].z + 3.0f) / 8.0f, uv[k * 2 + 1] = (up ? q[k].z : q[k].y + q[k].x * (end ? 0.5f : 0.0f)) / 8.0f;
+            }
+        mb_texture(mb, g_camo ? g_camo : tex > 0 && tex <= L.ntex && !tint ? L.tex[tex - 1] : 0);
         mb_tri(mb, q, uv, rgb);
     }
 }
@@ -346,13 +450,31 @@ static void studs_showing(const Grid *g, const CbDesign *d, StudFn fn, void *u) 
 }
 
 /* the whole car (design d, its heights already settled) into the arena */
-static Model *build_car(Arena *a, const CbDesign *d, const char *name) {
+static Model *build_glass(Arena *a, const CbDesign *d) { /* its windscreens (NULL: none) */
+    MeshBuilder mb;
+    int n = 0;
+    for (int i = 0; i < d->n; i++) n += L.pc[d->b[i].piece].type == TYPE_WIDE || L.pc[d->b[i].piece].type == TYPE_SCREEN;
+    if (!n || !mb_begin(&mb, a, 16.0f)) return NULL;
+    g_glass = 2;
+    for (int i = 0; i < d->n; i++) emit_piece(&mb, d->b[i].piece, 0, d->b[i].x, d->b[i].y, d->b[i].rot, d->b[i].h, v3(CAR_OX, CAR_OY, CAR_OZ), 255, 0);
+    g_glass = 0;
+    return mb_finish(&mb, "windscreen");
+}
+static int find_lamps(const CbDesign *d, Vec3 *at, int cap) { /* its blue lamps (on the body) */
+    int n = 0;
+    for (int i = 0; i < d->n && n < cap; i++)
+        if (L.pc[d->b[i].piece].type == TYPE_LAMP) at[n++] = v3(d->b[i].x + 0.5f + CAR_OX, (d->b[i].h + 2.0f) * PLATE + CAR_OY, -(d->b[i].y + 0.5f) + CAR_OZ);
+    return n;
+}
+typedef void (*PrintFn)(MeshBuilder *mb); /* the stickers on it */
+static Model *build_car(Arena *a, const CbDesign *d, const char *name, PrintFn print) {
     MeshBuilder mb;
     if (!mb_begin(&mb, a, 16.0f)) return NULL;
     Vec3 off = v3(CAR_OX, CAR_OY, CAR_OZ);
     StudCtx sc = {&mb, off};
     Grid g;
     grid_reset(&g, chas_of(d));
+    g_glass = 1;
     emit_piece(&mb, chas_of(d), L.chas_col, 0, 0, 0, 0, off, 255, 0);
     for (int i = 0; i < d->n; i++) {
         const CbBrick *b = &d->b[i];
@@ -360,6 +482,8 @@ static Model *build_car(Arena *a, const CbDesign *d, const char *name) {
     }
     for (int i = 0; i < d->n; i++) stamp(&g, d->b[i].piece, d->b[i].x, d->b[i].y, d->b[i].rot, d->b[i].h, i);
     studs_showing(&g, d, stud_fn, &sc);
+    g_glass = 0;
+    if (print) print(&mb);
     return mb_finish(&mb, name);
 }
 
@@ -402,7 +526,7 @@ Model *carbuild_brick_flat(Arena *a, const char *name, const char *col, f32 keep
     for (int i = 0; i < L.ncol; i++) if (!strncmp(L.col[i].name, col, 12)) c = i;
     if (p < 0) return NULL;
     f32 zmax = 0;
-    for (u32 v = 0; v < L.pc[p].vcount; v++) zmax = MAX(zmax, L.v[L.pc[p].vfirst + v].pos[2] / 256.0f);
+    for (u32 v = 0; v < L.pc[p].vcount; v++) zmax = MAX(zmax, L.of[p].v[v].pos[2] / 256.0f);
     g_zcut = zmax * (1.0f - keep);
     Model *m = piece_model(a, p, c, "library brick, flat");
     g_zcut = 0;
@@ -425,11 +549,11 @@ Model *carbuild_brick_cut(Arena *a, const char *name, const char *col, int keep,
         Vec3 mid = v3_scale(v3_add(lo, hi), 0.5f);
         if (pass && !mb_begin(&mb, a, 8.0f * sc + 1.0f)) return NULL;
         for (u32 t = 0; t < pc->tcount; t++) {
-            const u16 *tri = L.t + 3 * (pc->tfirst + t);
+            const u16 *tri = L.of[p].t + 3 * t;
             const BplVert *v[3];
             int ok = 1;
             for (int k = 0; k < 3; k++) {
-                v[k] = &L.v[pc->vfirst + tri[k]];
+                v[k] = &L.of[p].v[tri[k]];
                 if (keep == 1 && (v[k]->flags || v[k]->rgb[0] != 74 || v[k]->rgb[1] != 33)) ok = 0;
                 if (keep == 2 && v[k]->pos[0] < 269) ok = 0; /* (X > 1.05 studs; 256 = 1) */
                 if (keep == 3 && (v[k]->flags || v[k]->rgb[0] != 173)) ok = 0; /* (the pickaxe: not its dark grey block) */
@@ -473,6 +597,11 @@ Model *carbuild_brick_cut(Arena *a, const char *name, const char *col, int keep,
 /* ---- the built cars ---- */
 static struct { Arena a; u8 *mem; CbDesign d; int on; } g_slot[CB_SLOTS];
 
+static void dress(int slot, Arena *a, const CbDesign *d) { /* a finished car's glass and lamps */
+    Vec3 at[CARVIS_LAMPS];
+    int n = find_lamps(d, at, CARVIS_LAMPS);
+    carvis_custom_glass(slot, build_glass(a, d), at, n);
+}
 int carbuild_make(int slot, const CbDesign *src) {
     if (!L.ok || slot < 0 || slot >= CB_SLOTS || slot >= CARVIS_NCUSTOM) return -1;
     if (!g_slot[slot].mem) {
@@ -488,50 +617,39 @@ int carbuild_make(int slot, const CbDesign *src) {
     settle(&g_slot[slot].d, &g);
     char nm[16];
     snprintf(nm, sizeof nm, "built car %d", slot);
-    Model *m = build_car(&g_slot[slot].a, &g_slot[slot].d, nm);
+    Model *m = build_car(&g_slot[slot].a, &g_slot[slot].d, nm, NULL);
     int vis = m ? carvis_custom_set(slot, m, &g_slot[slot].a) : -1;
-    if (vis >= 0) carvis_custom_wheels(slot, g_slot[slot].d.wheel);
+    if (vis >= 0) carvis_custom_wheels(slot, g_slot[slot].d.wheel), dress(slot, &g_slot[slot].a, &g_slot[slot].d);
     g_slot[slot].on = vis >= 0;
     LOG("car builder: car %d built - %d bricks, %u verts, %u KB of %u", slot, g_slot[slot].d.n, m ? m->h->nverts : 0,
         (unsigned)(arena_mark(&g_slot[slot].a) >> 10), SLOT_MEM >> 10);
     return vis;
 }
-/* ---- 29-12: the vehicles made by hand: shapes a brick has not got (sloped screens, wheel arches, bevels) + the library's studs and
- * chassis + little printed pictures (tools/dev/pixart.py). x is forward, 1 = a stud; lit like the bricks. ---- */
-static f32 face_light(Vec3 n) { return MIN(1.0f, 0.45f + MAX(0.0f, n.x * k_light.x + n.y * k_light.y + n.z * k_light.z)); }
-/* a flat convex shape, any order round it; out: roughly the way it faces */
-static void kit_face(MeshBuilder *mb, const Vec3 *p, int n, Vec3 out, u32 rgb) {
-    Vec3 nn = v3_norm(v3_cross(v3_sub(p[1], p[0]), v3_sub(p[2], p[0])));
-    if (v3_dot(nn, out) < 0) nn = v3_scale(nn, -1.0f);
-    u32 c = shade(rgb, face_light(nn), 255), cc[3] = {c, c, c};
-    f32 uv[6] = {0};
-    mb_texture(mb, 0);
-    for (int k = 2; k < n; k++) {
-        Vec3 t[3] = {p[0], p[k - 1], p[k]};
-        mb_tri(mb, t, uv, cc);
-    }
-}
-/* a side view (x, y; convex, up to 10 corners) pulled out from z0 to z1; the top narrower by `in` on each side at its highest corners */
-static void kit_prism(MeshBuilder *mb, const f32 (*pr)[2], int n, f32 z0, f32 z1, f32 in, u32 rgb) {
-    Vec3 a[10], b[10], m = v3(0, 0, (z0 + z1) * 0.5f);
-    f32 lo = 1e9f, hi = -1e9f;
-    for (int k = 0; k < n; k++) lo = MIN(lo, pr[k][1]), hi = MAX(hi, pr[k][1]), m.x += pr[k][0] / (f32)n, m.y += pr[k][1] / (f32)n;
-    for (int k = 0; k < n; k++) {
-        f32 t = in * (pr[k][1] - lo) / MAX(hi - lo, 0.01f);
-        a[k] = v3(pr[k][0], pr[k][1], z0 + t), b[k] = v3(pr[k][0], pr[k][1], z1 - t);
-    }
-    kit_face(mb, a, n, v3(0, 0, -1), rgb), kit_face(mb, b, n, v3(0, 0, 1), rgb);
-    for (int k = 0; k < n; k++) {
-        int j = (k + 1) % n;
-        Vec3 q[4] = {a[k], a[j], b[j], b[k]}, c = v3_scale(v3_add(a[k], b[j]), 0.5f);
-        kit_face(mb, q, 4, v3_sub(c, m), rgb);
-    }
-}
-static void kit_box(MeshBuilder *mb, f32 x0, f32 y0, f32 z0, f32 x1, f32 y1, f32 z1, u32 rgb) {
-    const f32 pr[4][2] = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
-    kit_prism(mb, pr, 4, z0, z1, 0, rgb);
-}
-static void kit_pic(MeshBuilder *mb, int art, const Vec3 p[4], f32 light) { /* bottom left, top left, top right, bottom right as seen */
+/* 14-12: the police car and the ambulance: built from the builder's own bricks by its own rules (29-12: with the windscreen and the
+ * lamps), each brick by its name (the palette's order could change). Colours: 0 black, 1 white, 5 red, 9 blue. x 0 = the back. */
+typedef struct { const char *name; u8 col; s8 x, y; u8 rot; } FixBrick;
+static const FixBrick k_police[] = { /* a white open car: lamps in front and behind, the windscreen with the blue lamps on it, a black bar behind the seat */
+    {"S00031", 1, 0, 1, 2}, {"L300200", 1, 1, 0, 1}, {"L300200", 1, 1, 2, 1}, {"L300200", 1, 1, 4, 1}, /* the back */
+    {"L300400", 1, 4, 0, 0}, {"L300400", 1, 4, 4, 0}, {"L300100", 1, 5, 0, 1}, {"L300100", 1, 5, 4, 1}, /* the doors, on into the bonnet */
+    {"L300400", 1, 8, 2, 0}, {"S00020", 1, 9, 1, 0},
+    {"XWNDW6", 1, 6, 0, 0}, {"XLAMP", 9, 6, 0, 0}, {"XLAMP", 9, 6, 5, 0},
+    {"sprtfnce", 0, 3, 1, 0},
+};
+static const FixBrick k_ambulance[] = { /* a van: red below, white above, the tall box for the stretcher behind the driver, a roof over it all */
+    {"S00031", 5, 0, 1, 2}, {"L300200", 5, 1, 0, 1}, {"L300200", 5, 1, 2, 1}, {"L300200", 5, 1, 4, 1}, /* the red foot */
+    {"L300400", 5, 4, 0, 0}, {"L300400", 5, 4, 4, 0}, {"L300100", 5, 5, 0, 1}, {"L300100", 5, 5, 4, 1},
+    {"L300400", 5, 8, 2, 0}, {"S00020", 5, 9, 1, 0},
+    {"L300100", 1, 1, 0, 1}, {"L300100", 1, 1, 2, 1}, {"L300100", 1, 1, 4, 1}, /* the box, three bricks high */
+    {"L300200", 1, 5, 0, 1}, {"L300200", 1, 5, 4, 1},                          /* the doors, the bonnet */
+    {"L300400", 1, 8, 0, 0}, {"L300400", 1, 8, 2, 0}, {"L300400", 1, 8, 4, 0},
+    {"L300100", 1, 1, 0, 1}, {"L300100", 1, 1, 2, 1}, {"L300100", 1, 1, 4, 1},
+    {"L300100", 1, 1, 0, 1}, {"L300100", 1, 1, 2, 1}, {"L300100", 1, 1, 4, 1},
+    {"XWNDW6", 1, 6, 0, 0},
+    {"L300300", 1, 1, 0, 0}, {"L300300", 1, 1, 2, 0}, {"L300300", 1, 1, 4, 0}, /* the roof, out over the driver */
+    {"L300100", 1, 3, 0, 1}, {"L300100", 1, 3, 2, 1}, {"L300100", 1, 3, 4, 1},
+    {"XLAMP", 9, 5, 1, 0}, {"XLAMP", 9, 5, 4, 0},
+};
+static void print_quad(MeshBuilder *mb, int art, const Vec3 p[4], f32 light) { /* a sticker: bottom left, top left, top right, bottom right */
     u32 t = art_tex(art), c = shade(0xffffff, light, 255), cc[4] = {c, c, c, c};
     static const f32 uv[8] = {0, 1, 0, 0, 1, 0, 1, 1};
     if (!t) return;
@@ -539,192 +657,94 @@ static void kit_pic(MeshBuilder *mb, int art, const Vec3 p[4], f32 light) { /* b
     mb_quad4(mb, p, uv, cc);
     mb_texture(mb, 0);
 }
-/* on a side (s = +-1: z): x from the reader's left to right, the picture's / text's middle */
-static void kit_side_pic(MeshBuilder *mb, int art, f32 x, f32 y, f32 z, f32 s, f32 w, f32 h) {
+static void print_on(MeshBuilder *mb, int art, f32 x, f32 y, f32 z, f32 s, f32 w, f32 h) { /* one on a side (s = +-1: z), its middle at x, y */
     f32 r = s > 0 ? 1.0f : -1.0f;
-    Vec3 p[4] = {v3(x - r * w * 0.5f, y - h * 0.5f, z), v3(x - r * w * 0.5f, y + h * 0.5f, z), v3(x + r * w * 0.5f, y + h * 0.5f, z), v3(x + r * w * 0.5f, y - h * 0.5f, z)};
-    kit_pic(mb, art, p, s > 0 ? 0.95f : 0.85f);
+    const Vec3 p[4] = {v3(x - r * w * 0.5f, y - h * 0.5f, z), v3(x - r * w * 0.5f, y + h * 0.5f, z), v3(x + r * w * 0.5f, y + h * 0.5f, z), v3(x + r * w * 0.5f, y - h * 0.5f, z)};
+    print_quad(mb, art, p, s > 0 ? 0.95f : 0.85f);
 }
-static void kit_studs(MeshBuilder *mb, int col, f32 x0, f32 z0, int nx, int nz, f32 y) {
-    for (int i = 0; i < nx; i++)
-        for (int j = 0; j < nz; j++) emit_piece(mb, L.cyl, col, 0, 0, 0, 0, v3(x0 + (f32)i, y, z0 + (f32)j + 1.0f), 255, 0);
+static void police_print(MeshBuilder *mb) {
+    const char *t = lang_has_cjk(lang_tr("POLICE")) ? "POLICE" : lang_tr("POLICE");
+    for (int s = -1; s <= 1; s += 2) sign_text(mb, SF_SANS, t, v3(-0.2f, 1.8f, s * 3.03f), v3(s, 0, 0), v3(0, 1, 0), 0.7f, 2.8f, 0x232325);
 }
-static void kit_arch(MeshBuilder *mb, f32 x, f32 s, f32 r, u32 rgb) { /* a mudguard over the wheel at x on side s: three flat bends */
-    const f32 z0 = s * 2.0f, z1 = s * 3.35f, y = 1.25f;
-    static const f32 q[4][2] = {{-1.25f, -0.15f}, {-0.75f, 0.75f}, {0.75f, 0.75f}, {1.25f, -0.15f}};
-    for (int k = 0; k < 3; k++) {
-        Vec3 a = v3(x + q[k][0] * r, y + q[k][1] * r, z0), b = v3(x + q[k + 1][0] * r, y + q[k + 1][1] * r, z0), c = b, d = a;
-        c.z = d.z = z1;
-        Vec3 t[4] = {a, b, c, d}, e[4] = {d, c, v3_add(c, v3(0, 0.3f, 0)), v3_add(d, v3(0, 0.3f, 0))};
-        for (int i = 0; i < 4; i++) t[i].y += 0.3f;
-        kit_face(mb, t, 4, v3((q[k][0] + q[k + 1][0]) * 0.5f, 1.0f, 0), rgb);
-        kit_face(mb, e, 4, v3(0, 0, s), rgb);
-    }
-}
-static void kit_screen(MeshBuilder *mb, f32 xb, f32 yb, f32 xt, f32 yt, f32 hz, f32 hzt, u32 frame) { /* a windscreen: blue glass, corner posts, side panes */
-    Vec3 p[4] = {v3(xb, yb, hz), v3(xt, yt, hzt), v3(xt, yt, -hzt), v3(xb, yb, -hz)};
-    kit_pic(mb, ART_GLASS, p, 1.0f);
+static void ambulance_print(MeshBuilder *mb) {
     for (int s = -1; s <= 1; s += 2) {
-        Vec3 g[4] = {v3(xb - 1.5f, yb, s * hz), v3(xt - 0.5f, yt, s * hzt), v3(xt, yt, s * hzt), v3(xb, yb, s * hz)};
-        kit_pic(mb, ART_GLASS, g, 0.85f);
-        Vec3 f[4] = {v3(xb + 0.06f, yb, s * hz * 1.01f), v3(xt + 0.06f, yt, s * hzt * 1.01f), v3(xt + 0.06f, yt, s * (hzt - 0.28f)), v3(xb + 0.06f, yb, s * (hz - 0.28f))};
-        kit_face(mb, f, 4, v3(1, 0.3f, 0), frame);
-        Vec3 h[4] = {v3(xb, yb, s * hz * 1.012f), v3(xt, yt, s * hzt * 1.012f), v3(xt - 0.28f, yt, s * hzt * 1.012f), v3(xb - 0.28f, yb, s * hz * 1.012f)};
-        kit_face(mb, h, 4, v3(0, 0, s), frame);
+        print_on(mb, ART_AID, -1.05f, 4.5f, s * 3.03f, s, 1.5f, 1.5f);
+        print_on(mb, ART_GLASS, -3.05f, 4.5f, s * 3.03f, s, 1.8f, 1.4f);
+        const f32 z = s * 1.2f; /* the back doors' windows */
+        const Vec3 p[4] = {v3(-4.18f, 3.7f, z - 0.9f), v3(-4.18f, 5.3f, z - 0.9f), v3(-4.18f, 5.3f, z + 0.9f), v3(-4.18f, 3.7f, z + 0.9f)};
+        print_quad(mb, ART_GLASS, p, 0.7f);
     }
-    kit_box(mb, xt - 0.5f, yt, -hzt - 0.05f, xt + 0.15f, yt + 0.25f, hzt + 0.05f, frame);
-}
-static void kit_beacons(MeshBuilder *mb, f32 x, f32 y, f32 hz) { /* a grey bar across with a blue lamp at each end */
-    kit_box(mb, x - 0.45f, y, -hz, x + 0.45f, y + 0.25f, hz, 0x9A9C9A);
-    for (int s = -1; s <= 1; s += 2) {
-        const f32 pr[4][2] = {{x - 0.45f, y + 0.25f}, {x + 0.45f, y + 0.25f}, {x + 0.3f, y + 0.95f}, {x - 0.3f, y + 0.95f}};
-        kit_prism(mb, pr, 4, s > 0 ? hz - 1.2f : -hz, s > 0 ? hz : -hz + 1.2f, 0.15f, 0x2F6FD0);
-    }
-    kit_box(mb, x - 0.35f, y + 0.25f, -0.5f, x + 0.35f, y + 0.7f, 0.5f, 0x3A3C3E); /* the horn */
-}
-static void kit_ends(MeshBuilder *mb, f32 xf, f32 yf, f32 xr, f32 yr, f32 hz) { /* the printed front and back, 3 high from yf / yr */
-    Vec3 f[4] = {v3(xf, yf, hz), v3(xf, yf + 1.9f, hz), v3(xf, yf + 1.9f, -hz), v3(xf, yf, -hz)};
-    Vec3 b[4] = {v3(xr, yr, -hz), v3(xr, yr + 1.9f, -hz), v3(xr, yr + 1.9f, hz), v3(xr, yr, hz)};
-    kit_pic(mb, ART_CAR_FRONT, f, 1.0f), kit_pic(mb, ART_CAR_BACK, b, 0.8f);
-}
-#define KIT_WHITE 0xE8E6DC
-#define KIT_BLACK 0x232325
-static void kit_chassis(MeshBuilder *mb) { emit_piece(mb, L.chas, L.chas_col, 0, 0, 0, 0, v3(CAR_OX, CAR_OY, CAR_OZ), 255, 0); }
-
-/* a white police jeep: black doors with the star and POLICE, a sloped bonnet and windscreen, a roll bar with the blue lamps behind the driver */
-static void police_shape(MeshBuilder *mb) {
-    kit_chassis(mb);
-    static const f32 hood[5][2] = {{2.3f, 1.2f}, {4.95f, 1.2f}, {4.95f, 2.55f}, {4.3f, 2.95f}, {2.3f, 3.2f}};
-    static const f32 tail[5][2] = {{-5.15f, 1.2f}, {-1.5f, 1.2f}, {-1.5f, 3.4f}, {-4.75f, 3.4f}, {-5.15f, 2.9f}};
-    kit_prism(mb, hood, 5, -2.7f, 2.7f, 0.1f, KIT_WHITE);
-    kit_prism(mb, tail, 5, -2.7f, 2.7f, 0.1f, KIT_WHITE);
-    kit_studs(mb, 1, -4.5f, -2.0f, 1, 4, 3.4f);
-    for (int s = -1; s <= 1; s += 2) {
-        f32 z = s * 2.7f;
-        kit_box(mb, -1.5f, 0.75f, MIN(z, z - s * 0.6f), 2.3f, 3.2f, MAX(z, z - s * 0.6f), KIT_BLACK); /* the door */
-        kit_box(mb, -1.6f, 0.5f, s > 0 ? 2.3f : -3.0f, 1.45f, 0.8f, s > 0 ? 3.0f : -2.3f, 0x4A4D50); /* the step */
-        kit_side_pic(mb, ART_BADGE, 0.4f, 2.0f, z + s * 0.03f, s, 1.9f, 1.9f);
-        kit_arch(mb, 2.8f, s, 1.35f, KIT_BLACK), kit_arch(mb, -3.1f, s, 1.35f, KIT_BLACK);
-        sign_text(mb, SF_SANS, lang_has_cjk(lang_tr("POLICE")) ? "POLICE" : lang_tr("POLICE"), v3(-3.35f, 2.95f, z + s * 0.02f), v3(s, 0, 0), v3(0, 1, 0), 0.5f, 2.7f, KIT_BLACK);
-        kit_box(mb, -1.95f, 3.4f, s * 2.2f - 0.2f, -1.55f, 5.3f, s * 2.2f + 0.2f, KIT_BLACK); /* the roll bar */
-    }
-    kit_box(mb, -2.0f, 5.1f, -2.4f, -1.5f, 5.4f, 2.4f, KIT_BLACK);
-    kit_beacons(mb, -1.75f, 5.4f, 2.2f);
-    kit_screen(mb, 3.0f, 3.1f, 2.35f, 5.0f, 2.5f, 2.2f, KIT_WHITE);
-    kit_ends(mb, 4.98f, 0.65f, -5.18f, 0.9f, 2.65f);
-    kit_box(mb, -5.3f, 1.4f, 1.0f, -4.9f, 1.8f, 1.4f, 0x8C8E8C);
-    kit_box(mb, -4.9f, 3.4f, 2.2f, -4.75f, 7.2f, 2.35f, KIT_BLACK); /* the aerial */
-}
-/* the ambulance: a tall van - a box body with bevelled roof edges, a sloped windscreen, a red line all round, the blue lamps on the roof */
-static void ambulance_shape(MeshBuilder *mb) {
-    kit_chassis(mb);
-    static const f32 hood[5][2] = {{2.4f, 1.2f}, {4.95f, 1.2f}, {4.95f, 2.6f}, {4.5f, 3.0f}, {2.4f, 3.3f}};
-    static const f32 box[4][2] = {{-5.15f, 1.0f}, {-0.6f, 1.0f}, {-0.6f, 6.2f}, {-5.15f, 6.2f}};
-    static const f32 roof[4][2] = {{-5.15f, 6.2f}, {2.3f, 6.2f}, {1.9f, 6.75f}, {-4.9f, 6.75f}};
-    kit_prism(mb, hood, 5, -2.7f, 2.7f, 0.1f, KIT_WHITE);
-    kit_prism(mb, box, 4, -2.9f, 2.9f, 0, KIT_WHITE);
-    kit_prism(mb, roof, 4, -2.9f, 2.9f, 0.4f, KIT_WHITE);
-    kit_studs(mb, 1, -4.6f, -2.0f, 2, 4, 6.75f);
-    for (int s = -1; s <= 1; s += 2) {
-        f32 z = s * 2.9f, o = s * 0.03f;
-        kit_box(mb, -0.6f, 0.75f, MIN(z, z - s * 0.6f), 2.4f, 3.3f, MAX(z, z - s * 0.6f), KIT_WHITE); /* the door, a post behind it */
-        kit_box(mb, 0.0f - 0.6f, 3.3f, MIN(z, z - s * 0.4f), -0.2f, 6.2f, MAX(z, z - s * 0.4f), KIT_WHITE);
-        Vec3 st[4] = {v3(-5.15f, 2.65f, z + o), v3(-5.15f, 3.15f, z + o), v3(2.4f, 3.15f, z + o), v3(2.4f, 2.65f, z + o)};
-        kit_face(mb, st, 4, v3(0, 0, s), 0xA8261C);
-        kit_side_pic(mb, ART_AID, -2.0f, 4.65f, z + o, s, 1.9f, 1.9f);
-        kit_side_pic(mb, ART_GLASS, -4.0f, 4.85f, z + o, s, 1.4f, 1.4f);
-        kit_box(mb, 0.0f, 2.2f, s > 0 ? z : z - 0.1f, 0.5f, 2.4f, s > 0 ? z + 0.1f : z, KIT_BLACK); /* the handle */
-        kit_box(mb, 2.5f, 3.5f, s > 0 ? 2.9f : -3.5f, 2.7f, 4.3f, s > 0 ? 3.5f : -2.9f, KIT_BLACK); /* the mirror */
-        kit_arch(mb, 2.8f, s, 1.35f, 0x4A4D50), kit_arch(mb, -3.1f, s, 1.35f, 0x4A4D50);
-        kit_box(mb, -1.6f, 0.5f, s > 0 ? 2.4f : -3.0f, 1.45f, 0.8f, s > 0 ? 3.0f : -2.4f, 0x4A4D50);
-    }
-    Vec3 bk[4] = {v3(-5.18f, 3.6f, -2.0f), v3(-5.18f, 5.6f, -2.0f), v3(-5.18f, 5.6f, 2.0f), v3(-5.18f, 3.6f, 2.0f)};
-    kit_pic(mb, ART_GLASS, bk, 0.8f);
-    kit_screen(mb, 3.3f, 3.15f, 2.2f, 6.0f, 2.7f, 2.6f, KIT_WHITE);
-    kit_ends(mb, 4.98f, 0.65f, -5.18f, 0.9f, 2.65f);
-    kit_beacons(mb, 0.9f, 6.75f, 2.2f);
 }
 #define POLICE_MEM (160u << 10)
-static int make_kit(Arena *pa, u8 **mem, const char *label, void (*shape)(MeshBuilder *), int slot, const char *prefix) {
+static int make_fixed(Arena *pa, u8 **mem, const char *label, const FixBrick *fb, int nb, PrintFn print, int slot, const char *prefix) {
     if (!L.ok) return -1;
     if (!*mem) {
         *mem = (u8 *)arena_alloc(L.main, POLICE_MEM, 32);
         if (!*mem) return -1;
         arena_init(pa, *mem, POLICE_MEM, label);
     }
-    MeshBuilder mb;
-    if (!mb_begin(&mb, pa, 12.0f)) return -1;
-    shape(&mb);
-    Model *m = mb_finish(&mb, label);
+    CbDesign d;
+    memset(&d, 0, sizeof d);
+    for (int i = 0; i < nb; i++)
+        for (int p = 0; p < L.np; p++)
+            if (!strncmp(L.pc[p].name, fb[i].name, 12)) {
+                d.b[d.n++] = (CbBrick){(u8)p, fb[i].col, fb[i].x, fb[i].y, fb[i].rot, 0};
+                break;
+            }
+    Grid g;
+    settle(&d, &g);
+    if (d.n != nb) LOG("%s: only %d of its %d bricks fit", label, d.n, nb);
+    Model *m = build_car(pa, &d, label, print);
     int vis = m ? carvis_custom_named(slot, m, pa, prefix, 1.2f, 1.2f, 1.0f) : -1;
-    if (vis >= 0) carvis_custom_wheels(slot, 2); /* (black tyres, grey hubs) */
-    LOG("%s: %u verts, %d parts, %u KB of %u, vis %d", label, m ? m->h->nverts : 0, m ? m->h->nparts : 0, (unsigned)(arena_mark(pa) >> 10), POLICE_MEM >> 10, vis);
+    if (vis >= 0) carvis_custom_wheels(slot, 2), dress(slot, pa, &d); /* (black tyres, grey hubs) */
+    LOG("%s: %d bricks, %u verts, %d parts, %u KB of %u, vis %d", label, d.n, m ? m->h->nverts : 0, m ? m->h->nparts : 0, (unsigned)(arena_mark(pa) >> 10), POLICE_MEM >> 10, vis);
     return vis;
 }
 int carbuild_make_police(void) {
     static Arena pa;
     static u8 *mem;
-    return make_kit(&pa, &mem, "police car", police_shape, CARVIS_POLICE_SLOT, "po");
+    return make_fixed(&pa, &mem, "police car", k_police, (int)(sizeof k_police / sizeof *k_police), police_print, CARVIS_POLICE_SLOT, "po");
 }
 int carbuild_make_ambulance(void) {
     static Arena pa;
     static u8 *mem;
-    return make_kit(&pa, &mem, "ambulance", ambulance_shape, CARVIS_AMBULANCE_SLOT, "am");
+    return make_fixed(&pa, &mem, "ambulance", k_ambulance, (int)(sizeof k_ambulance / sizeof *k_ambulance), ambulance_print, CARVIS_AMBULANCE_SLOT, "am");
 }
 
-/* The tank: olive hull and turret with sloped plates, studs on the deck, the tracks and the gun drawn round them. */
-#define TANK_OLIVE 0x5C6440
-#define TANK_DARK 0x434A34
-static void tank_hull(MeshBuilder *mb) {
-    static const f32 low[4][2] = {{-5.4f, 0.8f}, {4.9f, 0.8f}, {6.0f, 2.0f}, {-5.9f, 2.0f}};
-    static const f32 up[5][2] = {{-6.0f, 2.0f}, {6.1f, 2.0f}, {6.1f, 2.3f}, {3.6f, 3.2f}, {-6.0f, 3.2f}};
-    static const f32 skirt[6][2] = {{-6.2f, 1.75f}, {-5.7f, 1.35f}, {5.2f, 1.35f}, {6.2f, 1.9f}, {6.2f, 2.35f}, {-6.2f, 2.35f}};
-    kit_prism(mb, low, 4, -2.0f, 2.0f, 0, TANK_DARK);
-    kit_prism(mb, up, 5, -3.6f, 3.6f, 0.5f, TANK_OLIVE);
-    for (int s = -1; s <= 1; s += 2) {
-        kit_prism(mb, skirt, 6, s > 0 ? 3.55f : -4.1f, s > 0 ? 4.1f : -3.55f, 0, TANK_OLIVE); /* side plates, the joints in them */
-        for (int k = 0; k < 4; k++) kit_box(mb, -4.0f + 2.4f * (f32)k, 1.4f, s * 4.13f - 0.04f, -3.85f + 2.4f * (f32)k, 2.3f, s * 4.13f + 0.04f, TANK_DARK);
-        kit_box(mb, 4.6f, 2.75f, s * 2.6f - 0.4f, 5.3f, 3.35f, s * 2.6f + 0.4f, TANK_DARK); /* the lamps in their boxes */
-        kit_box(mb, 5.3f, 2.85f, s * 2.6f - 0.28f, 5.36f, 3.25f, s * 2.6f + 0.28f, 0xF0E6A8);
-        kit_box(mb, -6.4f, 2.3f, s * 2.2f - 0.7f, -5.0f, 3.6f, s * 2.2f + 0.7f, TANK_DARK); /* fuel cans behind */
-        kit_box(mb, -6.45f, 2.9f, s * 2.2f - 0.72f, -4.95f, 3.05f, s * 2.2f + 0.72f, 0x8C8E8C);
-        kit_box(mb, 5.7f, 1.5f, s * 1.2f - 0.15f, 6.4f, 1.9f, s * 1.2f + 0.15f, 0x8C8E8C); /* tow hooks */
-        kit_studs(mb, 8, -4.0f, s > 0 ? 2.0f : -3.0f, 6, 1, 3.2f);
+/* The tank: bricks put down by hand (no chassis under it), the tracks and the gun drawn round them. x is forward, 1 = a stud. */
+typedef struct { const char *name; u8 col, rot, studs; f32 x, z, y; } TankBrick; /* x, z: its lowest corner */
+static const TankBrick k_hull[] = {
+    /* between the tracks */
+    {"L300100", 4, 0, 0, -5, -2, 0.8f}, {"L300100", 4, 0, 0, -3, -2, 0.8f}, {"L300100", 4, 0, 0, -1, -2, 0.8f}, {"L300100", 4, 0, 0, 1, -2, 0.8f}, {"L300100", 4, 0, 0, 3, -2, 0.8f},
+    /* the deck, out over the tracks, in patches of colour */
+    {"L300100", 8, 0, 1, -6, -4, 2.0f}, {"L300100", 2, 0, 1, -6, 0, 2.0f}, {"L300100", 6, 0, 1, -4, -4, 2.0f}, {"L300100", 8, 0, 1, -4, 0, 2.0f},
+    {"L300100", 8, 0, 1, -2, -4, 2.0f}, {"L300100", 6, 0, 1, -2, 0, 2.0f}, {"L300100", 2, 0, 1, 0, -4, 2.0f}, {"L300100", 8, 0, 1, 0, 0, 2.0f},
+    {"L300100", 8, 0, 1, 2, -4, 2.0f}, {"L300100", 6, 0, 1, 2, 0, 2.0f},
+    /* the sloping front */
+    {"L303900", 8, 0, 0, 4, -4, 2.0f}, {"L303900", 6, 0, 0, 4, -2, 2.0f}, {"L303900", 8, 0, 0, 4, 0, 2.0f}, {"L303900", 2, 0, 0, 4, 2, 2.0f},
+};
+static const TankBrick k_turret[] = { /* round its own middle */
+    {"L300100", 8, 0, 0, -1, -2, 0}, {"L300300", 6, 0, 0, -3, -2, 0}, {"L300300", 8, 0, 0, -3, 0, 0},
+    {"L303900", 8, 0, 0, 1, -2, 0}, {"L303900", 2, 0, 0, 1, 0, 0},
+    {"L300300", 8, 0, 1, -2, -1, 1.2f}, /* the hatch */
+    {"l395700", 4, 0, 0, -3, 1, 1.2f},  /* the aerial */
+};
+static void tank_bricks(MeshBuilder *mb, const TankBrick *b, int n) {
+    for (int i = 0; i < n; i++) {
+        int p = -1, w, d;
+        for (int k = 0; k < L.np && p < 0; k++) if (!strncmp(L.pc[k].name, b[i].name, 12)) p = k;
+        if (p < 0) continue;
+        dims(p, b[i].rot, &w, &d);
+        Vec3 off = v3(b[i].x, b[i].y, b[i].z + (f32)d);
+        emit_piece(mb, p, b[i].col, 0, 0, b[i].rot, 0, off, 255, 0);
+        for (int x = 0; x < w && b[i].studs; x++)
+            for (int y = 0; y < d; y++) {
+                const u8 *c = cell_at(p, x, y, b[i].rot);
+                f32 sx = b[i].x + (f32)x + 0.5f, sz = off.z - (f32)y - 0.5f;
+                if (mb && b[i].y > 1.9f && fabsf(sx + 0.5f) < 3.0f && fabsf(sz) < 2.0f) continue; /* (under the turret) */
+                if (c[0] & 0x80) emit_piece(mb, L.cyl, b[i].col, x, y, 0, c[0] & 0x3f, off, 255, 0);
+            }
     }
-    kit_box(mb, 3.9f, 2.7f, -0.9f, 4.5f, 3.3f, 0.9f, TANK_DARK); /* the driver's slit */
-    kit_box(mb, 4.5f, 2.95f, -0.6f, 4.55f, 3.12f, 0.6f, 0x1B1B1B);
-    for (int k = 0; k < 3; k++) kit_box(mb, 4.75f + 0.12f * (f32)k, 2.45f - 0.06f * (f32)k, -1.7f + 1.2f * (f32)k, 5.6f, 2.75f - 0.06f * (f32)k, -0.7f + 1.2f * (f32)k, k & 1 ? TANK_DARK : 0x6B6248); /* spare track links */
-    kit_box(mb, -2.6f, 3.2f, 3.0f, 1.6f, 3.4f, 3.2f, 0x8A6A3A); /* a spade and a tow rope along the sides */
-    kit_box(mb, 1.6f, 3.2f, 2.85f, 2.5f, 3.35f, 3.35f, 0x8C8E8C);
-    kit_box(mb, -4.4f, 3.2f, -3.25f, 2.0f, 3.42f, -3.05f, 0xA09878);
-    for (int k = 0; k < 4; k++) kit_box(mb, -4.6f + 0.4f * (f32)k, 3.2f, -1.3f, -4.4f + 0.4f * (f32)k, 3.35f, 1.3f, 0x2A2C26); /* the engine's grille */
-}
-static void tank_turret(MeshBuilder *mb) { /* round its own middle: a flat eight-cornered pot with sloped sides */
-    static const f32 b[8][2] = {{2.5f, -1.0f}, {2.5f, 1.0f}, {1.0f, 2.4f}, {-1.8f, 2.4f}, {-3.0f, 1.5f}, {-3.0f, -1.5f}, {-1.8f, -2.4f}, {1.0f, -2.4f}};
-    Vec3 lo[8], hi[8];
-    for (int k = 0; k < 8; k++) lo[k] = v3(b[k][0], 0, b[k][1]), hi[k] = v3(b[k][0] * 0.74f - 0.2f, 1.6f, b[k][1] * 0.74f);
-    for (int k = 0; k < 8; k++) {
-        int j = (k + 1) & 7;
-        Vec3 q[4] = {lo[k], hi[k], hi[j], lo[j]};
-        kit_face(mb, q, 4, v3(b[k][0] + b[j][0], 1.0f, b[k][1] + b[j][1]), TANK_OLIVE);
-    }
-    kit_face(mb, hi, 8, v3(0, 1, 0), TANK_OLIVE);
-    for (int h = 0; h < 2; h++) { /* the hatch and its lid */
-        Vec3 c[8], d[8];
-        for (int k = 0; k < 8; k++) {
-            f32 a = 0.7853982f * (f32)k, r = h ? 0.7f : 0.95f;
-            c[k] = v3(-1.0f + cosf(a) * r, 1.6f + 0.35f * (f32)h, -0.7f + sinf(a) * r), d[k] = v3_add(c[k], v3(0, h ? 0.15f : 0.35f, 0));
-        }
-        for (int k = 0; k < 8; k++) {
-            Vec3 q[4] = {c[k], d[k], d[(k + 1) & 7], c[(k + 1) & 7]};
-            kit_face(mb, q, 4, v3_sub(c[k], v3(-1.0f, 1.6f, -0.7f)), TANK_DARK);
-        }
-        kit_face(mb, d, 8, v3(0, 1, 0), h ? TANK_OLIVE : TANK_DARK);
-    }
-    kit_studs(mb, 8, -0.9f, 0.4f, 2, 1, 1.6f);
-    kit_box(mb, 1.5f, 0.25f, -0.8f, 2.7f, 1.3f, 0.8f, TANK_DARK); /* the gun's shield */
-    kit_box(mb, -3.6f, 0.4f, -1.4f, -2.7f, 1.2f, 1.4f, TANK_DARK); /* the box behind */
-    kit_box(mb, -2.3f, 1.6f, 1.2f, -2.18f, 6.0f, 1.32f, 0x1B1B1B); /* the aerial */
 }
 static void tank_disc(MeshBuilder *mb, Vec3 c, f32 r, f32 out, u32 rgb) { /* an eight-sided road wheel on the side out (+-1) */
     for (int k = 0; k < 8; k++) {
@@ -738,19 +758,19 @@ static void tank_disc(MeshBuilder *mb, Vec3 c, f32 r, f32 out, u32 rgb) { /* an 
 }
 static void tank_track(MeshBuilder *mb, f32 z0, f32 z1) {
     static const f32 pr[6][2] = {{-6.0f, 1.2f}, {-4.9f, 0.0f}, {4.6f, 0.0f}, {6.1f, 1.3f}, {5.6f, 2.0f}, {-5.8f, 2.0f}};
-    f32 uv[8] = {0};
-    for (int i = 0; i < 6; i++) { /* the band, a link light and a link dark */
+    f32 uv[8] = {0}, run = 0;
+    u32 band = art_tex(ART_TRACK), wh = art_tex(ART_TRACKSIDE);
+    mb_texture(mb, band);
+    for (int i = 0; i < 6; i++) { /* the band: the links printed on it, one every 0.8 */
         const f32 *a = pr[i], *b = pr[(i + 1) % 6];
         f32 l = sqrtf((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]));
-        int n = i == 4 ? 1 : MAX(1, (int)(l / 0.8f));
-        for (int k = 0; k < n; k++) {
-            f32 s = (f32)k / n, e = (f32)(k + 1) / n;
-            f32 x0 = a[0] + (b[0] - a[0]) * s, y0 = a[1] + (b[1] - a[1]) * s, x1 = a[0] + (b[0] - a[0]) * e, y1 = a[1] + (b[1] - a[1]) * e;
-            u32 c = shade(k & 1 ? 0x2a2a2a : 0x484848, 1.0f, 255), cc[4] = {c, c, c, c};
-            Vec3 q[4] = {v3(x0, y0, z0), v3(x1, y1, z0), v3(x1, y1, z1), v3(x0, y0, z1)};
-            mb_quad4(mb, q, uv, cc);
-        }
+        const f32 t[8] = {0, run, 0, run + l / 1.6f, 1, run + l / 1.6f, 1, run};
+        u32 c = shade(0xffffff, i == 4 ? 1.0f : 0.85f, 255), cc[4] = {c, c, c, c};
+        Vec3 q[4] = {v3(a[0], a[1], z0), v3(b[0], b[1], z0), v3(b[0], b[1], z1), v3(a[0], a[1], z1)};
+        mb_quad4(mb, q, t, cc);
+        run = fmodf(run + l / 1.6f, 1.0f);
     }
+    mb_texture(mb, 0);
     for (int s = 0; s < 2; s++) /* the sides */
         for (int k = 1; k < 5; k++) {
             f32 z = s ? z1 : z0;
@@ -760,8 +780,22 @@ static void tank_track(MeshBuilder *mb, f32 z0, f32 z1) {
             mb_tri(mb, t, uv, cc);
         }
     f32 side = z1 > 0 ? 1.0f : -1.0f, z = (z1 > 0 ? z1 : z0) + side * 0.06f;
+    mb_texture(mb, wh);
+    run = 0;
+    for (int i = 0; i < 6; i++) { /* the links seen from the side: a toothed rim round the wheels */
+        const f32 *a = pr[i], *b = pr[(i + 1) % 6], mx = 0, my = 1.0f;
+        f32 l = sqrtf((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])), k = 0.9f;
+        Vec3 ia = v3(mx + (a[0] - mx) * k, my + (a[1] - my) * 0.7f, z), ib = v3(mx + (b[0] - mx) * k, my + (b[1] - my) * 0.7f, z);
+        const f32 t[8] = {run, 1, run + l / 1.6f, 1, run + l / 1.6f, 0, run, 0};
+        u32 c = shade(0xffffff, 0.95f, 255), cc[4] = {c, c, c, c};
+        Vec3 q[4] = {v3(a[0], a[1], z), v3(b[0], b[1], z), ib, ia};
+        mb_quad4(mb, q, t, cc);
+        run = fmodf(run + l / 1.6f, 1.0f);
+    }
+    mb_texture(mb, 0);
+    z += side * 0.03f;
     for (int k = 0; k < 5; k++) {
-        tank_disc(mb, v3(-4.5f + 2.2f * (f32)k, 0.98f, z), 0.86f, side, TANK_OLIVE);
+        tank_disc(mb, v3(-4.5f + 2.2f * (f32)k, 0.98f, z), 0.86f, side, 0x5C6B36);
         tank_disc(mb, v3(-4.5f + 2.2f * (f32)k, 0.98f, z + side * 0.05f), 0.34f, side, 0x9a9a92);
     }
 }
@@ -790,18 +824,25 @@ int carbuild_make_tank(void) {
     MeshBuilder mb;
     if (!mb_begin(&mb, &pa, 12.0f)) return -1;
     g_army = 1;
-    tank_hull(&mb);
+    tank_bricks(&mb, k_hull, 5); /* (the belly, plain) */
+    g_camo = art_tex(ART_CAMO);
+    tank_bricks(&mb, k_hull + 5, (int)(sizeof k_hull / sizeof *k_hull) - 5);
+    g_camo = 0;
     mb_texture(&mb, 0);
     tank_track(&mb, 2.0f, 3.9f), tank_track(&mb, -3.9f, -2.0f);
+    for (int s = -1; s <= 1; s += 2) mb_box(&mb, v3(5.0f, 2.3f, s * 3.0f - 0.35f), v3(5.75f, 2.95f, s * 3.0f + 0.35f), 0xF2E6A0); /* the lamps */
     g_army = 0;
     Model *hull = mb_finish(&mb, "tank"), *tur = NULL;
     if (mb_begin(&mb, &pa, 12.0f)) {
         g_army = 1;
-        tank_turret(&mb);
+        g_camo = art_tex(ART_CAMO);
+        tank_bricks(&mb, k_turret, (int)(sizeof k_turret / sizeof *k_turret) - 1);
+        g_camo = 0;
+        tank_bricks(&mb, k_turret + (int)(sizeof k_turret / sizeof *k_turret) - 1, 1); /* (the aerial) */
         g_army = 0;
         mb_texture(&mb, 0);
-        tank_barrel(&mb, 1.6f, 7.6f, 0.75f, 0.34f, TANK_OLIVE);
-        tank_barrel(&mb, 7.4f, 8.6f, 0.75f, 0.5f, TANK_DARK);
+        tank_barrel(&mb, 1.6f, 7.6f, 0.75f, 0.34f, 0x56643A);
+        tank_barrel(&mb, 7.4f, 8.6f, 0.75f, 0.5f, 0x3E4434);
         tur = mb_finish(&mb, "tank turret");
     }
     int vis = hull && tur ? carvis_custom_named(CARVIS_TANK_SLOT, hull, &pa, "tk", 0.6f, 0.8f, 5.0f) : -1;
@@ -886,7 +927,7 @@ static struct {
     f32 spin, view, rep_t, last_lx, last_ly, flash;
     Arena pa, ta, ga; /* the preview car, the little bricks, the ghost brick */
     u8 *pmem, *tmem, *gmem;
-    Model *car, *ghost;
+    Model *car, *glass, *ghost;
     int dirty, gkey, piece;
     struct { int p, c; Model *m; } th[NTHUMB];
     int nth;
@@ -958,6 +999,7 @@ void carbuild_close(void) {
     if (!M.open) return;
     M.open = 0;
     if (M.car) r_model_release(M.car), M.car = NULL;
+    if (M.glass) r_model_release(M.glass), M.glass = NULL;
     if (M.ghost) r_model_release(M.ghost), M.ghost = NULL;
     release_thumbs();
 }
@@ -1159,9 +1201,11 @@ int carbuild_update(const Input *in, f32 dt) {
     if (M.dirty) { /* the preview car built again (here, not mid-drawing) */
         settle(&M.d, &M.g);
         if (M.car) r_model_release(M.car);
+        if (M.glass) r_model_release(M.glass);
         r_gpu_wait(); /* (19-12 (3): the 3DS GPU may still be drawing the old model from this arena) */
         arena_reset_to(&M.pa, 0);
-        M.car = build_car(&M.pa, &M.d, "builder preview");
+        M.car = build_car(&M.pa, &M.d, "builder preview", NULL);
+        M.glass = build_glass(&M.pa, &M.d);
         if (plat_getenv("BRW_LOGCHAS")) { /* test: every chassis' size, and the save text round trip */
             for (int c = 0; c < L.nchs; c++) {
                 CbDesign t = M.d, u;
@@ -1264,7 +1308,7 @@ void carbuild_draw3d(Vec3 eye, Vec3 fwd, f32 fovy, f32 aspect, f32 dt) {
     if (!M.open) return;
     const CarVis *cr = carvis_get(carvis_find(carvis_custom_base())), *drv = carvis_get(carvis_find("cr"));
     static CarVis pv; /* 22-12: the standard car with the chosen wheels (the body sits higher on bigger ones) */
-    if (cr) pv = *cr, carvis_wheels_onto(&pv, M.d.wheel), cr = &pv;
+    if (cr) pv = *cr, carvis_wheels_onto(&pv, M.d.wheel), pv.glass = M.glass, cr = &pv;
     Vec3 fw = v3_norm(fwd), R = v3_norm(v3_cross(fw, v3(0, 1, 0))), U = v3_cross(R, fw);
     f32 th = tanf(fovy * 0.5f);
     r_fog(0);

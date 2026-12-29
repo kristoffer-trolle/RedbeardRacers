@@ -7,6 +7,7 @@
 #include "../asset/skeleton.h"
 
 #define MAX_CARVIS 24
+#define CARVIS_LAMPS 4
 
 typedef struct {
     char prefix[8];
@@ -25,6 +26,8 @@ typedef struct {
     Mat4 pre; int has_pre; /* round 55: the body drawn through this first (a ripped prop made a car: turned, scaled, on the ground) */
     Vec3 saw_c; f32 saw_r; /* a chainsaw in front (sawcar.c): the blade's middle in car space, its radius (0: none) */
     Model *turret; Vec3 turret_at; /* the tank: turns on the body (carvis_turret); its driver is inside, not drawn */
+    Model *glass;         /* 29-12: its windscreen, drawn see-through after everything else */
+    Vec3 lamp[CARVIS_LAMPS]; int nlamp; /* its blue lamps (on the body: carvis_body_xf) */
     f32 k_speed, k_accel, k_hp; /* how it drives: x the standard top speed / acceleration / car health (carvis.c k_class) */
     Arena *own; /* round 70: a built car's own arena (its paint / flash / burnt copies go there, freed with it); NULL = the main one */
 } CarVis;
@@ -68,6 +71,10 @@ void carvis_draw(const CarVis *cv, const Mat4 *world, int draw_driver);
 void carvis_spin(f32 angle);
 void carvis_turret(f32 yaw); /* the same for the tank's turret (against the body) */
 void carvis_custom_turret(int slot, Model *turret, Vec3 at); /* no wheels of its own: the tracks are in the body */
+void carvis_custom_glass(int slot, Model *glass, const Vec3 *lamp, int nlamp);
+/* between these the windscreens are kept back and then drawn last (the figures behind them show through); else at once */
+void carvis_glass_begin(void);
+void carvis_glass_draw(void);
 /* the car of cv with the driver of drv in its seat (Redbeard in a hijacked car) */
 void carvis_draw_as(const CarVis *cv, const CarVis *drv, const Mat4 *world);
 /* everything: body (NULL = its own; a paint copy), driver drv (NULL = none) drawn as drv_model (NULL = its own) */

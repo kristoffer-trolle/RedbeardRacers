@@ -70,7 +70,7 @@ static void paint_sign_gen(void) {
     mb_box(&mb, v3(px - 1.8f, py + 2.6f, pz - 0.6f), v3(px + 1.8f, py + 5.4f, pz + 0.6f), 0x303036);           /* the monitor */
     mb_quad(&mb, v3(px + 1.5f, py + 2.9f, pz - 0.62f), v3(px + 1.5f, py + 5.1f, pz - 0.62f), v3(px - 1.5f, py + 5.1f, pz - 0.62f),
             v3(px - 1.5f, py + 2.9f, pz - 0.62f), 0x3aa0f0, 1.0f);                                             /* the screen (blue) */
-    static const u32 k_dab[4] = {0xC91A09, 0xF2CD37, 0x2A8A3A, 0x1E50B8}; /* colour dabs on it: a painting program */
+    static const u32 k_dab[4] = {0xA8261C, 0xD9A52B, 0x2A8A3A, 0x24508C}; /* colour dabs on it: a painting program */
     for (int k = 0; k < 4; k++)
         mb_quad(&mb, v3(px + 1.2f - k * 0.7f, py + 3.2f, pz - 0.64f), v3(px + 1.2f - k * 0.7f, py + 3.7f, pz - 0.64f),
                 v3(px + 0.75f - k * 0.7f, py + 3.7f, pz - 0.64f), v3(px + 0.75f - k * 0.7f, py + 3.2f, pz - 0.64f), k_dab[k], 1.0f);

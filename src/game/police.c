@@ -67,7 +67,7 @@ static Model *make_police_car(Arena *a) { /* white body, black doors with POLICE
     for (int s = -1; s <= 1; s += 2) {
         mb_box(&mb, v3(-1.8f, 1.4f, s * 2.2f - (s > 0 ? 0 : 0.08f)), v3(1.8f, 2.6f, s * 2.2f + (s > 0 ? 0.08f : 0)), 0x1b1b1b); /* door */
         /* white letters, read from outside (21-12: in the chosen language - block_text) */
-        block_text(&mb, "POLICE", v3(0, 1.7f + 2.5f * 0.13f, s * 2.27f), v3((f32)s, 0, 0), v3(0, 0, (f32)s), 0.13f, 0.04f, 3.4f, 0xF4F4F4);
+        block_text(&mb, "POLICE", v3(0, 1.7f + 2.5f * 0.13f, s * 2.27f), v3((f32)s, 0, 0), v3(0, 0, (f32)s), 0.13f, 0.02f, 3.4f, 0xE8E6DC);
     }
     mb_box(&mb, v3(0.7f, 2.7f, -2.0f), v3(1.0f, 4.1f, 2.0f), 0x9ec4f0);            /* windscreen */
     mb_box(&mb, v3(-2.6f, 2.7f, -2.1f), v3(-2.3f, 4.1f, 2.1f), 0xF4F4F4);          /* roll bar */
@@ -305,12 +305,20 @@ int police_update(Play *p, f32 dt) {
     return blown;
 }
 
-void blue_lamps(const Mat4 *body, int amb, f32 t) {
+void blue_lamps(const CarVis *cv, const Mat4 *car, f32 t) {
+    if (!cv || !cv->nlamp) return;
     f32 c = fmodf(t * 1.6f, 1.0f), h = fmodf(c * 6.0f, 1.0f); /* two quick flashes on one side, then two on the other */
-    int k = c < 0.5f;
     if (fmodf(c, 0.5f) > 0.36f || h > 0.62f) return;
-    f32 s = k ? 1.6f : -1.6f;
-    atmos_glow_blue(m4_point(body, amb ? v3(0.9f, 7.4f, s) : v3(-1.75f, 6.05f, s)), 4.2f);
+    Mat4 body = carvis_body_xf(cv, car);
+    for (int i = c < 0.5f ? 0 : 1; i < cv->nlamp; i += 2) atmos_glow_blue(m4_point(&body, cv->lamp[i]), 3.6f);
+}
+void police_lamps(const Play *p) {
+    const CarVis *cv = g_polvis >= 0 ? carvis_get(g_polvis) : NULL;
+    for (int k = 0; k < NPOL && g_wanted && cv; k++) {
+        if (!P[k].active) continue;
+        Mat4 m = car_matrix(&P[k].car);
+        blue_lamps(cv, &m, (f32)p->now + k * 0.3f);
+    }
 }
 void police_draw(const Play *p) {
     double now = p->now;
@@ -322,8 +330,6 @@ void police_draw(const Play *p) {
             carvis_spin(P[k].roll);
             carvis_draw_ex(cv, NULL, NULL, NULL, &m);
             carvis_spin(0);
-            Mat4 bm = carvis_body_xf(cv, &m);
-            blue_lamps(&bm, 0, (f32)now + k * 0.3f);
         } else {
             r_draw_model(g_polcar, &m);
             if (fmodf((f32)now * 4.0f + k, 1.0f) < 0.5f) { /* the blue light flashes */

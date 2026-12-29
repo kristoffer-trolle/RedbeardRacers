@@ -15,7 +15,7 @@ static void kg_duplo(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 w, f32 d, u32 c) 
 
 static void kindergarten(MeshBuilder *mb) {
     const f32 X = 16, Z = 10, H = 9, T = 0.8f, G0 = 0.25f, G1 = 7.0f;
-    const u32 RED = 0xC91A09, BLUE = 0x0055BF, YEL = 0xF2CD37, GRN = 0x237841, WHITE = 0xF4F4F4;
+    const u32 RED = 0xA8261C, BLUE = 0x24508C, YEL = 0xD9A52B, GRN = 0x2C6238, WHITE = 0xE8E6DC;
     f32 by = g_by;
     /* the walls (the front: only a low white band and the band over the glass; the glass is one plain collision wall) */
     solid(mb, v3(0, 0, 0), t_stone, v3(-X, by, Z - T), v3(X, by + H, Z), YEL, 6.0f);

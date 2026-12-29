@@ -14,10 +14,28 @@
 static Model *g_closed, *g_open;
 static int g_kind, g_idx; /* the safe whose sum is up */
 
+/* a round disc on the front face (x0 .. x1), n sides */
+static void disc(MeshBuilder *mb, f32 x0, f32 x1, f32 y, f32 z, f32 r, int n, u32 rgb) {
+    for (int k = 0; k < n; k++) {
+        f32 a = 6.2831853f * (f32)k / (f32)n, b = 6.2831853f * (f32)(k + 1) / (f32)n;
+        Vec3 p = v3(x1, y + r * sinf(a), z + r * cosf(a)), q = v3(x1, y + r * sinf(b), z + r * cosf(b)), m = v3(x1, y, z);
+        const Vec3 t[3] = {m, q, p};
+        const f32 uv[6] = {0};
+        const u32 c[3] = {rgb, rgb, rgb};
+        mb_tri(mb, t, uv, c);
+        mb_quad(mb, p, q, v3(x0, q.y, q.z), v3(x0, p.y, p.z), rgb, 0.75f);
+    }
+}
+static void handle(MeshBuilder *mb, f32 x, f32 y, f32 z) { /* a wheel with four spokes */
+    mb_box(mb, v3(x, y - 0.42f, z - 0.05f), v3(x + 0.1f, y + 0.42f, z + 0.05f), 0xC0C2C0);
+    mb_box(mb, v3(x, y - 0.05f, z - 0.42f), v3(x + 0.1f, y + 0.05f, z + 0.42f), 0xC0C2C0);
+    disc(mb, x, x + 0.16f, y, z, 0.15f, 6, 0xD9A52B);
+}
+
 static void body(MeshBuilder *mb) { /* (front = +x: yaw_matrix turns +x to the heading) */
-    mb_box(mb, v3(-1.0f, 0.18f, -1.1f), v3(1.0f, 2.6f, 1.1f), 0x5a6068);   /* the steel box */
+    mb_box(mb, v3(-1.0f, 0.18f, -1.1f), v3(1.0f, 2.6f, 1.1f), 0x4C5450);   /* the steel box */
     mb_box(mb, v3(-1.05f, 2.45f, -1.15f), v3(1.05f, 2.62f, 1.15f), 0x41464d); /* its lid edge */
-    mb_box(mb, v3(-1.04f, 2.3f, -1.14f), v3(1.04f, 2.38f, 1.14f), 0xF2CD37); /* a gold band */
+    mb_box(mb, v3(-1.04f, 2.3f, -1.14f), v3(1.04f, 2.38f, 1.14f), 0xD9A52B); /* a gold band */
     for (int k = 0; k < 4; k++) /* little feet */
         mb_box(mb, v3((k & 1) ? 0.6f : -0.9f, 0.0f, (k & 2) ? 0.7f : -1.0f), v3((k & 1) ? 0.9f : -0.6f, 0.2f, (k & 2) ? 1.0f : -0.7f), 0x26292d);
 }
@@ -27,8 +45,8 @@ void safe_init(Arena *a) {
     if (mb_begin(&mb, a, 3.0f)) { /* closed: the door, a gold dial, a silver handle, the hinges */
         body(&mb);
         mb_box(&mb, v3(1.0f, 0.4f, -0.9f), v3(1.14f, 2.2f, 0.9f), 0x7a8189);
-        mb_box(&mb, v3(1.14f, 1.15f, -0.32f), v3(1.24f, 1.75f, 0.28f), 0xF2CD37);
-        mb_box(&mb, v3(1.24f, 1.38f, -0.1f), v3(1.34f, 1.52f, 0.06f), 0x8a6a10);
+        disc(&mb, 1.14f, 1.2f, 1.3f, -0.1f, 0.62f, 10, 0x5C6468);
+        handle(&mb, 1.2f, 1.3f, -0.1f);
         mb_box(&mb, v3(1.14f, 0.85f, 0.45f), v3(1.32f, 1.05f, 0.75f), 0xd0d4d8);
         mb_box(&mb, v3(1.0f, 0.6f, -1.0f), v3(1.12f, 0.85f, -0.88f), 0x26292d);
         mb_box(&mb, v3(1.0f, 1.75f, -1.0f), v3(1.12f, 2.0f, -0.88f), 0x26292d);
@@ -38,7 +56,7 @@ void safe_init(Arena *a) {
         body(&mb);
         mb_box(&mb, v3(0.99f, 0.4f, -0.9f), v3(1.01f, 2.2f, 0.9f), 0x121212);
         mb_box(&mb, v3(1.0f, 0.4f, -1.06f), v3(2.8f, 2.2f, -0.92f), 0x7a8189);
-        mb_box(&mb, v3(2.2f, 1.15f, -1.16f), v3(2.8f, 1.75f, -1.06f), 0xF2CD37);
+        mb_box(&mb, v3(2.2f, 1.15f, -1.16f), v3(2.8f, 1.75f, -1.06f), 0xD9A52B);
         g_open = mb_finish(&mb, "safe open");
     }
 }
