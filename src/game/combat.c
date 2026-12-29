@@ -712,16 +712,18 @@ static const WeaponDef k_wpn[WPN_COUNT] = {
     [WPN_PICK] = {"[BUILD] PICKAXE", "[BUILD] PICKAXE", "", 1, 0.3f, 0}, /* 21-12: the mine's (a few quick blows: a block gone) */
     [WPN_SAW] = {"[SAW] CHAINSAW", "[SAW] CHAINSAW", "[SAW][OK] ICE PLANET CHAINSAW!", 2, 0.42f, 0}, /* (round 55h: melee, long reach, one cut kills) */
 };
-#define PISTOL_SHOTS 4 /* per pistol / box bought or picked up (4 until round 41, then 2, round 55f: 4 again) */
-#define SLIME_SHOTS 5 /* the slime pistol: picked up or bought (10 until round 36) */
+#define PISTOL_SHOTS 4 /* per pistol / box picked up (4 until round 41, then 2, round 55f: 4 again) */
+#define SLIME_SHOTS 5 /* the slime pistol: picked up (10 until round 36) */
 #define FLAME_AMMO 25 /* the flamethrower: 5 used a second while the fire comes out (5 s of fire; round 52: 50 -> 25) */
-static const short k_wpn_buy[WPN_COUNT] = {[WPN_PISTOL] = PISTOL_SHOTS, [WPN_BOW] = 8, [WPN_MINIGUN] = 50, [WPN_KNIFE] = 1, [WPN_BAZOOKA] = 10, /* bought: so many shots */
+static const short k_wpn_buy[WPN_COUNT] = {[WPN_PISTOL] = 15, [WPN_BOW] = 25, [WPN_MINIGUN] = 50, [WPN_KNIFE] = 1, [WPN_BAZOOKA] = 20, /* bought: so many shots */
+                                           [WPN_LASER] = 15, [WPN_MUSKET] = 8, [WPN_SLIME] = 15, [WPN_FREEZE] = 20, [WPN_FLAME] = 50, [WPN_SAW] = 1};
+static const short k_wpn_drop[WPN_COUNT] = {[WPN_PISTOL] = PISTOL_SHOTS, [WPN_BOW] = 8, [WPN_MINIGUN] = 50, [WPN_KNIFE] = 1, [WPN_BAZOOKA] = 10, /* dropped by somebody who bought it */
                                            [WPN_LASER] = 20, [WPN_MUSKET] = 3, [WPN_SLIME] = SLIME_SHOTS, [WPN_FREEZE] = 10, [WPN_FLAME] = FLAME_AMMO, [WPN_SAW] = 1};
-void combat_drop_bought(Combat *c, Vec3 p, int armed) { /* somebody's shop-bought gun (Ped.armed), with the shots it is sold with */
+void combat_drop_bought(Combat *c, Vec3 p, int armed) { /* somebody's shop-bought gun (Ped.armed), with the shots of k_wpn_drop */
     static const u8 of[12] = {0, WPN_PISTOL, WPN_BOW, WPN_KNIFE, WPN_LASER, WPN_MINIGUN, WPN_SAW, WPN_BAZOOKA, WPN_FLAME, WPN_MUSKET, WPN_SLIME, WPN_FREEZE};
     if (armed < 1 || armed > 11) return;
-    combat_drop_weapon(c, p, of[armed], k_wpn_buy[of[armed]]);
-    if (TESTENV("BRW_LOGSHOP")) LOG("shopping: dropped %s + %d", k_wpn[of[armed]].name, k_wpn_buy[of[armed]]);
+    combat_drop_weapon(c, p, of[armed], k_wpn_drop[of[armed]]);
+    if (TESTENV("BRW_LOGSHOP")) LOG("shopping: dropped %s + %d", k_wpn[of[armed]].name, k_wpn_drop[of[armed]]);
 }
 
 /* melee weapons: the fist, the sword, the chainsaw - how far they reach */

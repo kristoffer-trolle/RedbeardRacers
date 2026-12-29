@@ -12,7 +12,8 @@
 #include <stdio.h>
 #include <string.h>
 
-/* the colours (index = the hex digit in the save file): white first - the empty canvas */
+/* the colours (index = the hex digit in the save file): white first - the board's empty canvas; a car's own paint starts all black */
+#define EMPTY(pic) ((pic) ? 1 : 0)
 static const u32 k_pal[16] = {0xF4F4F4, 0x1B1B1B, 0xC91A09, 0x6B3A1E, 0xF2CD37, 0xF07818, 0x2A8A3A, 0x8CD050,
                               0x1E50B8, 0x6CB4F0, 0x8A40C0, 0xF080B8, 0x9AA0A6, 0x50545C, 0xE8C8A0, 0x7A1010};
 /* 19-12 (3: the player was painting and suddenly it was gone): no ANNULLER - every way out keeps the picture */
@@ -81,6 +82,7 @@ int paintsign_near(const World *w, Vec3 p) {
 }
 static void open_pic(int who) {
     P.who = who;
+    if (P.col == EMPTY(who)) P.col = !P.col; /* (a brush that shows on the empty canvas) */
     memcpy(E, C, sizeof E);
     P.open = 1, P.ev = 0, P.painting = 0, P.move_t = 0;
     P.fx = 0.55f, P.fy = 0.45f;
@@ -88,7 +90,7 @@ static void open_pic(int who) {
 void paintsign_open(void) { open_pic(0); }
 void paintsign_open_car(int slot, int fresh) {
     if (slot < 0 || slot >= CAR_ART_N) return;
-    if (fresh) memset(g_pic[1 + slot], 0, sizeof g_pic[0]);
+    if (fresh) memset(g_pic[1 + slot], EMPTY(1 + slot), sizeof g_pic[0]);
     open_pic(1 + slot);
 }
 int paintsign_car(void) { return P.who - 1; }
@@ -206,7 +208,7 @@ void paintsign_hud(int sw, int sh, f32 sc) {
         int cx = (int)((px - L.canvas.x) / L.cell), cy = (int)((py - L.canvas.y) / L.cell), r = P.thick ? 2 : 0;
         Rect b = {L.canvas.x + (cx - r) * L.cell, L.canvas.y + (cy - r) * L.cell, (2 * r + 1) * L.cell, (2 * r + 1) * L.cell};
         r_quad2d(b.x, b.y, b.w, b.h, 0, 0, 0, 0, 0, (k_pal[P.col] << 8) | 0xa0);
-        frame2d(b, MAX(1.0f, sc), P.col == 1 ? 0xffffffff : 0x000000ff);
+        frame2d(b, MAX(1.0f, sc), P.who || P.col == 1 ? 0xffffffff : 0x000000ff); /* (seen on the black canvas too) */
     }
     f32 ip = 2.2f * sc;
     r_quad2d(px - ip, py - ip, 2 * ip, 2 * ip, 0, 0, 0, 0, 0, 0x000000ff); /* a dot where it is ... */
@@ -259,7 +261,7 @@ void paintsign_set_row(int pic, int r, const char *hex) {
 int paintsign_blank(int pic) {
     for (int y = 0; y < PS_CH; y++)
         for (int x = 0; x < PS_CW; x++)
-            if (g_pic[pic][y][x]) return 0;
+            if (g_pic[pic][y][x] != EMPTY(pic)) return 0;
     return 1;
 }
 

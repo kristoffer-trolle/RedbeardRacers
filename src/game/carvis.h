@@ -23,6 +23,7 @@ typedef struct {
     Model *roller; Vec3 roller_c[4]; int nroller; /* round 55d: rollers instead of wheels (the ice buggy): one model, axle = z, drawn at
                                                   * each centre (car space) and turned by carvis_spin */
     Mat4 pre; int has_pre; /* round 55: the body drawn through this first (a ripped prop made a car: turned, scaled, on the ground) */
+    Vec3 saw_c; f32 saw_r; /* a chainsaw in front (sawcar.c): the blade's middle in car space, its radius (0: none) */
     Model *turret; Vec3 turret_at; /* the tank: turns on the body (carvis_turret); its driver is inside, not drawn */
     f32 k_speed, k_accel, k_hp; /* how it drives: x the standard top speed / acceleration / car health (carvis.c k_class) */
     Arena *own; /* round 70: a built car's own arena (its paint / flash / burnt copies go there, freed with it); NULL = the main one */

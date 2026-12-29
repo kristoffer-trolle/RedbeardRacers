@@ -224,6 +224,20 @@ static void add_ice_buggy(Arena *a, const char *root) {
     Mat4 rs = {{F[0] * s, U[0] * s, S[0] * s, 0, F[1] * s, U[1] * s, S[1] * s, 0, F[2] * s, U[2] * s, S[2] * s, 0,
                 -cx * s, -lo.y * s, -cz * s, 1}}; /* (column-major: column j = (F[j], U[j], S[j])) */
     cv->pre = rs, cv->has_pre = 1;
+    { /* where the blade is (sawcar.c) */
+        Vec3 a0 = v3(1e9f, 1e9f, 1e9f), a1 = v3(-1e9f, -1e9f, -1e9f);
+        for (int p = 0; p < m->h->nparts; p++) {
+            const BrmPart *pt = &m->parts[p];
+            if (!strstr(m->mats[pt->mat].tex, "ippsaw")) continue;
+            for (u32 i = pt->first; i < pt->first + pt->count; i++) {
+                const BrmVert *vv = &m->verts[m->idx[i]];
+                Vec3 q = m4_point(&rs, v3(vv->pos[0] * ps, vv->pos[1] * ps, vv->pos[2] * ps));
+                a0 = v3(MIN(a0.x, q.x), MIN(a0.y, q.y), MIN(a0.z, q.z)), a1 = v3(MAX(a1.x, q.x), MAX(a1.y, q.y), MAX(a1.z, q.z));
+            }
+        }
+        if (a0.x < a1.x) cv->saw_c = v3_scale(v3_add(a0, a1), 0.5f), cv->saw_r = 0.5f * MAX(a1.x - a0.x, a1.y - a0.y);
+        LOG("carvis: ice buggy's saw at %.1f %.1f %.1f, size %.1f %.1f %.1f", cv->saw_c.x, cv->saw_c.y, cv->saw_c.z, a1.x - a0.x, a1.y - a0.y, a1.z - a0.z);
+    }
     cv->body = m;
     { /* round 55d: the prop was only modelled from the track's side - the body drawn from both sides (the blue panel behind
        * the seat was missing from behind), and the four rollers (half their mantles were missing, and they could not turn)

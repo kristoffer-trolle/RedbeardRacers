@@ -78,6 +78,7 @@
 #include "statue.h"
 #include "weather.h"
 #include "governor.h"
+#include "sawcar.h"
 #include "mutant.h"
 #include "brine.h"
 #include "tornado.h"
@@ -2969,6 +2970,13 @@ int drive_run(GameCtx *g) {
             else if (mine_car == 1 && !cmb.in_menu && ((in.pressed & BTN_TAUNT) || (free_fire && (in.pressed & BTN_FIRE)) || (TESTENV("BRW_GOV_MINES") && frame_no % 60 == 30)) && governor_own_mine(&ctx) && X.confirm)
                 snd_play(X.confirm, 0.6f, 0.5f, 0, 0);
         }
+        { /* the Ice Planet buggy: its chainsaw */
+            static int was;
+            int saw = G.in_car && !G.heli && sawcar_is(G.vis), free_fire = plat_ctrl() == CTRL_KEYBOARD || plat_ctrl() == CTRL_NUNCHUK || plat_ctrl() == CTRL_REMOTE;
+            if (saw && !was) cmb.msg_t = 4.0f, key_text(cmb.msg, sizeof cmb.msg, free_fire ? "[SAW][CAR] HOLD {FIRE}: THE CHAINSAW" : "[SAW][CAR] HOLD {TAUNT}: THE CHAINSAW");
+            was = saw;
+            sawcar_update(&ctx, !cmb.in_menu && ((in.held & BTN_TAUNT) || (free_fire && (in.held & BTN_FIRE)) || (TESTENV("BRW_SAWCAR") && frame_no > 100)), wdt);
+        }
         if (G.pulled_out) { /* 14-12: an officer dragged him out of his car (it stays parked there) */
             G.pulled_out = 0;
             if (G.in_car && !G.heli) {
@@ -3119,7 +3127,7 @@ int drive_run(GameCtx *g) {
                 f32 dl = v3_len(d);
                 if (dl < 12.0f && dl > 0.5f) {
                     if (G.in_car) { /* the giant car shrugs off the blasts it causes */
-                        if (cmb.power != PU_GIANT) {
+                        if (cmb.power != PU_GIANT && !sawcar_shield()) {
                             cmb.car_hp -= 6.0f;
                             cmb.car_hurt_t = 0.3f;
                         }
@@ -4175,6 +4183,14 @@ int drive_run(GameCtx *g) {
         if (G.in_car && !G.heli && governor_is_car(G.vis)) governor_car_glow(G.car.pos, (f32)ctx.now, governor_is_car(G.vis) == 2);
         for (int k = 0; k < G.nparked; k++)
             if (!G.parked[k].heli && !G.parked[k].burning && governor_is_car(G.parked[k].vis) && v3_dist_xz(G.parked[k].pos, eye) < 280.0f) governor_car_glow(G.parked[k].pos, (f32)ctx.now, governor_is_car(G.parked[k].vis) == 2);
+        { /* the Ice Planet buggies' glowing saws: his, the parked ones, the traffic's */
+            f32 t = (f32)ctx.now;
+            if (G.in_car && !G.heli && sawcar_is(G.vis)) { Mat4 m = car_matrix(&G.car); sawcar_glow(&m, G.vis, 1, eye, t); }
+            for (int k = 0; k < G.nparked; k++)
+                if (!G.parked[k].heli && !G.parked[k].burning && sawcar_is(G.parked[k].vis)) { Mat4 m = yaw_matrix(G.parked[k].pos, G.parked[k].yaw); sawcar_glow(&m, G.parked[k].vis, 0, eye, t); }
+            for (int k = 0; k < traffic.n; k++)
+                if (traffic.cars[k].active && sawcar_is(traffic.cars[k].model)) { Mat4 m = traffic_matrix(&traffic.cars[k]); sawcar_glow(&m, traffic.cars[k].model, 0, eye, t); }
+        }
         if (G.burn_t > 0) { /* the burning car */
             Vec3 fp = G.car.pos;
             for (int i = 0; i < G.nparked; i++) if (G.parked[i].burning) fp = G.parked[i].pos;
