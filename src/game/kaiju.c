@@ -36,8 +36,10 @@ static const f32 k_act_t[NACTS] = {0, 2.8f, 4.0f, 2.6f, 4.4f, 2.8f, 2.0f, 2.2f};
 #define LOD_FAR 330.0f   /* one stiff, simple shape */
 #ifdef __3DS__
 #define LEVELS 1         /* moving models: 1 the middle one, 2 the one with teeth and scales too (memory) */
+#define SIDES(d) 5
 #else
 #define LEVELS 2
+#define SIDES(d) ((d) ? 5 + (d) * 2 : 5)
 #endif
 
 enum { P_BODY, P_HEAD, P_JAW, P_ARM_L, P_ARM_R, P_LEG, P_TAIL0, P_TAIL1, P_TAIL2, NPARTS };
@@ -71,7 +73,7 @@ static void plate(MeshBuilder *mb, Vec3 o, f32 x, f32 y, f32 z, f32 s, f32 lean)
     sh_prof(mb, (const f32(*)[2])q, 4, o.z + z - s * 0.13f, o.z + z + s * 0.13f, RED, 0);
 }
 static void body(MeshBuilder *mb, Vec3 o, int d) {
-    int n = d ? 6 + d * 2 : 5;
+    int n = d ? SIDES(d) + 1 : 5;
     static const f32 c[6][3] = {{-2.0f, -3.5f, 5.4f}, {-0.6f, 1.0f, 7.4f}, {1.2f, 6.5f, 7.2f}, {3.0f, 12.5f, 6.0f}, {5.2f, 17.0f, 4.3f}, {7.6f, 21.5f, 3.4f}};
     for (int i = 0; i < 5; i++) {
         if (!d && i == 1) continue;
@@ -99,7 +101,7 @@ static void body(MeshBuilder *mb, Vec3 o, int d) {
     }
 }
 static void head(MeshBuilder *mb, Vec3 o, int d) {
-    int n = d ? 5 + d * 2 : 5;
+    int n = SIDES(d);
     sh_rod(mb, at3(o, -1.6f, 1.0f, 0), at3(o, 4.4f, 2.6f, 0), 3.4f, 3.3f, n, GREEN, 1);
     sh_rod(mb, at3(o, 3.6f, 2.0f, 0), at3(o, 10.4f, 1.5f, 0), 3.0f, 2.1f, n, GREEN, 0);
     for (int s = -1; s <= 1; s += 2) {
@@ -114,14 +116,14 @@ static void head(MeshBuilder *mb, Vec3 o, int d) {
     if (d > 1) for (int k = 0; k < 3; k++) sh_turn(mb, at3(o, 7.0f + 1.5f * k, 4.05f - 0.42f * k, 0), 8, 0.5f, 0.5f, 0.6f, DARK, 1); /* studs down its nose */
 }
 static void jaw(MeshBuilder *mb, Vec3 o, int d) {
-    int n = d ? 5 + d * 2 : 5;
+    int n = SIDES(d);
     sh_rod(mb, at3(o, -1.0f, 0, 0), at3(o, 7.4f, -0.3f, 0), 2.3f, 1.6f, n, d ? SAND : GREEN, 1);
     if (d) sh_rod(mb, at3(o, 0.6f, 1.6f, 0), at3(o, 6.6f, 1.0f, 0), 1.2f, 0.8f, 5, 0xA8261C, 0); /* the tongue */
     if (d > 1) for (int s = -1; s <= 1; s += 2)
         for (int k = 0; k < 4; k++) sh_rod(mb, at3(o, 3.0f + 1.3f * k, 1.0f, s * (1.75f - 0.13f * k)), at3(o, 3.1f + 1.3f * k, 2.3f, s * (1.7f - 0.13f * k)), 0.36f, 0.04f, 4, BONE, 0);
 }
 static void arm(MeshBuilder *mb, Vec3 o, int d, f32 s) {
-    int n = d ? 4 + d * 2 : 4;
+    int n = SIDES(d) - 1;
     sh_rod(mb, o, at3(o, 2.4f, -4.8f, s * 1.0f), 2.1f, 1.6f, n, GREEN, 0);
     sh_rod(mb, at3(o, 2.2f, -4.8f, s * 1.0f), at3(o, 7.4f, -5.6f, s * 0.2f), 1.65f, 1.3f, n, d > 1 ? 0x376339 : GREEN, 1);
     if (d) for (int k = -1; k <= 1; k++) {
@@ -131,7 +133,7 @@ static void arm(MeshBuilder *mb, Vec3 o, int d, f32 s) {
     if (d > 1) for (int k = 0; k < 3; k++) sh_ball(mb, at3(o, 0.4f + k * 1.0f, -1.6f - k * 1.7f, s * (1.9f + 0.25f * k)), 0.65f, 0.6f, 5, DARK);
 }
 static void leg(MeshBuilder *mb, Vec3 o, int d) {
-    int n = d ? 5 + d * 2 : 5;
+    int n = SIDES(d);
     sh_rod(mb, o, at3(o, 2.4f, -7.6f, 0), 4.5f, 3.5f, n, GREEN, 0);
     if (d) sh_ball(mb, at3(o, 2.5f, -7.7f, 0), 3.6f, 3.3f, n, GREEN);
     sh_rod(mb, at3(o, 2.3f, -7.6f, 0), at3(o, -0.6f, -14.8f, 0), 3.4f, 2.8f, n, d > 1 ? 0x376339 : GREEN, 0);
@@ -144,7 +146,7 @@ static void leg(MeshBuilder *mb, Vec3 o, int d) {
 }
 static const f32 k_tail[4] = {5.6f, 3.9f, 2.4f, 0.35f}, k_tail_l = 8.5f;
 static void tail(MeshBuilder *mb, Vec3 o, int d, int k) {
-    sh_rod(mb, at3(o, 0.8f, 0, 0), at3(o, -k_tail_l, -1.2f, 0), k_tail[k], k_tail[k + 1], d ? 5 + d * 2 : 5, k & 1 && d > 1 ? 0x376339 : GREEN, 0);
+    sh_rod(mb, at3(o, 0.8f, 0, 0), at3(o, -k_tail_l, -1.2f, 0), k_tail[k], k_tail[k + 1], SIDES(d), k & 1 && d > 1 ? 0x376339 : GREEN, 0);
     if (!d) return;
     for (int i = 0; i < 2; i++) {
         f32 u = 0.2f + 0.5f * i, r = k_tail[k] + (k_tail[k + 1] - k_tail[k]) * u;
@@ -187,9 +189,13 @@ void kaiju_init(Arena *a, const char *root) {
     size_t was = a->used;
     for (int d = 1; d <= LEVELS; d++)
         for (int k = 0; k < NPARTS; k++) K.part[d - 1][k] = build(a, d, k);
+#ifndef __3DS__ /* (there the moving parts are used far away too) */
     K.far = build(a, 0, NPARTS);
+#endif
     K.roar[0] = snd_load(a, root, "sfx/kaiju_roar0.bra");
+#ifndef __3DS__ /* (there the other one again, higher) */
     K.roar[1] = snd_load(a, root, "sfx/kaiju_roar1.bra");
+#endif
     K.next = KAIJU_FIRST;
     K.ped = K.car = K.flying = K.lane = K.prev = -1;
     int tris[LEVELS] = {0};
@@ -362,7 +368,7 @@ static void thud(Play *p, Vec3 at, f32 k) { /* a heavy step: DONG */
 static void roar(Play *p, int k, f32 pitch) {
     f32 near = MAX(0.12f, dist_near(p, 480.0f));
     const Sound *s = K.roar[k] ? K.roar[k] : K.roar[0];
-    if (s) snd_play(s, 1.3f * near, pitch, play_pan_of(p, K.pos), 0);
+    if (s) snd_play(s, 1.3f * near, K.roar[k] ? pitch : pitch * 1.3f, play_pan_of(p, K.pos), 0);
 }
 static Vec3 hand(void) { return K.posed ? m4_point(&K.m[P_ARM_R], v3(9.0f, -7.5f, 0)) : v3_add(K.pos, v3(0, 24.0f * SC, 0)); }
 static Vec3 mouth(void) { return K.posed ? m4_point(&K.m[P_HEAD], v3(10.0f, -0.6f, 0)) : v3_add(K.pos, v3(0, 38.0f * SC, 0)); }
@@ -575,7 +581,7 @@ static void pose(void);
 void kaiju_update(Play *p, f32 dt) {
     const World *w = p->w;
     Combat *cb = p->cmb;
-    if (!w->hf[0].nx || !K.far) return;
+    if (!w->hf[0].nx || !K.part[0][P_BODY]) return;
     K.clock += dt;
     if (TESTENV("BRW_KAIJU") && K.next == KAIJU_FIRST) K.next = atof(TESTENV("BRW_KAIJU"));
     if (K.clock >= K.next) { /* (one that is still about: no new one) */
@@ -762,9 +768,9 @@ void kaiju_draw(const Play *p) {
     if (K.st == K_OFF || !K.posed || world_planet_hides(p->w, p->eye, K.pos)) return;
     f32 d = v3_dist_xz(K.pos, p->eye);
     if (d > 1000.0f) return;
-    if (d > LOD_FAR && K.st != K_DYING) {
+    if (K.far && d > LOD_FAR && K.st != K_DYING) {
         Mat4 m = stand(0, K.yaw);
-        if (K.far) r_draw_model(K.far, &m);
+        r_draw_model(K.far, &m);
         return;
     }
     int l = LEVELS > 1 && d < LOD_NEAR ? 1 : 0;
@@ -801,7 +807,7 @@ void kaiju_glow(const Play *p) {
 void kaiju_hud(const Play *p, int sw, int sh, f32 sc) {
     (void)sh;
     if (!awake() || v3_dist_xz(K.pos, p->me) > 170.0f) return;
-    f32 bw = MIN(sw * 0.4f, 200.0f * sc), bh = 6.0f * sc, x = (sw - bw) * 0.5f, y = 54.0f * sc, k = CLAMP((f32)K.hp / (f32)KAIJU_HP, 0.0f, 1.0f);
+    f32 bw = MIN(sw * 0.4f, 200.0f * sc), bh = 6.0f * sc, x = (sw - bw) * 0.5f, y = (p->cmb->msg_t > 0 ? 96.0f : 54.0f) * sc, k = CLAMP((f32)K.hp / (f32)KAIJU_HP, 0.0f, 1.0f);
     icon_text_draw("[DRAGON]", x - 14.0f * sc, y - 2.0f * sc, sc, 0xffffffff);
     r_quad2d(x - sc, y - sc, bw + 2 * sc, bh + 2 * sc, 0, 0, 0, 0, 0, 0x000000c0);
     r_quad2d(x, y, bw * k, bh, 0, 0, 0, 0, 0, K.hurt_t > 0 ? 0xffffffff : 0x4E9A4Aff);
