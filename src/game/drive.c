@@ -2324,10 +2324,17 @@ int drive_run(GameCtx *g) {
                 if (ml > 1.0f) { mx /= ml; mz /= ml; ml = 1.0f; }
                 Vec3 np = v3_add(G.hero.pos, v3(mx * sp * dt, 0, mz * sp * dt));
                 np.y = w->sea_level - 0.15f + 0.12f * sinf((f32)now * 3.0f);
-                f32 eth_; /* 17-12: never out past the sea's edge (where the world ends) */
-                int edge_ = !world_terrain(w, np.x, np.z, &eth_, NULL) || !world_terrain(w, np.x + mx * 30.0f, np.z + mz * 30.0f, &eth_, NULL);
-                if (!edge_ && world_raycast(w, v3_add(G.hero.pos, v3(0, 1.0f, 0)), v3_add(np, v3(0, 1.0f, 0))) >= 1.0f) G.hero.pos = np;
-                else G.hero.pos.y = np.y;
+                Vec3 at_ = G.hero.pos; /* 17-12: never out past the sea's edge (where the world ends); along it he glides, and back in he always may */
+                G.hero.pos.y = np.y;
+                for (int k = 0; k < 3; k++) { /* the way he wants, else only its x, else only its z */
+                    f32 dx = k == 2 ? 0 : mx, dz = k == 1 ? 0 : mz, eth_;
+                    Vec3 q = v3(at_.x + dx * sp * dt, np.y, at_.z + dz * sp * dt);
+                    if (dx * dx + dz * dz < 1e-4f) continue;
+                    int edge_ = !world_terrain(w, q.x, q.z, &eth_, NULL) || !world_terrain(w, q.x + dx * 30.0f, q.z + dz * 30.0f, &eth_, NULL);
+                    if (edge_ && world_sea_out(w, q) >= world_sea_out(w, at_)) continue;
+                    if (world_raycast(w, v3_add(at_, v3(0, 1.0f, 0)), v3_add(q, v3(0, 1.0f, 0))) >= 1.0f) { G.hero.pos = q; break; }
+                    if (!edge_) break; /* (a wall: stops, as before) */
+                }
                 if (ml > 0.1f) G.hero.yaw += wrapf(atan2f(-mz, mx) - G.hero.yaw) * CLAMP(6.0f * dt, 0, 1);
                 G.hero.vel = v3(0, 0, 0);
                 G.hero.speed = ml * sp;

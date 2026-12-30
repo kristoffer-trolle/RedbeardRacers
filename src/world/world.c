@@ -328,6 +328,18 @@ int world_terrain_ex(const World *w, f32 x, f32 z, f32 *h, Vec3 *n, int *roof) {
     return 1;
 }
 
+/* how far p is out past the edge of the sea (0: over the terrain) */
+f32 world_sea_out(const World *w, Vec3 p) {
+    f32 best = 1e9f;
+    for (int i = 0; i < 2; i++) {
+        const HeightField *f = &w->hf[i];
+        if (!f->nx) continue;
+        f32 dx = MAX(MAX(f->x0 - p.x, p.x - (f->x0 + (f->nx - 1) * f->cell)), 0.0f), dz = MAX(MAX(f->z0 - p.z, p.z - (f->z0 + (f->nz - 1) * f->cell)), 0.0f);
+        best = MIN(best, dx + dz);
+    }
+    return best;
+}
+
 int world_terrain(const World *w, f32 x, f32 z, f32 *h, Vec3 *n) { return world_terrain_ex(w, x, z, h, n, NULL); }
 
 int world_in_lava(const World *w, Vec3 p) {

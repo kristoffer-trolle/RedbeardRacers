@@ -331,6 +331,7 @@ void world_add_room(World *w, const Mat4 *xf, f32 hx, f32 hz, f32 y0, f32 y1, f3
 
 /* Terrain height at (x,z): 1 if inside a heightfield (writes *h and optionally the normal). */
 int world_terrain(const World *w, f32 x, f32 z, f32 *h, Vec3 *n);
+f32 world_sea_out(const World *w, Vec3 p); /* how far out past the edge of the sea; 0: over the terrain */
 int world_in_lava(const World *w, Vec3 p);
 int world_terrain_ex(const World *w, f32 x, f32 z, f32 *h, Vec3 *n, int *roof); /* roof: tunnel rock */
 f32 hf_get(const HeightField *f, f32 x, f32 z); /* bilinear, clamped to the patch */
