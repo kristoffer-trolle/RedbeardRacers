@@ -1,4 +1,4 @@
-/* GIGA GODZILLA REDBEARD - see giga.h */
+/* GIGA REDBEARD - see giga.h */
 #include "giga.h"
 #include "combat.h"
 #include "police.h"

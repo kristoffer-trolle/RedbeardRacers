@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "spaceship.h"
+#include "kaiju.h"
 #include "spacebase.h"
 #include "atmos.h"
 #include "builds.h"
@@ -277,6 +278,7 @@ static void bolts_update(Play *p, int fire, f32 dt) {
             Vec3 d = v3_sub(c, v3_add(old, v3_scale(seg, t)));
             if (v3_dot(d, d) < 3.6f * 3.6f) hit = 4, np = c;
         }
+        if (!hit && !g_sh.bolt[q].who && kaiju_inside(np, 1.0f)) hit = 5;
         g_sh.bolt[q].p = np;
         if (hit) {
             g_sh.bolt[q].t = 0;

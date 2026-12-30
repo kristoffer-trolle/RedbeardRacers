@@ -380,6 +380,7 @@ void peds_taunted(Peds *ps, Vec3 hero, f32 radius);
 int peds_near_post(const Peds *ps, const World *w, Vec3 p, int role, f32 range);
 /* grab: the nearest person in front of `at` within range (not his soldiers) is lifted up; -1 = nobody */
 int peds_grab(Peds *ps, Vec3 at, Vec3 fwd, f32 range);
+int peds_snatch(Peds *ps, int i);                /* somebody else than Redbeard lifts him up (peds_hold, peds_throw): 1 */
 void peds_hold(Peds *ps, int i, Vec3 p, f32 yaw); /* while held: where */
 int peds_blow(Peds *ps, int i, const World *w, Vec3 dir, f32 out, f32 up, f32 dt); /* the tornado: thrown away, never hurt (1); a boss is pushed back (2); 0: not him */
 void peds_throw(Peds *ps, int i, Vec3 vel);       /* let go: flies, bounces, hurts on the first hard knock */

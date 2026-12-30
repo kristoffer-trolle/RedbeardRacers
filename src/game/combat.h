@@ -40,6 +40,7 @@ typedef struct {
     f32 mf_tick;                           /* (standing in one: a burn every 0.5 s) */
     int flame_new;          /* a burst just went out: the game sets fire to parked vehicles / police cars on it (flame_a..b) */
     int rocket_new;         /* a rocket was just fired: the game flies it (rocket_a, rocket_dir) */
+    Vec3 big_at; f32 big_r; /* a giant to aim at (kaiju.c): the middle of its body and how wide it is; 0: none */
     Vec3 rocket_a, rocket_dir;
     int shop_kind;          /* 0: market seller, 1: shop (sells the minigun), 2: pirate merchant (soldiers), 3: smith, 4: Octan */
     int pu_have[12]; /* (>= PU_COUNT) */

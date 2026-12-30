@@ -1324,6 +1324,13 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
         bs = score;
         best_car = k;
     }
+    int big = 0;
+    if (c->big_r > 0 && !point_blank) { /* a giant in front of him: it is hard to miss */
+        Vec3 d = v3_sub(c->big_at, hero->pos);
+        f32 dl = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f, cs = (d.x * f.x + d.z * f.z) / dl, out = MAX(dl - c->big_r, 0.0f);
+        big = out < SHOT_RANGE && cs > 0.7f && out * 0.4f < bs && world_raycast(w, v3_add(hero->pos, v3(0, 3, 0)), c->big_at) > 0.98f;
+        if (big) best = best_car = -1, hero->yaw = atan2f(-d.z, d.x), f = fwd_of(hero);
+    }
     if (best_car >= 0) best = -1;
     if (best_car >= 0) { /* turn to the car */
         Vec3 d = v3_sub(tr->cars[best_car].pos, hero->pos);
@@ -1348,7 +1355,7 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
     const f32 hsc = hero->draw_scale > 0 ? hero->draw_scale : 1.0f; /* (17-12: GIGA-Redbeard - his weapons and their fire as big as him) */
     Vec3 muzzle = v3_add(actor_hand(hero), v3_scale(v3_add(v3_scale(f, 1.6f), v3(0, 0.3f, 0)), hsc));
     Vec3 target = best >= 0 ? v3_add(ps->p[best].a.pos, v3(0, ps->p[best].state == PED_WALK ? 2.4f : 0.8f, 0))
-                            : best_car >= 0 ? v3_add(tr->cars[best_car].pos, v3(0, 2.0f, 0)) : v3_add(muzzle, v3_scale(f, SHOT_RANGE));
+                            : best_car >= 0 ? v3_add(tr->cars[best_car].pos, v3(0, 2.0f, 0)) : big ? c->big_at : v3_add(muzzle, v3_scale(f, SHOT_RANGE));
     if (best >= 0 && world_raycast(w, muzzle, target) < 0.98f && ps->p[best].state == PED_WALK) target.y += 1.4f; /* aim at the head */
     f32 hit = world_raycast(w, muzzle, target);
     if (point_blank) hit = 1.0f; /* he's right there */
@@ -1395,10 +1402,10 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
     }
     if (c->weapon == WPN_FLAME) { /* round 47: a long tongue of fire - everyone and every car on it catches fire */
         Vec3 dir = f;
-        if (best >= 0 || best_car >= 0) {
+        if (best >= 0 || best_car >= 0 || big) {
             Vec3 d = v3_sub(target, muzzle);
             f32 dl = v3_len(d);
-            if (dl > 0.5f && dl < FLAME_RANGE * hsc * 1.4f) dir = v3_scale(d, 1.0f / dl);
+            if (dl > 0.5f && dl - (big ? c->big_r : 0) < FLAME_RANGE * hsc * 1.4f) dir = v3_scale(d, 1.0f / dl);
         }
         Vec3 fm = v3_add(actor_hand(hero), v3_scale(v3_add(v3_scale(f, 2.7f), v3(0, 0.25f, 0)), hsc)); /* (the nozzle's tip) */
         if (hsc > 1.5f) { /* GIGA: down at the ground in front of him (the little people are down there) */

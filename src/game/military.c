@@ -1,6 +1,7 @@
 /* The military: the tank, its gun and the soldiers beside it (see military.h) */
 #include "military.h"
 #include "giga.h"
+#include "kaiju.h"
 #include "outbreak.h"
 #include "race.h"
 #include "../platform/platform.h"
@@ -185,7 +186,7 @@ static void shells_update(Play *p, f32 dt) {
             const TrafficCar *c = &p->traffic->cars[i];
             hit = c->active && (own == 3 ? !c->gov : own || !c->tank) && v3_len(v3_sub(b, v3_add(c->pos, v3(0, 2.0f, 0)))) < 4.5f;
         }
-        if (own == 1 && race_near(b, 4.5f)) hit = 1;
+        if (own == 1 && (race_near(b, 4.5f) || kaiju_inside(b, 0.5f))) hit = 1;
         M.sh[k].p = b, M.sh[k].t -= dt;
         if (hit || M.sh[k].t <= 0) M.sh[k].t = 0, burst(p, b, own);
     }

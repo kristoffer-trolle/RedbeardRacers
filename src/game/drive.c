@@ -71,6 +71,7 @@
 #include "taco.h"
 #include "fish.h"
 #include "noob.h"
+#include "kaiju.h"
 #include "shopping.h"
 #include "taxi.h"
 #include "taximode.h"
@@ -578,6 +579,7 @@ void play_blast(Play *p, Vec3 c, f32 R, f32 size) {
     snd_play(p->sfx->boom, 1.0f, 0.55f, 0, 0);
     snd_play(p->sfx->boom, 0.8f, 0.8f, 0, 0);
     peds_alarm(ps, c, 120.0f);
+    kaiju_blast(c, R, size);
     for (int i = 0; i < MAX_PEDS; i++) {
         Ped *pd = &ps->p[i];
         Vec3 d = v3_sub(pd->a.pos, c);
@@ -669,6 +671,7 @@ int drive_run(GameCtx *g) {
     trophies_init(a, g->root); /* treasures and caged pirates (round 36) */
     MEMMAP("trophies_init");
     dragon_init(a, g->root);
+    kaiju_init(a, g->root);
     MEMMAP("dragon_init");
     iceplanet_init(a); /* round 55c: the snow storm */
     MEMMAP("iceplanet_init");
@@ -2140,6 +2143,7 @@ int drive_run(GameCtx *g) {
             taxi_update(&ctx, dt);
             taximode_update(&ctx, dt);
             noob_update(&ctx, dt);
+            kaiju_update(&ctx, wdt); /* the Brickosaurus (1 h 5 min, then every hour) */
             bosswait_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
             chief_update(&ctx, dt); /* 19-12: the islanders' chief (after 15 minutes, then every 35) */
@@ -2373,6 +2377,7 @@ int drive_run(GameCtx *g) {
             if (ambulance_at(&obst[no])) no++; /* (17-12: the ambulance on its rails - the traffic waits for it) */
             for (int i = 0; i < G.nparked; i++) obst[no++] = G.parked[i].pos;
             if (!G.in_car) obst[no++] = G.hero.pos;
+            if (kaiju_where(&obst[no])) no++;
             if (TESTENV("BRW_TEST_BLOCKAMB")) { /* test: something immovable in the road in front of the ambulance (20 ahead of where it was first seen driving) */
                 static Vec3 bl;
                 static int on, said;
@@ -2940,7 +2945,7 @@ int drive_run(GameCtx *g) {
                 if (peds.p[i].active && !peds.p[i].merc && peds.p[i].state != PED_DEAD && v3_len(v3_sub(v3_add(peds.p[i].a.pos, v3(0, 2, 0)), G.rocket.p)) < 2.6f) boom = 1;
             for (int k = 0; k < traffic.n && !boom; k++)
                 if (traffic.cars[k].active && v3_len(v3_sub(traffic.cars[k].pos, G.rocket.p)) < 5.0f) boom = 1;
-            if (!boom && police_near(G.rocket.p, 5.0f)) boom = 1;
+            if (!boom && (police_near(G.rocket.p, 5.0f) || kaiju_inside(G.rocket.p, 0.5f))) boom = 1;
             if (boom) {
                 G.rocket.t = 0;
                 ctx.me = me;
@@ -4461,6 +4466,7 @@ int drive_run(GameCtx *g) {
         turret_draw(&ctx);
         trophies_draw(&ctx, dt);
         dragon_draw(&ctx);
+        kaiju_draw(&ctx);
         statue_draw(&ctx); /* 20-12: the gold statue */
         ship_draw(&ctx);
         volcano_draw(&ctx);
@@ -4488,6 +4494,7 @@ int drive_run(GameCtx *g) {
         brine_glow(&ctx); /* 17-12: Basil-Brine's eyes, his fire ring's glow, his purple beam */
         zombie_glow(&ctx);
         rescue_glow(&ctx);
+        kaiju_glow(&ctx);
         mutant_glow(&ctx); /* 19-12: the mutant's green glow */
         taximode_draw(&ctx);
         race_draw(&ctx); /* 20-12: the racers, the gates, the medals */
@@ -4656,7 +4663,7 @@ int drive_run(GameCtx *g) {
                 font_draw_shadow(buf, 8 * sc, 18 * sc, sc, day.night > 0.5f ? 0x9ab0ffff : 0xffffffff);
             }
             if (have_hero && (!menu_up || cmb.shop_open)) combat_hud(&cmb, sw, sh, sc, !G.in_car); /* (a shop: only its gold + the menu) */
-            if (!menu_up && !G.help) shadow_hud(&ctx, sw, sh, sc), brine_hud(&ctx, sw, sh, sc), chief_hud(&ctx, sw, sh, sc), mutant_hud(&ctx, sw, sh, sc), army_hud(&ctx, sw, sh, sc), military_hud(&ctx, sw, sh, sc), dungeon_hud(&ctx, sw, sh, sc), mine_hud(&ctx, sw, sh, sc), crusher_hud(&ctx, sw, sh, sc), bossarrow_hud(&ctx, sw, sh, sc), race_hud(&ctx, sw, sh, sc), taximode_hud(&ctx, sw, sh, sc), governor_hud(&ctx, sw, sh, sc);
+            if (!menu_up && !G.help) shadow_hud(&ctx, sw, sh, sc), brine_hud(&ctx, sw, sh, sc), chief_hud(&ctx, sw, sh, sc), mutant_hud(&ctx, sw, sh, sc), kaiju_hud(&ctx, sw, sh, sc), army_hud(&ctx, sw, sh, sc), military_hud(&ctx, sw, sh, sc), dungeon_hud(&ctx, sw, sh, sc), mine_hud(&ctx, sw, sh, sc), crusher_hud(&ctx, sw, sh, sc), bossarrow_hud(&ctx, sw, sh, sc), race_hud(&ctx, sw, sh, sc), taximode_hud(&ctx, sw, sh, sc), governor_hud(&ctx, sw, sh, sc);
             designer_hud(&peds, sw, sh, sc, cmb.gold);
             carbuild_hud(sw, sh, sc, cmb.gold);
             signboard_hud(sw, sh, sc);

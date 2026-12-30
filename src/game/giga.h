@@ -1,4 +1,4 @@
-/* 16-12: GIGA GODZILLA REDBEARD. In the witch's hut a cauldron of green soup (world: islets.c robin_tree,
+/* 16-12: GIGA REDBEARD. In the witch's hut a cauldron of green soup (world: islets.c robin_tree,
  * World.witch_pot): X drinks for GIGA_PRICE gold and Redbeard grows (GIGA_GROW s) till he is taller than the island's
  * highest point. For GIGA_TIME s he stomps about: everything he treads on dies or blows up (people but his friends, cars,
  * the police, props) - every footstep a BOOM - he laughs all the time and nothing hurts him. Then he shrinks back.

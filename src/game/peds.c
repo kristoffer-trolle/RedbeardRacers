@@ -3902,6 +3902,16 @@ int peds_grab(Peds *ps, Vec3 at, Vec3 fwd, f32 range) {
     return best;
 }
 
+int peds_snatch(Peds *ps, int i) {
+    Ped *pd = &ps->p[i];
+    if (!pd->active || pd->held || pd->hp <= 0 || (pd->state != PED_WALK && pd->state != PED_LIE)) return 0;
+    pd->held = 1, pd->state = PED_FLY, pd->hero_dmg = 0;
+    pd->talk = pd->demo = pd->block = 0, pd->sign = 0, pd->roll = 0;
+    pd->a.aim = pd->a.punch = pd->a.cheer = 0;
+    event(ps, PEV_FLEE, i, pd->a.pos, pd->a.pos, 0);
+    return 1;
+}
+
 void peds_hold(Peds *ps, int i, Vec3 p, f32 yaw) {
     Ped *pd = &ps->p[i];
     pd->a.pos = p;

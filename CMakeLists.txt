@@ -55,7 +55,7 @@ set(BRW_SOURCES
   src/game/trophies.c
   src/game/raids.c
   src/game/shadow.c
-  src/game/brine.c src/game/radiostation.c src/game/burger.c src/game/armor.c src/game/mathclass.c src/game/ambulance.c src/game/army.c src/game/plate.c src/game/toilet.c src/game/gym.c src/game/bossarrow.c src/game/chief.c src/game/mutant.c src/game/goblin.c src/game/race.c src/game/gunn.c src/game/tornado.c src/game/zombie.c src/game/taco.c src/game/fish.c src/game/noob.c src/game/rescue.c src/game/shopping.c src/game/taxi.c src/game/safe.c
+  src/game/brine.c src/game/radiostation.c src/game/burger.c src/game/armor.c src/game/mathclass.c src/game/ambulance.c src/game/army.c src/game/plate.c src/game/toilet.c src/game/gym.c src/game/bossarrow.c src/game/chief.c src/game/mutant.c src/game/goblin.c src/game/race.c src/game/gunn.c src/game/tornado.c src/game/zombie.c src/game/taco.c src/game/fish.c src/game/noob.c src/game/kaiju.c src/game/rescue.c src/game/shopping.c src/game/taxi.c src/game/safe.c
     src/game/statue.c
     src/game/weather.c
     src/game/governor.c src/game/sawcar.c src/game/military.c src/game/outbreak.c

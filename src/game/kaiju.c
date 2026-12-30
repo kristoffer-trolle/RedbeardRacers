@@ -1,0 +1,808 @@
+/* The Brickosaurus (see kaiju.h) */
+#include "kaiju.h"
+#include "atmos.h"
+#include "icons.h"
+#include "lang.h"
+#include "police.h"
+#include "../asset/arttex.h"
+#include "../asset/shapes.h"
+#include "../platform/platform.h"
+#include "../render/render.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+enum { K_OFF, K_SEA, K_WADE, K_WALK, K_DYING };
+enum { A_NONE, A_ROAR, A_FIRE, A_PED, A_SPIT, A_CAR, A_STAMP, A_TAIL, NACTS };
+static const f32 k_act_t[NACTS] = {0, 2.8f, 4.0f, 2.6f, 4.4f, 2.8f, 2.0f, 2.2f};
+
+#define SC 1.65f         /* the model's size: it fills the road and both pavements */
+#define HIP 17.0f        /* the legs' length (in the model) */
+#define TALL (44.0f * SC)
+#define SUNK (21.0f * SC)       /* so much of it is under the water */
+#define SWING 0.42f      /* the legs' swing (radians) */
+#define STEP_W 1.25f      /* the walk's speed (radians a second; half a turn a step) */
+#define FOOT_R 11.0f      /* under its foot */
+#define STAMP_R 40.0f
+#define TAIL_R 50.0f
+#define SEE_R 110.0f      /* it sees Redbeard this far off ... */
+#define HUNT_T 16.0f     /* ... goes after him so long, and then minds its own business for a while */
+#define BORED_T 14.0f
+#define WAKE_R 125.0f    /* he swims this near it */
+#define LOST_R 520.0f
+#define LOD_NEAR 130.0f   /* teeth, claws, scales */
+#define LOD_FAR 330.0f   /* one stiff, simple shape */
+#ifdef __3DS__
+#define LEVELS 1         /* moving models: 1 the middle one, 2 the one with teeth and scales too (memory) */
+#else
+#define LEVELS 2
+#endif
+
+enum { P_BODY, P_HEAD, P_JAW, P_ARM_L, P_ARM_R, P_LEG, P_TAIL0, P_TAIL1, P_TAIL2, NPARTS };
+
+#define GREEN 0x3C6B40
+#define DARK 0x2A4C30
+#define SAND 0xB8A070
+#define RED 0x8E3A28
+#define BONE 0xD8D0B4
+
+static struct {
+    Model *part[LEVELS][NPARTS], *far;
+    Sound *roar[2];
+    int st, act, hp, foot, lane, prev, ped, car, did, last_shot, flying, blast_n;
+    double clock, next;
+    Vec3 home, pos, aim, thrown_at;
+    f32 yaw, ph, t, go, hunt, bored, cool, hurt_t, sweep, sink, stuck, lost, fear_t, head, melee, flying_t, wave, grumble;
+    Mat4 m[NPARTS + 1]; /* (the second leg last) */
+    int posed;
+} K;
+
+/* ---- the shapes: every part round its own joint, x ahead ---- */
+static Vec3 at3(Vec3 o, f32 x, f32 y, f32 z) { return v3(o.x + x, o.y + y, o.z + z); }
+
+static void plate(MeshBuilder *mb, Vec3 o, f32 x, f32 y, f32 z, f32 s, f32 lean) { /* a slanted back plate, like a slope brick */
+    f32 c = cosf(lean), n = sinf(lean), q[4][2] = {{-0.55f, -0.25f}, {0.6f, -0.25f}, {0.12f, 1.1f}, {-0.3f, 0.95f}};
+    for (int i = 0; i < 4; i++) {
+        f32 a = q[i][0] * s, b = q[i][1] * s;
+        q[i][0] = o.x + x + a * c - b * n, q[i][1] = o.y + y + a * n + b * c;
+    }
+    sh_prof(mb, (const f32(*)[2])q, 4, o.z + z - s * 0.13f, o.z + z + s * 0.13f, RED, 0);
+}
+static void body(MeshBuilder *mb, Vec3 o, int d) {
+    int n = d ? 6 + d * 2 : 5;
+    static const f32 c[6][3] = {{-2.0f, -3.5f, 5.4f}, {-0.6f, 1.0f, 7.4f}, {1.2f, 6.5f, 7.2f}, {3.0f, 12.5f, 6.0f}, {5.2f, 17.0f, 4.3f}, {7.6f, 21.5f, 3.4f}};
+    for (int i = 0; i < 5; i++) {
+        if (!d && i == 1) continue;
+        const f32 *a = c[!d && i == 2 ? 1 : i], *b = c[i + 1];
+        sh_rod(mb, at3(o, a[0], a[1], 0), at3(o, b[0], b[1], 0), a[2], b[2], n, i & 1 && d > 1 ? 0x376339 : GREEN, i == 0);
+        if (d) sh_rod(mb, at3(o, a[0] + a[2] * 0.42f, a[1] - 0.3f, 0), at3(o, b[0] + b[2] * 0.42f, b[1] - 0.3f, 0), a[2] * 0.72f, b[2] * 0.72f, n, SAND, 0); /* the belly */
+    }
+    if (d > 1) for (int i = 1; i < 5; i++) /* its folds */
+        for (int k = 0; k < 2; k++) {
+            f32 u = k * 0.5f, x = c[i][0] + (c[i + 1][0] - c[i][0]) * u, y = c[i][1] + (c[i + 1][1] - c[i][1]) * u, r = c[i][2] + (c[i + 1][2] - c[i][2]) * u;
+            sh_rod(mb, at3(o, x + r * 1.1f, y, -r * 0.36f), at3(o, x + r * 1.1f, y, r * 0.36f), 0.32f, 0.32f, 4, 0x8C7850, 1);
+        }
+    for (int s = -1; s <= 1; s += 2) { /* shoulders and hips */
+        if (d) sh_ball(mb, at3(o, 3.8f, 13.0f, s * 5.0f), 2.9f, 2.7f, n - 2, GREEN);
+        if (d) sh_ball(mb, at3(o, 0, -0.4f, s * 5.0f), 4.7f, 4.9f, n - 1, GREEN);
+        if (d > 1) for (int k = 0; k < 4; k++) sh_turn(mb, at3(o, 3.0f + 1.6f * (k & 1), 15.0f - 0.5f * (k >> 1), s * (4.4f + 1.5f * (k >> 1))), 8, 0.55f, 0.55f, 0.75f, DARK, 1); /* studs */
+        if (d > 1) for (int k = 0; k < 9; k++) /* scales on its sides */
+            sh_ball(mb, at3(o, -1.5f + 1.9f * (k % 3) + 0.35f * (k / 3), 2.5f + 3.6f * (k / 3) + 0.8f * (k & 1), s * (6.3f - 0.75f * (k / 3) - 0.3f * (k % 3))), 0.95f, 0.75f, 5, k & 1 ? DARK : 0x4E7E4A);
+    }
+    static const f32 q[6][4] = {{-7.2f, 0.8f, 3.4f, 0.95f}, {-6.0f, 5.6f, 4.7f, 0.75f}, {-3.8f, 11.0f, 5.2f, 0.6f}, {-0.8f, 15.8f, 4.3f, 0.6f}, {2.4f, 19.4f, 3.2f, 0.65f}, {4.8f, 22.2f, 2.2f, 0.7f}};
+    for (int i = 0; i < 6; i++) {
+        if (!d && (i & 1)) continue;
+        plate(mb, o, q[i][0], q[i][1], d ? (i & 1 ? 1.1f : -1.1f) : 0, q[i][2], q[i][3]);
+        if (d > 1) plate(mb, o, q[i][0] + 0.9f, q[i][1] + 1.6f, i & 1 ? -2.2f : 2.2f, q[i][2] * 0.5f, q[i][3]);
+    }
+}
+static void head(MeshBuilder *mb, Vec3 o, int d) {
+    int n = d ? 5 + d * 2 : 5;
+    sh_rod(mb, at3(o, -1.6f, 1.0f, 0), at3(o, 4.4f, 2.6f, 0), 3.4f, 3.3f, n, GREEN, 1);
+    sh_rod(mb, at3(o, 3.6f, 2.0f, 0), at3(o, 10.4f, 1.5f, 0), 3.0f, 2.1f, n, GREEN, 0);
+    for (int s = -1; s <= 1; s += 2) {
+        if (d) sh_rod(mb, at3(o, 0.6f, 3.4f, s * 2.0f), at3(o, -2.8f, 6.6f, s * 3.0f), 0.95f, 0.1f, 5, BONE, 0); /* horns */
+        sh_ball(mb, at3(o, 5.0f, 3.9f, s * 2.0f), 1.05f, 1.05f, d ? 6 : 4, 0xD9A52B);
+        if (d) sh_ball(mb, at3(o, 5.75f, 4.0f, s * 2.35f), 0.5f, 0.65f, 5, 0x1B1B1B);
+        if (d) sh_rod(mb, at3(o, 3.4f, 5.2f, s * 2.6f), at3(o, 6.6f, 4.7f, s * 1.6f), 0.75f, 0.55f, 5, DARK, 1); /* its cross brows */
+        if (d > 1) sh_ball(mb, at3(o, 10.4f, 2.8f, s * 0.9f), 0.5f, 0.45f, 5, 0x1B1B1B);
+        if (d > 1) for (int k = 0; k < 5; k++) sh_rod(mb, at3(o, 5.2f + 1.2f * k, 0.1f, s * (2.4f - 0.16f * k)), at3(o, 5.3f + 1.2f * k, -1.35f + 0.25f * (k & 1), s * (2.3f - 0.16f * k)), 0.42f, 0.04f, 4, BONE, 0);
+        if (d == 1) for (int k = 0; k < 2; k++) sh_rod(mb, at3(o, 7.0f + 2.4f * k, 0.1f, s * 1.9f), at3(o, 7.1f + 2.4f * k, -1.4f, s * 1.8f), 0.6f, 0.04f, 4, BONE, 0);
+    }
+    if (d > 1) for (int k = 0; k < 3; k++) sh_turn(mb, at3(o, 7.0f + 1.5f * k, 4.05f - 0.42f * k, 0), 8, 0.5f, 0.5f, 0.6f, DARK, 1); /* studs down its nose */
+}
+static void jaw(MeshBuilder *mb, Vec3 o, int d) {
+    int n = d ? 5 + d * 2 : 5;
+    sh_rod(mb, at3(o, -1.0f, 0, 0), at3(o, 7.4f, -0.3f, 0), 2.3f, 1.6f, n, d ? SAND : GREEN, 1);
+    if (d) sh_rod(mb, at3(o, 0.6f, 1.6f, 0), at3(o, 6.6f, 1.0f, 0), 1.2f, 0.8f, 5, 0xA8261C, 0); /* the tongue */
+    if (d > 1) for (int s = -1; s <= 1; s += 2)
+        for (int k = 0; k < 4; k++) sh_rod(mb, at3(o, 3.0f + 1.3f * k, 1.0f, s * (1.75f - 0.13f * k)), at3(o, 3.1f + 1.3f * k, 2.3f, s * (1.7f - 0.13f * k)), 0.36f, 0.04f, 4, BONE, 0);
+}
+static void arm(MeshBuilder *mb, Vec3 o, int d, f32 s) {
+    int n = d ? 4 + d * 2 : 4;
+    sh_rod(mb, o, at3(o, 2.4f, -4.8f, s * 1.0f), 2.1f, 1.6f, n, GREEN, 0);
+    sh_rod(mb, at3(o, 2.2f, -4.8f, s * 1.0f), at3(o, 7.4f, -5.6f, s * 0.2f), 1.65f, 1.3f, n, d > 1 ? 0x376339 : GREEN, 1);
+    if (d) for (int k = -1; k <= 1; k++) {
+        sh_rod(mb, at3(o, 7.2f, -5.5f, s * 0.2f + k * 0.85f), at3(o, 9.2f, -6.1f, s * 0.2f + k * 1.25f), 0.62f, 0.5f, 5, GREEN, 0);
+        sh_rod(mb, at3(o, 9.0f, -6.0f, s * 0.2f + k * 1.22f), at3(o, 10.3f, -7.3f, s * 0.2f + k * 1.3f), 0.48f, 0.05f, 4, BONE, 0);
+    }
+    if (d > 1) for (int k = 0; k < 3; k++) sh_ball(mb, at3(o, 0.4f + k * 1.0f, -1.6f - k * 1.7f, s * (1.9f + 0.25f * k)), 0.65f, 0.6f, 5, DARK);
+}
+static void leg(MeshBuilder *mb, Vec3 o, int d) {
+    int n = d ? 5 + d * 2 : 5;
+    sh_rod(mb, o, at3(o, 2.4f, -7.6f, 0), 4.5f, 3.5f, n, GREEN, 0);
+    if (d) sh_ball(mb, at3(o, 2.5f, -7.7f, 0), 3.6f, 3.3f, n, GREEN);
+    sh_rod(mb, at3(o, 2.3f, -7.6f, 0), at3(o, -0.6f, -14.8f, 0), 3.4f, 2.8f, n, d > 1 ? 0x376339 : GREEN, 0);
+    sh_rod(mb, at3(o, -2.4f, -15.0f, 0), at3(o, 5.0f, -15.7f, 0), 2.6f, 2.0f, n, DARK, 1);
+    if (d) for (int k = -1; k <= 1; k++) {
+        sh_rod(mb, at3(o, 3.6f, -15.7f, k * 1.7f), at3(o, 7.0f, -16.1f, k * 2.3f), 1.35f, 1.0f, d > 1 ? 6 : 5, DARK, 1);
+        sh_rod(mb, at3(o, 6.8f, -15.9f, k * 2.3f), at3(o, 9.0f, -16.8f, k * 2.6f), 0.8f, 0.06f, 5, BONE, 0);
+    }
+    if (d > 1) for (int s = -1; s <= 1; s += 2) for (int k = 0; k < 4; k++) sh_ball(mb, at3(o, 0.2f + 1.2f * (k & 1) + 0.4f * k, -2.2f - 1.9f * k, s * (4.0f - 0.25f * k)), 0.85f, 0.75f, 5, k & 1 ? DARK : 0x4E7E4A);
+}
+static const f32 k_tail[4] = {5.6f, 3.9f, 2.4f, 0.35f}, k_tail_l = 8.5f;
+static void tail(MeshBuilder *mb, Vec3 o, int d, int k) {
+    sh_rod(mb, at3(o, 0.8f, 0, 0), at3(o, -k_tail_l, -1.2f, 0), k_tail[k], k_tail[k + 1], d ? 5 + d * 2 : 5, k & 1 && d > 1 ? 0x376339 : GREEN, 0);
+    if (!d) return;
+    for (int i = 0; i < 2; i++) {
+        f32 u = 0.2f + 0.5f * i, r = k_tail[k] + (k_tail[k + 1] - k_tail[k]) * u;
+        plate(mb, o, -k_tail_l * u, r * 0.85f - 1.2f * u, 0, 3.2f - 0.9f * k - 0.3f * i, 0.8f);
+        if (d > 1) for (int s = -1; s <= 1; s += 2) sh_ball(mb, at3(o, -k_tail_l * u - 1.0f, 0.4f, s * r * 0.86f), 0.8f - 0.15f * k, 0.65f - 0.12f * k, 5, DARK);
+    }
+}
+
+static const Vec3 J_HEAD = {7.8f, 22.0f, 0}, J_JAW = {2.4f, -0.6f, 0}, J_TAIL = {-4.6f, -1.6f, 0};
+#define J_ARM(s) v3(4.4f, 13.0f, (s) * 5.6f)
+
+static Model *build(Arena *a, int d, int k) {
+    MeshBuilder mb;
+    if (!mb_begin(&mb, a, 64.0f)) return NULL;
+    u32 tex = art_tex(ART_PLAIN);
+    if (tex) mb_plain(tex), mb_plain_kind(PLAIN_STONE);
+    Vec3 o = v3(0, 0, 0);
+    switch (k) {
+    case P_BODY: body(&mb, o, d); break;
+    case P_HEAD: head(&mb, o, d); break;
+    case P_JAW: jaw(&mb, o, d); break;
+    case P_ARM_L: arm(&mb, o, d, -1.0f); break;
+    case P_ARM_R: arm(&mb, o, d, 1.0f); break;
+    case P_LEG: leg(&mb, o, d); break;
+    case P_TAIL0: case P_TAIL1: case P_TAIL2: tail(&mb, o, d, k - P_TAIL0); break;
+    default: /* all of it in one, standing still */
+        o.y = HIP;
+        body(&mb, o, 0);
+        head(&mb, v3_add(o, J_HEAD), 0);
+        jaw(&mb, v3_add(o, v3_add(J_HEAD, J_JAW)), 0);
+        for (int s = -1; s <= 1; s += 2) arm(&mb, v3_add(o, J_ARM(s)), 0, (f32)s), leg(&mb, v3(0, HIP, s * 5.4f), 0);
+        for (int i = 0; i < 3; i++) tail(&mb, v3_add(o, v3(J_TAIL.x - i * k_tail_l, J_TAIL.y - i * 1.2f, 0)), 0, i);
+    }
+    if (tex) mb_plain(0);
+    return mb_finish(&mb, "brickosaurus");
+}
+
+void kaiju_init(Arena *a, const char *root) {
+    memset(&K, 0, sizeof K);
+    size_t was = a->used;
+    for (int d = 1; d <= LEVELS; d++)
+        for (int k = 0; k < NPARTS; k++) K.part[d - 1][k] = build(a, d, k);
+    K.far = build(a, 0, NPARTS);
+    K.roar[0] = snd_load(a, root, "sfx/kaiju_roar0.bra");
+    K.roar[1] = snd_load(a, root, "sfx/kaiju_roar1.bra");
+    K.next = KAIJU_FIRST;
+    K.ped = K.car = K.flying = K.lane = K.prev = -1;
+    int tris[LEVELS] = {0};
+    for (int d = 0; d < LEVELS; d++) for (int k = 0; k < NPARTS; k++) if (K.part[d][k]) tris[d] += (int)K.part[d][k]->h->nidx / 3 * (k == P_LEG ? 2 : 1);
+    LOG("kaiju: %d KB, triangles far %d, near %d, close %d", (int)((a->used - was) >> 10), K.far ? (int)K.far->h->nidx / 3 : 0, tris[0], tris[LEVELS - 1]);
+}
+
+/* ---- where it is ---- */
+static f32 dist_near(const Play *p, f32 r) { return CLAMP(1.0f - v3_dist_xz(K.pos, p->me) / r, 0.0f, 1.0f); }
+static Vec3 ahead(f32 yaw) { return v3(cosf(yaw), 0, -sinf(yaw)); }
+static f32 wrap(f32 a) {
+    while (a > 3.14159265f) a -= 6.2831853f;
+    while (a < -3.14159265f) a += 6.2831853f;
+    return a;
+}
+static int awake(void) { return K.st == K_WADE || K.st == K_WALK; }
+int kaiju_where(Vec3 *at) {
+    *at = K.pos;
+    return awake();
+}
+int kaiju_inside(Vec3 q, f32 pad) {
+    if (K.st == K_OFF || K.st == K_DYING) return 0;
+    f32 y = q.y - K.pos.y;
+    if (y < -pad || y > TALL + pad) return 0;
+    Vec3 f = ahead(K.yaw), d = v3_sub(q, K.pos);
+    f32 x = d.x * f.x + d.z * f.z, z = d.x * -f.z + d.z * f.x;
+    if (y > 32.0f * SC) x -= 10.0f * SC; /* the head is in front */
+    return x * x * 0.8f + z * z < (8.5f * SC + pad) * (8.5f * SC + pad);
+}
+static void hurt(int dmg) {
+    if (dmg <= 0 || K.st == K_OFF || K.st == K_DYING) return;
+    K.hp -= dmg, K.hurt_t = 0.25f;
+}
+void kaiju_blast(Vec3 c, f32 r, f32 size) {
+    if (!kaiju_inside(c, MIN(r * 0.4f, 8.0f))) return;
+    int d = size > 3.0f ? 30 : size > 1.2f ? 25 : 12; /* rockets; the tank, the dragon; the spaceship's little ones (it fires faster) */
+    hurt(d), K.blast_n++;
+    if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: blown at for %d, %d left", d, K.hp);
+}
+
+/* the place out in the sea: off the beach, deep enough, as far from any land as it gets within sight of it */
+static Vec3 find_home(const World *w) {
+    const Vec3 beach = v3(-1174.0f, 0, -280.0f);
+    const HeightField *f = &w->hf[0];
+    Vec3 best = v3(0, -1e9f, 0);
+    f32 bs = -1e9f;
+    for (int i = 0; i < 48; i++)
+        for (f32 r = 90.0f; r <= 190.0f; r += 20.0f) {
+            f32 a = 6.2831853f * i / 48.0f, h, land = 200.0f;
+            Vec3 q = v3(beach.x + cosf(a) * r, w->sea_level - SUNK, beach.z + sinf(a) * r);
+            if (q.x < f->x0 + 45 || q.z < f->z0 + 45 || q.x > f->x0 + (f->nx - 1) * f->cell - 45 || q.z > f->z0 + (f->nz - 1) * f->cell - 45) continue;
+            for (int k = 0; k < 16; k++)
+                for (f32 e = 0; e < land; e += 12.0f)
+                    if (!world_terrain(w, q.x + cosf(k * 0.3927f) * e, q.z + sinf(k * 0.3927f) * e, &h, NULL) || h > w->sea_level - 1.0f) {
+                        if (h > w->sea_level - 1.0f) land = MIN(land, e);
+                        break;
+                    }
+            f32 s = MIN(land, 110.0f) - fabsf(r - 150.0f) * 0.4f;
+            if (land > 35.0f && s > bs) bs = s, best = q;
+        }
+    return best;
+}
+static void to_sea(Play *p) {
+    K.st = K_SEA, K.act = A_NONE, K.t = 0, K.go = 0, K.hunt = K.bored = 0, K.sink = 0, K.lane = K.prev = -1, K.lost = 0;
+    K.pos = K.home;
+    Vec3 d = v3_sub(v3(-1174.0f, 0, -280.0f), K.home);
+    K.yaw = atan2f(-d.z, d.x) + 0.5f;
+    K.last_shot = p->cmb->nshot;
+}
+
+/* ---- the roads: from sample to sample like a car, a new way at a junction ---- */
+static int road_of(const World *w, int g) {
+    for (int r = 0; r < w->nlroad; r++) if (g >= w->lroad[r].first && g < w->lroad[r].first + w->lroad[r].n) return r;
+    return -1;
+}
+static int lane_ok(const World *w, int g) { /* (it does not fit in a tunnel) */
+    f32 h;
+    int r = road_of(w, g);
+    return r >= 0 && r != w->ip_lroad && (!world_terrain(w, w->lane[g].x, w->lane[g].z, &h, NULL) || h < w->lane[g].y + 5.0f);
+}
+static int nearest(const World *w, Vec3 q) {
+    int b = -1;
+    f32 bd = 1e12f;
+    for (int g = 0; g < w->nlane; g++) {
+        f32 d = v3_dist2_xz(w->lane[g], q);
+        if (d < bd && lane_ok(w, g)) bd = d, b = g;
+    }
+    return b;
+}
+static int next_sample(const World *w, int g, int from) {
+    int out[8], n = 0, r = road_of(w, g);
+    if (r < 0) return -1;
+    const __typeof__(w->lroad[0]) *rd = &w->lroad[r];
+    int i = g - rd->first, on = -1;
+#define WAY(x) do { int x_ = (x); if (x_ >= 0 && x_ < w->nlane && x_ != from && n < 8 && lane_ok(w, x_)) out[n++] = x_; } while (0)
+    if (i > 0 || rd->loop) WAY(rd->first + (i + rd->n - 1) % rd->n);
+    if (i < rd->n - 1 || rd->loop) WAY(rd->first + (i + 1) % rd->n);
+    if (n == 1) on = out[0];
+    for (int e = 0; e < 2; e++) if (i == (e ? rd->n - 1 : 0) && rd->end_road[e] >= 0) WAY(w->lroad[rd->end_road[e]].first + rd->end_s[e]);
+    for (int j = 0; j < w->ntj; j++) {
+        const __typeof__(w->tj[0]) *t = &w->tj[j];
+        const int side = w->lroad[t->side].first + (t->end ? w->lroad[t->side].n - 1 : 0), main_ = w->lroad[t->main].first + t->s;
+        if (g == main_) WAY(side);
+        if (g == side) WAY(main_);
+    }
+#undef WAY
+    if (!n) return from; /* a dead end: back */
+    if (on >= 0 && play_rnd(0, 1) < 0.55f) return on;
+    return out[(int)play_rnd(0, n - 0.01f)];
+}
+
+/* ---- what it does to things ---- */
+static int can_take(const Peds *ps, int i) {
+    const Ped *o = &ps->p[i];
+    return o->active && o->hp > 0 && (o->state == PED_WALK || o->state == PED_LIE) && !o->held && !o->riding && !o->seated && !o->guide && !o->nursery && !o->nohurt && !o->skuddi &&
+           !o->shadow && !o->army && !o->goblin && !o->pal && !o->gunn && !o->medic && !o->dhelp && !o->noob && o->frozen_t <= 0 && !peds_loyal(ps, i);
+}
+static int car_free(const TrafficCar *c) { return c->active && c->hp > 0 && !c->held && !c->tank && !c->gov && !c->amb && !c->resc && c->taxi == 0 && !c->goal_on && !c->driver && c->boff.y < 1.0f; }
+
+static void hit_hero(Play *p, f32 dmg, f32 up) {
+    Combat *c = p->cmb;
+    if (c->dead_t > 0 || p->peds->hero_safe || peds_hero_inside()) return;
+    if (p->pl->in_car) c->car_hp -= dmg * 0.4f, c->car_hurt_t = 0.4f;
+    else {
+        combat_damage(c, dmg);
+        if (up > 0 && !p->pl->swimming) {
+            Vec3 d = v3_norm(v3(p->me.x - K.pos.x, 0, p->me.z - K.pos.z));
+            p->pl->hero.vel = v3(d.x * 16.0f, up, d.z * 16.0f), p->pl->hero.on_ground = 0, p->pl->fling_t = 1.6f;
+        }
+    }
+    if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: hits Redbeard for %.1f, health %.1f", dmg, c->hp);
+}
+/* everything within r of c: people die or fly, cars go up or are flung, the street's things break; Redbeard is not in this */
+static int smash(Play *p, Vec3 c, f32 r, int kill, f32 up) {
+    Peds *ps = p->peds;
+    World *w = p->w;
+    int n = 0;
+    peds_npc_src = 1, peds_area_src = 1;
+    for (int i = 0; i < MAX_PEDS; i++) {
+        if (i == K.ped || !can_take(ps, i)) continue;
+        Vec3 d = v3_sub(ps->p[i].a.pos, c);
+        f32 l = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f;
+        if (l > r || fabsf(d.y) > 14.0f) continue;
+        peds_hurt(ps, i, kill || l < r * 0.5f ? 99 : 1, v3(d.x / l, 0.5f, d.z / l), up), n++;
+    }
+    peds_npc_src = 0, peds_area_src = 0;
+    for (int k = 0; k < p->traffic->n; k++) {
+        TrafficCar *t = &p->traffic->cars[k];
+        if (!t->active || t->held || t->hp <= 0 || k == K.flying) continue;
+        Vec3 d = v3_sub(v3_add(t->pos, t->boff), c);
+        f32 l = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f;
+        if (l > r + 2.0f || fabsf(d.y) > 14.0f) continue;
+        if (t->tank) { t->hp -= 4; continue; }
+        if (kill || l < r * 0.4f) traffic_wreck(t), n++;
+        else if (t->boff.y < 0.5f) t->bvel = v3(d.x / l * up, 16.0f, d.z / l * up), t->bspin = k & 1 ? 7.0f : -7.0f, t->speed = 0, t->stun = 2.0f, n++;
+    }
+    police_blast(c, r * 0.7f);
+    for (int b = 0; b < w->nbrk; b++) {
+        Vec3 d = v3_sub(w->brk[b].p, c);
+        if (d.x * d.x + d.z * d.z < r * r && fabsf(d.y) < 16.0f && smash_prop(w, b, v3_norm(v3(d.x, 0.6f, d.z)), 30.0f)) n++;
+    }
+    return n;
+}
+static void thud(Play *p, Vec3 at, f32 k) { /* a heavy step: DONG */
+    f32 near = CLAMP(1.0f - v3_dist_xz(at, p->me) / 260.0f, 0.0f, 1.0f);
+    if (near <= 0) return;
+    if (p->sfx->boom) snd_play(p->sfx->boom, k * near, 0.34f, play_pan_of(p, at), 0);
+    combat_kick(p->cmb, k * near * near * 1.1f, 0.8f * k * near, 0.25f);
+}
+static void roar(Play *p, int k, f32 pitch) {
+    f32 near = MAX(0.12f, dist_near(p, 480.0f));
+    const Sound *s = K.roar[k] ? K.roar[k] : K.roar[0];
+    if (s) snd_play(s, 1.3f * near, pitch, play_pan_of(p, K.pos), 0);
+}
+static Vec3 hand(void) { return K.posed ? m4_point(&K.m[P_ARM_R], v3(9.0f, -7.5f, 0)) : v3_add(K.pos, v3(0, 24.0f * SC, 0)); }
+static Vec3 mouth(void) { return K.posed ? m4_point(&K.m[P_HEAD], v3(10.0f, -0.6f, 0)) : v3_add(K.pos, v3(0, 38.0f * SC, 0)); }
+
+static void drop(Play *p) { /* whatever it holds */
+    if (K.ped >= 0 && p->peds->p[K.ped].active && p->peds->p[K.ped].held) peds_throw(p->peds, K.ped, v3(0, 0, 0));
+    if (K.car >= 0 && p->traffic->cars[K.car].held) traffic_let_go(p->traffic, p->w, K.car);
+    K.ped = K.car = -1;
+}
+static void act(Play *p, int k) {
+    K.act = k, K.t = 0, K.did = 0;
+    if (k == A_ROAR) roar(p, 0, 1.0f);
+    if (k == A_FIRE) roar(p, 1, 0.9f);
+    if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: act %d at %.0f %.0f, %.0f from him (f%d)", k, K.pos.x, K.pos.z, v3_dist_xz(K.pos, p->me), p->frame);
+}
+/* what it would like to do now */
+static void think(Play *p) {
+    Vec3 f = ahead(K.yaw);
+    int ped = -1, car = -1, crowd = 0, only = TESTENV("BRW_KAIJU_ACT") ? atoi(TESTENV("BRW_KAIJU_ACT")) : 0;
+    f32 bp = 40.0f, bc = 44.0f, far = 1e9f;
+    K.aim = v3_add(K.pos, v3_scale(f, 45.0f));
+    for (int i = 0; i < MAX_PEDS; i++) {
+        if (!can_take(p->peds, i)) continue;
+        Vec3 d = v3_sub(p->peds->p[i].a.pos, K.pos);
+        f32 l = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f, c = (d.x * f.x + d.z * f.z) / l;
+        if (fabsf(d.y) > 12.0f) continue;
+        crowd += l < STAMP_R;
+        if (l > 14.0f && l < bp && c > 0.45f) bp = l, ped = i;
+        if (l > 24.0f && l < 66.0f && c > 0.5f && l < far) far = l, K.aim = p->peds->p[i].a.pos;
+    }
+    for (int i = 0; i < p->traffic->n; i++) {
+        const TrafficCar *t = &p->traffic->cars[i];
+        if (!car_free(t)) continue;
+        Vec3 d = v3_sub(t->pos, K.pos);
+        f32 l = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f, c = (d.x * f.x + d.z * f.z) / l;
+        if (fabsf(d.y) > 12.0f) continue;
+        if (l > 15.0f && l < bc && c > 0.35f) bc = l, car = i;
+        if (l > 26.0f && l < 70.0f && c > 0.5f && l < far) far = l, K.aim = t->pos;
+    }
+    Vec3 h = v3_sub(p->me, K.pos);
+    f32 hd = sqrtf(h.x * h.x + h.z * h.z) + 1e-3f, hc = (h.x * f.x + h.z * f.z) / hd, r = play_rnd(0, 1);
+    int him = K.hunt > 0 && p->cmb->dead_t <= 0 && fabsf(h.y) < 30.0f;
+    if (only > 0 && only < NACTS) {
+        if ((only == A_PED || only == A_SPIT) && ped < 0) return;
+        if (only == A_CAR && car < 0) return;
+        K.ped = only == A_PED || only == A_SPIT ? ped : -1, K.car = only == A_CAR ? car : -1;
+        act(p, only);
+        return;
+    }
+    if (him && hd < 70.0f && hc > 0.45f && hd > 22.0f && r < 0.5f) { K.aim = p->me; act(p, A_FIRE); return; }
+    if (him && hd < 36.0f && r < 0.8f) { act(p, hc < -0.1f ? A_TAIL : A_STAMP); return; }
+    if (car >= 0 && r < 0.6f) { K.car = car; act(p, A_CAR); return; }
+    if (ped >= 0 && r < 0.85f) { K.ped = ped; act(p, play_rnd(0, 1) < 0.4f ? A_SPIT : A_PED); return; }
+    if (far < 1e8f && r < 0.7f) { act(p, A_FIRE); return; }
+    if (crowd >= 3) { act(p, r < 0.5f ? A_STAMP : A_TAIL); return; }
+    if (r > 0.9f) act(p, r > 0.96f ? A_TAIL : A_ROAR);
+}
+static f32 ease(f32 t) { t = CLAMP(t, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); }
+
+static void act_update(Play *p, f32 dt) {
+    f32 was = K.t;
+    K.t += dt;
+#define AT(x) (was < (x) && K.t >= (x))
+    Vec3 f = ahead(K.yaw);
+    Peds *ps = p->peds;
+    Traffic *tr = p->traffic;
+    if (K.act == A_FIRE) {
+        if (K.t > 1.0f && K.t < 3.5f) {
+            Vec3 m = mouth(), d = v3_sub(K.aim, m);
+            if (K.hunt > 0) K.aim = v3_lerp(K.aim, p->me, CLAMP(0.7f * dt, 0, 1)); /* (it follows him, slower than he runs) */
+            if (AT(1.05f) && p->sfx->burn) snd_play(p->sfx->burn, 1.2f * dist_near(p, 200.0f), 0.6f, play_pan_of(p, K.pos), 0);
+            if ((K.sweep -= dt) <= 0) {
+                K.sweep = 0.25f;
+                for (int i = 0; i < MAX_PEDS; i++) {
+                    if (!can_take(ps, i)) continue;
+                    Vec3 q = v3_sub(ps->p[i].a.pos, K.aim);
+                    if (q.x * q.x + q.z * q.z < 7.5f * 7.5f && fabsf(q.y) < 9.0f) peds_ignite(ps, i), K.did++;
+                }
+                for (int i = 0; i < tr->n; i++) if (car_free(&tr->cars[i]) && tr->cars[i].burn_t <= 0 && v3_dist_xz(tr->cars[i].pos, K.aim) < 8.0f) tr->cars[i].burn_t = 1.6f, K.did++;
+                for (int b = 0; b < p->w->nbrk; b++) if (v3_len(v3_sub(p->w->brk[b].p, K.aim)) < 6.0f) K.did += smash_prop(p->w, b, v3_norm(v3(d.x, 8.0f, d.z)), 18.0f);
+                if (v3_dist_xz(p->me, K.aim) < 6.5f && fabsf(p->me.y - K.aim.y) < 10.0f) hit_hero(p, 1.5f, 0);
+            }
+        }
+    } else if (K.act == A_STAMP) {
+        if (AT(1.15f)) {
+            thud(p, K.pos, 1.5f);
+            K.did = smash(p, K.pos, STAMP_R, 0, 30.0f), K.wave = 0.001f;
+            if (v3_dist_xz(p->me, K.pos) < STAMP_R && (p->pl->in_car || p->pl->hero.on_ground) && fabsf(p->me.y - K.pos.y) < 10.0f) hit_hero(p, 4.0f, 17.0f); /* (jump, and it misses) */
+        }
+    } else if (K.act == A_TAIL) {
+        f32 a = K.yaw + 3.14159265f + 6.2831853f * ease((K.t - 0.4f) / 1.5f);
+        if (K.t > 0.45f && K.t < 1.85f && (K.sweep -= dt) <= 0) {
+            K.sweep = 0.1f;
+            for (f32 r = 18.0f; r < TAIL_R; r += 9.0f) {
+                Vec3 q = v3_add(K.pos, v3_scale(ahead(a), r));
+                K.did += smash(p, q, 7.5f, 0, 45.0f);
+                if (v3_dist_xz(p->me, q) < 6.0f && fabsf(p->me.y - K.pos.y) < 5.0f && p->pl->fling_t <= 0) hit_hero(p, 3.0f, 20.0f);
+            }
+        }
+        if (AT(0.5f) && p->sfx->swish) snd_play(p->sfx->swish, 1.5f * dist_near(p, 160.0f), 0.4f, play_pan_of(p, K.pos), 0);
+    } else if (K.act == A_PED || K.act == A_SPIT) {
+        Ped *o = K.ped >= 0 ? &ps->p[K.ped] : NULL;
+        int spit = K.act == A_SPIT, held = o && o->active && o->held;
+        if (AT(0.8f)) {
+            if (o && can_take(ps, K.ped) && v3_dist_xz(o->a.pos, K.pos) < 50.0f) held = peds_snatch(ps, K.ped);
+            else K.ped = -1;
+        }
+        if (K.t >= 0.8f && !held) { if (!spit || K.t < 3.6f) { K.ped = -1; if (K.t < k_act_t[K.act] - 0.5f && !K.did) K.t = k_act_t[K.act] - 0.5f; } }
+        else if (held) {
+            Vec3 to = spit && K.t > 1.9f ? v3_add(mouth(), v3_scale(f, -3.0f)) : hand();
+            peds_hold(ps, K.ped, v3_lerp(o->a.pos, v3_add(to, v3(0, -1.5f, 0)), CLAMP(12.0f * dt, 0, 1)), K.yaw);
+            f32 off = spit ? 3.6f : 2.05f;
+            if (K.t >= off) {
+                f32 a = K.yaw + play_rnd(-0.5f, 0.5f);
+                peds_throw(ps, K.ped, v3(cosf(a) * 32.0f, spit ? 9.0f : 16.0f, -sinf(a) * 32.0f));
+                if (spit && p->sfx->nslm) snd_play(p->sfx->slm[0], dist_near(p, 160.0f), 0.6f, play_pan_of(p, K.pos), 0);
+                K.did = 1, K.ped = -1;
+            }
+        }
+    } else if (K.act == A_CAR) {
+        TrafficCar *c = K.car >= 0 ? &tr->cars[K.car] : NULL;
+        if (AT(0.8f)) {
+            if (c && car_free(c) && v3_dist_xz(c->pos, K.pos) < 54.0f) c->held = 1, c->boff = v3(0, 0, 0);
+            else K.car = -1;
+        }
+        if (K.t >= 0.8f && K.car < 0 && !K.did && K.t < 2.3f) K.t = 2.3f;
+        if (K.car >= 0 && c->held) {
+            c->pos = v3_lerp(c->pos, v3_add(hand(), v3(0, -3.0f, 0)), CLAMP(10.0f * dt, 0, 1));
+            if (K.t >= 2.1f) {
+                f32 a = K.yaw + play_rnd(-0.6f, 0.6f);
+                traffic_let_go(tr, p->w, K.car);
+                c->bvel = v3(cosf(a) * 62.0f, 17.0f, -sinf(a) * 62.0f), c->bspin = 8.0f;
+                K.flying = K.car, K.flying_t = 0, K.car = -1, K.did = 1;
+                if (p->sfx->swish) snd_play(p->sfx->swish, dist_near(p, 160.0f), 0.5f, play_pan_of(p, K.pos), 0);
+            }
+        }
+    }
+#undef AT
+    if (K.t >= k_act_t[K.act]) {
+        if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: act %d done, %d things", K.act, K.did);
+        drop(p);
+        K.act = A_NONE, K.cool = play_rnd(1.5f, 4.0f);
+    }
+}
+
+/* ---- the frame ---- */
+static void walk(Play *p, Vec3 to, f32 dt) {
+    const World *w = p->w;
+    Vec3 d = v3_sub(to, K.pos);
+    f32 want = atan2f(-d.z, d.x), diff = wrap(want - K.yaw);
+    K.yaw = wrap(K.yaw + CLAMP(diff, -0.55f * dt, 0.55f * dt));
+    f32 go = fabsf(diff) > 1.1f ? 0.35f : 1.0f; /* (turns on the spot, nearly) */
+    K.go += CLAMP(go - K.go, -1.5f * dt, 1.5f * dt);
+    f32 c0 = cosf(K.ph);
+    K.ph += STEP_W * dt * (0.4f + 0.6f * K.go);
+    f32 v = SC * HIP * SWING * STEP_W * fabsf(cosf(K.ph)) * K.go;
+    Vec3 f = ahead(K.yaw);
+    K.pos.x += f.x * v * dt, K.pos.z += f.z * v * dt;
+    if (c0 * cosf(K.ph) <= 0) { /* a foot comes down */
+        K.foot = sinf(K.ph) > 0 ? 0 : 1; /* (the one in front) */
+        Vec3 at = v3_add(K.pos, v3_add(v3_scale(f, 9.0f), v3_scale(v3(-f.z, 0, f.x), (K.foot ? 5.4f : -5.4f) * SC)));
+        if (K.st == K_WALK) {
+            thud(p, at, 0.75f);
+            smash(p, at, FOOT_R, 1, 25.0f);
+            if (v3_dist_xz(p->me, at) < 9.0f && fabsf(p->me.y - K.pos.y) < 6.0f) hit_hero(p, 6.0f, 14.0f);
+        } else thud(p, at, 0.4f);
+    }
+    f32 h = w->sea_level - SUNK, th;
+    if (world_terrain(w, K.pos.x, K.pos.z, &th, NULL)) h = MAX(h, th);
+    if (K.lane >= 0 && v3_dist_xz(K.pos, w->lane[K.lane]) < 22.0f) h = MAX(h, w->lane[K.lane].y); /* (a bridge) */
+    K.pos.y += CLAMP(h - K.pos.y, -9.0f * dt, 9.0f * dt);
+}
+static int sees(const Play *p) {
+    if (p->cmb->dead_t > 0 || p->peds->hero_safe || peds_hero_inside() || fabsf(p->me.y - K.pos.y) > 45.0f || v3_dist_xz(p->me, K.pos) > SEE_R) return 0;
+    return world_raycast(p->w, v3_add(K.pos, v3(0, 34.0f * SC, 0)), v3_add(p->me, v3(0, 3.0f, 0))) > 0.95f;
+}
+static int free_way(const World *w, Vec3 to) { /* no house between: at the height of its hips, both sides */
+    Vec3 d = v3_sub(to, K.pos);
+    f32 l = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f, m = MIN(l, 32.0f), h;
+    Vec3 f = v3(d.x / l, 0, d.z / l), s = v3(-f.z, 0, f.x);
+    Vec3 e = v3_add(K.pos, v3_scale(f, m));
+    if (world_terrain(w, e.x, e.z, &h, NULL) && fabsf(h - K.pos.y) > 14.0f) return 0;
+    for (int k = -1; k <= 1; k++) {
+        Vec3 a = v3_add(K.pos, v3_add(v3_scale(s, k * 10.0f), v3(0, 13.0f, 0)));
+        if (world_raycast(w, a, v3_add(a, v3_scale(f, m))) < 0.98f) return 0;
+    }
+    return 1;
+}
+static void shots(Play *p) { /* his bullets and blows */
+    Combat *c = p->cmb;
+    if (c->nshot != K.last_shot) {
+        K.last_shot = c->nshot;
+        if (c->weapon != WPN_BAZOOKA && c->weapon != WPN_SLIME)
+            for (int k = 0; k <= 12; k++)
+                if (kaiju_inside(v3_lerp(c->shot_a, c->shot_b, k / 12.0f), 0.5f)) {
+                    hurt(1);
+                    if (TESTENV("BRW_LOGKAIJU") && K.hp % 20 == 0) LOG("kaiju: shot, %d left", K.hp);
+                    break;
+                }
+    }
+    int melee = c->punch_t > 0 && !p->pl->in_car;
+    if (melee && !K.melee && kaiju_inside(v3_add(p->me, v3(0, 2.0f, 0)), 3.0f)) {
+        hurt(1);
+        if (p->sfx->punch) snd_play(p->sfx->punch, 0.7f, 0.8f, 0, 0);
+    }
+    K.melee = (f32)melee;
+}
+static void pose(void);
+
+void kaiju_update(Play *p, f32 dt) {
+    const World *w = p->w;
+    Combat *cb = p->cmb;
+    if (!w->hf[0].nx || !K.far) return;
+    K.clock += dt;
+    if (TESTENV("BRW_KAIJU") && K.next == KAIJU_FIRST) K.next = atof(TESTENV("BRW_KAIJU"));
+    if (K.clock >= K.next) { /* (one that is still about: no new one) */
+        while (K.next <= K.clock) K.next += KAIJU_EVERY;
+        if (K.st == K_OFF) {
+            if (K.home.y == 0) K.home = find_home(w);
+            if (K.home.y < -1e8f) { LOG("kaiju: no deep water off the beach"); K.next = 1e18; return; }
+            K.hp = TESTENV("BRW_KAIJU_HP") ? atoi(TESTENV("BRW_KAIJU_HP")) : KAIJU_HP;
+            to_sea(p);
+            snprintf(cb->msg, sizeof cb->msg, T("[DRAGON][WARN] SOMETHING HUGE IS OUT IN THE SEA!"));
+            cb->msg_t = 5.0f;
+            roar(p, 0, 0.85f);
+            LOG("kaiju: out in the sea at %.0f %.0f (%.0f away) after %.0f s of play", K.pos.x, K.pos.z, v3_dist_xz(K.pos, p->me), K.clock);
+            if (TESTENV("BRW_KAIJU_AT")) { /* test: ashore at x,z */
+                float x = 0, z = 0;
+                if (sscanf(TESTENV("BRW_KAIJU_AT"), "%f,%f", &x, &z) == 2) {
+                    f32 h = 0;
+                    world_terrain(w, x, z, &h, NULL);
+                    K.pos = v3(x, h, z), K.st = K_WALK, K.cool = 1.0f;
+                }
+            }
+        }
+    }
+    if (K.wave > 0 && (K.wave += dt) > 0.8f) K.wave = 0;
+    if (K.flying >= 0) { /* the car it threw: it blows up where it lands */
+        TrafficCar *c = &p->traffic->cars[K.flying];
+        K.flying_t += dt;
+        if (!c->active || c->hp <= 0) K.flying = -1;
+        else if ((K.flying_t > 0.3f && c->boff.y <= 0.01f) || K.flying_t > 3.0f) {
+            Vec3 at = v3_add(c->pos, c->boff);
+            K.flying = -1;
+            traffic_wreck(c);
+            smash(p, at, 6.0f, 0, 20.0f);
+            if (v3_dist_xz(at, p->me) < 6.0f) hit_hero(p, 4.0f, 12.0f);
+        }
+    }
+    cb->big_r = 0;
+    if (K.st == K_OFF) return;
+    if (TESTENV("BRW_KAIJU_FRONT")) { /* test: always on the ground ahead of him */
+        f32 y = p->pl->in_car ? p->pl->car.yaw : p->pl->hero.yaw, h = 0;
+        K.pos = v3_add(p->me, v3_scale(ahead(y), 22.0f)), K.st = K_WALK;
+        if (world_terrain(w, K.pos.x, K.pos.z, &h, NULL)) K.pos.y = h;
+    }
+    K.hurt_t -= dt;
+    cb->big_at = v3_add(K.pos, v3(0, K.st == K_SEA || K.st == K_WADE ? SUNK + 14.0f : 26.0f, 0)), cb->big_r = K.st == K_DYING ? 0 : 9.0f * SC;
+    shots(p);
+    f32 d = v3_dist_xz(K.pos, p->me);
+    if (K.hp <= 0 && K.st != K_DYING) {
+        drop(p);
+        K.act = A_NONE, K.st = K_DYING, K.t = 0;
+        roar(p, 0, 0.7f);
+        LOG("kaiju: beaten at %.0f %.0f after %.0f s of play", K.pos.x, K.pos.z, K.clock);
+        snprintf(cb->msg, sizeof cb->msg, T("[DRAGON][STAR] YOU DEFEATED THE BRICKOSAURUS! [GOLD] %d"), KAIJU_GOLD);
+        cb->msg_t = 6.0f, p->sfx->hurra_t = 3.0f;
+    }
+    if (K.st == K_DYING) {
+        f32 was = K.t;
+        K.t += dt;
+        if (was < 1.6f && K.t >= 1.6f) { /* it falls on its nose */
+            thud(p, K.pos, 1.6f);
+            smash(p, v3_add(K.pos, v3_scale(ahead(K.yaw), 34.0f)), 22.0f, 1, 30.0f);
+            Vec3 g = d < 70.0f ? v3_lerp(p->me, K.pos, 0.3f) : K.pos;
+            combat_drop_gold(cb, v3_add(g, v3(0, MAX(0.0f, w->sea_level - g.y), 0)), KAIJU_GOLD);
+        }
+        if (K.t > 3.0f) K.sink = (K.t - 3.0f) * 9.0f;
+        if (K.t > 6.0f) K.st = K_OFF;
+        pose();
+        return;
+    }
+    if (K.st == K_SEA) {
+        K.pos = K.home, K.pos.y += 0.7f * sinf((f32)K.clock * 0.8f);
+        K.yaw += 0.05f * sinf((f32)K.clock * 0.23f) * dt;
+        if ((K.grumble -= dt) <= 0) { K.grumble = play_rnd(25.0f, 45.0f); if (d < 330.0f) roar(p, 1, 0.75f); }
+        int wake = K.hurt_t > 0;
+        if (p->pl->swimming && d < WAKE_R) wake = 1;
+        if (wake) {
+            K.st = K_WADE, K.lane = nearest(w, v3(-1174.0f, 0, -280.0f)), K.prev = -1, K.stuck = 0;
+            act(p, A_ROAR);
+            snprintf(cb->msg, sizeof cb->msg, T("[DRAGON][SKULL] THE BRICKOSAURUS IS COMING!"));
+            cb->msg_t = 5.0f;
+            LOG("kaiju: awake, %.0f from him", d);
+        }
+        pose();
+        return;
+    }
+    /* awake */
+    K.lost = d > LOST_R ? K.lost + dt : 0;
+    if (K.lost > 90.0f) { drop(p); to_sea(p); LOG("kaiju: back in the sea"); return; }
+    if ((K.fear_t -= dt) <= 0) { /* everybody runs */
+        K.fear_t = 0.7f;
+        for (int i = 0; i < MAX_STREET; i++) if (peds_calm_walker(p->peds, i) && v3_dist2_xz(p->peds->p[i].a.pos, K.pos) < 75.0f * 75.0f) p->peds->p[i].flee_t = play_rnd(5.0f, 8.0f);
+    }
+    K.hunt -= dt, K.bored -= dt;
+    if (K.st == K_WALK && K.bored <= 0 && K.hunt <= 0 && sees(p)) K.hunt = HUNT_T, K.bored = HUNT_T + BORED_T;
+    if (K.act) {
+        K.go = MAX(0.0f, K.go - 2.0f * dt);
+        if (K.act == A_FIRE || K.act == A_CAR || K.act == A_PED || K.act == A_SPIT) {
+            Vec3 q = K.act == A_FIRE ? K.aim : K.act == A_CAR ? (K.car >= 0 ? p->traffic->cars[K.car].pos : K.aim) : K.ped >= 0 ? p->peds->p[K.ped].a.pos : K.aim;
+            if (K.t < 0.8f || K.act == A_FIRE) K.yaw = wrap(K.yaw + CLAMP(wrap(atan2f(-(q.z - K.pos.z), q.x - K.pos.x) - K.yaw), -0.7f * dt, 0.7f * dt));
+        }
+        act_update(p, dt);
+        pose();
+        return;
+    }
+    Vec3 to = K.pos, was = K.pos;
+    int after = 0;
+    if (K.st == K_WALK && K.hunt > 0) {
+        if (p->cmb->dead_t > 0 || peds_hero_inside() || !free_way(w, p->me)) K.hunt = 0, K.bored = BORED_T, K.lane = -1;
+        else after = 1, to = p->me;
+    }
+    if (!after) {
+        if (K.lane < 0) K.lane = nearest(w, K.pos), K.prev = -1;
+        if (K.lane < 0) return;
+        if (v3_dist_xz(K.pos, w->lane[K.lane]) < 9.0f) { /* on to the next piece of road */
+            int n = next_sample(w, K.lane, K.prev);
+            K.prev = K.lane;
+            if (n >= 0) K.lane = n;
+            if (K.st == K_WADE) K.st = K_WALK, K.cool = 0.5f;
+        }
+        to = w->lane[K.lane];
+    }
+    if (!after || d > 18.0f) walk(p, to, dt);
+    K.stuck = v3_dist2_xz(was, K.pos) < 1e-6f ? K.stuck + dt : 0;
+    if (K.st == K_WADE && K.pos.y > w->sea_level - 3.0f) K.st = K_WALK, K.cool = 0.5f, LOG("kaiju: ashore at %.0f %.0f", K.pos.x, K.pos.z);
+    if (K.st == K_WALK && (K.cool -= dt) <= 0) { K.cool = 0.6f; think(p); }
+    if (TESTENV("BRW_LOGKAIJU") && p->frame % 120 == 0) LOG("kaiju: at %.0f %.1f %.0f, state %d, lane %d, hunt %.1f, hp %d, %.0f from him", K.pos.x, K.pos.y, K.pos.z, K.st, K.lane, K.hunt, K.hp, d);
+    pose();
+}
+
+/* ---- the drawing ---- */
+static Mat4 joint(const Mat4 *m, Vec3 at, f32 rz, f32 ry) { /* rz > 0: its front up */
+    f32 c = cosf(rz), s = sinf(rz);
+    Mat4 t = m4_translate(at), y = m4_rot_y(ry), z = {{c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+    Mat4 a = m4_mul(m, &t), b = m4_mul(&a, &y);
+    return m4_mul(&b, &z);
+}
+static Mat4 stand(f32 sink, f32 yaw) { /* where it stands, and its size */
+    Mat4 m = yaw_matrix(v3(K.pos.x, K.pos.y - sink, K.pos.z), yaw);
+    for (int i = 0; i < 12; i++) if ((i & 3) != 3) m.m[i] *= SC;
+    return m;
+}
+static void pose(void) {
+    f32 t = K.t, lean = -0.05f, spin = 0, neck = 0.06f * sinf((f32)K.clock * 0.9f), jaw_ = 0.12f + 0.05f * sinf((f32)K.clock * 1.7f), armr = 0.12f * sinf(K.ph), arml = -armr, turn = 0.25f * sinf((f32)K.clock * 0.5f), lift = 0, legs = K.go > 0.02f ? K.go : 0;
+    f32 fall = 0;
+    if (K.st == K_DYING) fall = -1.45f * ease((t - 0.5f) / 1.1f) * ease((t - 0.5f) / 1.1f), jaw_ = 0.6f;
+    switch (K.act) {
+    case A_ROAR: { f32 k = ease(t / 0.5f) * ease((2.8f - t) / 0.5f); neck += 0.55f * k, jaw_ += 0.65f * k, lean += 0.12f * k, armr += 0.6f * k, arml += 0.6f * k, turn += 0.06f * k * sinf(t * 23.0f); break; }
+    case A_FIRE: { f32 k = ease((t - 0.7f) / 0.4f) * ease((4.0f - t) / 0.5f), b = ease(t / 0.6f) * (1 - ease((t - 0.7f) / 0.3f)); neck += 0.5f * b - 0.62f * k, jaw_ += 0.3f * b + 0.6f * k, lean += 0.1f * b - 0.12f * k, turn *= 1 - k; break; }
+    case A_PED: case A_SPIT: case A_CAR: {
+        f32 dn = ease(t / 0.8f) * (1 - ease((t - 0.8f) / 0.8f)), up = ease((t - 0.8f) / 0.8f), end = K.act == A_SPIT ? 2.2f : 2.05f, th = ease((t - end) / 0.15f), off = 1 - ease((t - end - 0.2f) / 0.4f);
+        lean -= 0.75f * dn, neck -= 0.2f * dn, armr += (-0.5f * dn + 1.5f * up * (1 - th) - 0.3f * th) * (up > 0 ? off : 1.0f), arml += 0.4f * up * off, turn *= 0.3f;
+        if (K.act == A_SPIT && t > 1.9f) { /* chews, and spits */
+            f32 k = ease((t - 3.3f) / 0.25f);
+            jaw_ = t < 2.3f ? 0.6f : 0.08f + 0.22f * fabsf(sinf(t * 9.0f)) * (1 - k) + 0.7f * k * ease((4.4f - t) / 0.4f), neck += 0.35f * ease((t - 2.4f) / 0.5f) * (1 - k) - 0.15f * k * ease((4.4f - t) / 0.4f);
+        }
+        break;
+    }
+    case A_STAMP: { f32 k = ease(t / 0.9f) * (1 - ease((t - 1.0f) / 0.15f)); lift = k, lean += 0.14f * k - 0.12f * (t > 1.1f ? ease((2.0f - t) / 0.7f) : 0), armr += 0.5f * k, arml += 0.5f * k; break; }
+    case A_TAIL: spin = 6.2831853f * ease((t - 0.4f) / 1.5f), lean -= 0.16f * ease(t / 0.4f) * ease((2.2f - t) / 0.3f), neck += 0.12f; break;
+    default: break;
+    }
+    Mat4 b0 = stand(K.sink, K.yaw + spin), base = joint(&b0, v3(0, 0, 0), fall, 0);
+    f32 bob = legs * 0.7f * fabsf(cosf(K.ph)), roll = legs * 0.05f * sinf(K.ph);
+    Mat4 bd = joint(&base, v3(0, HIP + bob, 0), lean, roll);
+    K.m[P_BODY] = bd;
+    K.m[P_HEAD] = joint(&bd, J_HEAD, neck - lean * 0.5f, turn);
+    K.m[P_JAW] = joint(&K.m[P_HEAD], J_JAW, -jaw_, 0);
+    K.m[P_ARM_L] = joint(&bd, J_ARM(-1), arml, 0.1f);
+    K.m[P_ARM_R] = joint(&bd, J_ARM(1), armr, -0.1f);
+    for (int s = 0; s < 2; s++) {
+        f32 q = K.ph + (s ? 3.14159265f : 0), a = legs * SWING * sinf(q), up = legs * 2.6f * MAX(0.0f, cosf(q));
+        if (s && lift > 0) a += 0.75f * lift, up += 5.0f * lift;
+        K.m[s ? NPARTS : P_LEG] = joint(&base, v3(0, HIP + up, s ? 5.4f : -5.4f), a, 0);
+    }
+    Mat4 tm = joint(&bd, J_TAIL, 0.12f - lean, 0.16f * sinf((f32)K.clock * 1.1f) + (K.act == A_TAIL ? -0.3f : 0));
+    for (int k = 0; k < 3; k++) {
+        K.m[P_TAIL0 + k] = tm;
+        tm = joint(&tm, v3(-k_tail_l, -1.2f, 0), k ? -0.08f : -0.02f, 0.24f * sinf((f32)K.clock * 1.1f - 0.9f * (k + 1)) + (K.act == A_TAIL ? -0.3f * ease(t / 0.4f) : 0));
+    }
+    K.posed = 1;
+}
+
+void kaiju_draw(const Play *p) {
+    if (K.st == K_OFF || !K.posed || world_planet_hides(p->w, p->eye, K.pos)) return;
+    f32 d = v3_dist_xz(K.pos, p->eye);
+    if (d > 1000.0f) return;
+    if (d > LOD_FAR && K.st != K_DYING) {
+        Mat4 m = stand(0, K.yaw);
+        if (K.far) r_draw_model(K.far, &m);
+        return;
+    }
+    int l = LEVELS > 1 && d < LOD_NEAR ? 1 : 0;
+    if (TESTENV("BRW_KAIJU_LOD")) l = CLAMP(atoi(TESTENV("BRW_KAIJU_LOD")), 0, LEVELS - 1);
+    for (int k = 0; k <= NPARTS; k++) {
+        const Model *m = K.part[l][k == NPARTS ? P_LEG : k];
+        if (m) r_draw_model(m, &K.m[k]);
+    }
+    if (K.act == A_FIRE && K.t > 1.0f && K.t < 3.6f) { /* the fire: from its mouth down to where it aims */
+        Vec3 a = mouth(), q = v3_add(K.aim, v3(0, 1.0f, 0));
+        f32 reach = ease((K.t - 1.0f) / 0.35f);
+        for (int k = 0; k < 26; k++) {
+            f32 u = fmodf((f32)k * 0.381966f + K.t * 1.9f, 1.0f), w = (0.4f + u * 3.0f) * SC * 0.7f;
+            Vec3 e = v3_lerp(a, q, u * reach);
+            e.x += sinf(k * 5.1f + K.t * 7.0f) * w, e.y += sinf(k * 2.3f + K.t * 13.0f) * w * 0.5f + 0.6f, e.z += cosf(k * 3.7f + K.t * 9.0f) * w;
+            combat_fireball(e, (0.6f + 2.4f * u) * (0.65f + 0.5f * fabsf(sinf(k * 1.7f + K.t * 17.0f))));
+        }
+    }
+}
+void kaiju_glow(const Play *p) {
+    if (K.st == K_OFF || !K.posed || world_planet_hides(p->w, p->eye, K.pos)) return;
+    if (K.act == A_FIRE && K.t > 0.3f && K.t < 3.7f) {
+        Vec3 a = mouth();
+        atmos_oglow(a, 3.0f + 3.0f * ease(K.t), 0.9f, 400.0f);
+        if (K.t > 1.0f) atmos_oglow_line(a, K.aim, 5.0f, 0.7f, 400.0f), atmos_oglow(K.aim, 11.0f, 0.8f, 400.0f);
+    }
+    for (int s = -1; s <= 1 && K.st != K_DYING; s += 2) atmos_yglow(m4_point(&K.m[P_HEAD], v3(5.8f, 4.0f, s * 2.4f)), 1.7f, 0.8f, 700.0f); /* its eyes */
+    if (K.wave > 0) /* the stamp's ring runs out over the ground */
+        for (int k = 0; k < 14; k++) {
+            f32 a = k * 0.4488f, r = STAMP_R * MIN(1.0f, K.wave / 0.45f);
+            atmos_oglow(v3(K.pos.x + cosf(a) * r, K.pos.y + 1.0f, K.pos.z + sinf(a) * r), 4.0f, 0.7f * (1.0f - K.wave / 0.8f), 200.0f);
+        }
+}
+void kaiju_hud(const Play *p, int sw, int sh, f32 sc) {
+    (void)sh;
+    if (!awake() || v3_dist_xz(K.pos, p->me) > 170.0f) return;
+    f32 bw = MIN(sw * 0.4f, 200.0f * sc), bh = 6.0f * sc, x = (sw - bw) * 0.5f, y = 54.0f * sc, k = CLAMP((f32)K.hp / (f32)KAIJU_HP, 0.0f, 1.0f);
+    icon_text_draw("[DRAGON]", x - 14.0f * sc, y - 2.0f * sc, sc, 0xffffffff);
+    r_quad2d(x - sc, y - sc, bw + 2 * sc, bh + 2 * sc, 0, 0, 0, 0, 0, 0x000000c0);
+    r_quad2d(x, y, bw * k, bh, 0, 0, 0, 0, 0, K.hurt_t > 0 ? 0xffffffff : 0x4E9A4Aff);
+}

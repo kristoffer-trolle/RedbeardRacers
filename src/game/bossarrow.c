@@ -3,6 +3,7 @@
 #include "brine.h"
 #include "army.h"
 #include "chief.h"
+#include "kaiju.h"
 #include "shadow.h"
 #include "peds.h"
 #include "speech.h"
@@ -50,6 +51,7 @@ void bossarrow_hud(const Play *p, int sw, int sh, f32 sc) {
     int si = peds_shadow(p->peds);
     if (si >= 0 && p->peds->p[si].active && p->peds->p[si].hp > 0) point_at(p, p->peds->p[si].a.pos, sw, sh, sc, 0xff2020);
     if (army_song(&at)) point_at(p, at, sw, sh, sc, 0x3080ff);
+    if (kaiju_where(&at)) point_at(p, at, sw, sh, sc, 0x40c040);
     if (chief_where(&at)) point_at(p, at, sw, sh, sc, 0xffd820); /* (19-12: the islanders' chief - yellow) */
 }
 

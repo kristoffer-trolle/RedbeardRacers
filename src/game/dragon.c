@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "dragon.h"
+#include "kaiju.h"
 #include "builds.h"
 #include "carvis.h"
 #include "speech.h"
@@ -194,7 +195,7 @@ void dragon_update(Play *p, int fire, f32 dt) {
         GroundHit g;
         int boom = g_drg.bomb[q].t <= 0 || world_raycast(w, old, np) < 1.0f;
         if (world_ground(w, np.x, np.z, old.y + 1.0f, &g) && np.y < g.y + 0.5f) boom = 1, np.y = g.y + 0.5f;
-        if (np.y < w->sea_level) boom = 1;
+        if (np.y < w->sea_level || kaiju_inside(np, 1.0f)) boom = 1;
         for (int i = 0; i < p->traffic->n && !boom; i++)
             if (p->traffic->cars[i].active && v3_len(v3_sub(p->traffic->cars[i].pos, np)) < 4.0f) boom = 1;
         g_drg.bomb[q].p = np;
