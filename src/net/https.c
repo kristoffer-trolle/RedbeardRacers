@@ -115,6 +115,7 @@ void net_nap(int ms) { usleep((useconds_t)ms * 1000); }
 static void sock_nonblock(Sock s) { fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK); }
 #if defined(__3DS__)
 #include <3ds.h>
+#include <arpa/inet.h>
 #include <malloc.h>
 #define SOC_SIZE 0x80000
 static u32 *g_soc;
@@ -187,6 +188,40 @@ static int sock_send(Sock s, const void *d, int n) {
     int r = (int)send(s, d, (size_t)n, MSG_NOSIGNAL);
     return r >= 0 ? r : SOCK_WAIT ? -1 : -2;
 }
+#if defined(__3DS__)
+/* the real console: a connect that waits (we have a thread of our own) and only then the socket set not to; asking a non-blocking one with
+ * select and SO_ERROR failed there at once, and so may the first name look-up just after the start: tried again until time is up */
+static Sock sock_open(const char *host, int port, HttpReq *q, double end) {
+    for (int k = 0; !*q->cancel && (k == 0 || plat_time() < end); k++) {
+        if (k) net_nap(300);
+        struct hostent *h = gethostbyname(host);
+        if (!h || !h->h_addr_list || !h->h_addr_list[0]) {
+            if (k < 4) LOG("net: %s: no address (h_errno %d)", host, h_errno);
+            continue;
+        }
+        struct in_addr list[4];
+        int n = 0;
+        while (n < 4 && h->h_addr_list[n]) memcpy(&list[n], h->h_addr_list[n], 4), n++;
+        for (int i = 0; i < n && !*q->cancel; i++) {
+            struct sockaddr_in a;
+            memset(&a, 0, sizeof a);
+            a.sin_family = AF_INET, a.sin_port = htons((u16)port), a.sin_addr = list[i];
+            Sock s = socket(AF_INET, SOCK_STREAM, 0);
+            if (s < 0) {
+                if (k < 4) LOG("net: no socket (errno %d)", errno);
+                break;
+            }
+            if (connect(s, (struct sockaddr *)&a, sizeof a) == 0 || errno == EISCONN) {
+                sock_nonblock(s);
+                return s;
+            }
+            if (k < 4) LOG("net: %s, address %d of %d: errno %d", host, i + 1, n, errno);
+            sock_close(s);
+        }
+    }
+    return BAD_SOCK;
+}
+#else
 static Sock sock_open(const char *host, int port, HttpReq *q, double end) {
     struct addrinfo hint, *list = NULL;
     char ps[12];
@@ -220,6 +255,7 @@ static Sock sock_open(const char *host, int port, HttpReq *q, double end) {
     freeaddrinfo(list);
     return got;
 }
+#endif
 static u32 noise(void) {
     double t = plat_time();
     u32 h[2];

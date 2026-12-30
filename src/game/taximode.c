@@ -41,6 +41,7 @@ enum { M_OFF, M_LOOK, M_FETCH, M_BOARD, M_RIDE };
 static struct {
     int st, who, last, trips, gold, was_in;
     f32 t, limit, clock, ask, in_t, look_t;
+    int was_in;
     Vec3 at, zone;         /* where the passenger waits / is going; the place on the road to stop */
     int walker; f32 walk_t; Vec3 walk_to; /* the one who just got out, on his way to the shop's door */
     int route_n;
@@ -202,7 +203,6 @@ static void stop(Play *p, const char *why) {
     snprintf(m, sizeof m, "%s%s", why ? T(why) : "", t);
     msg(p, m, 5.0f);
     LOG("taxi mode: over after %d passengers, %d gold (in car %d, car %.0f, dead %.1f, pulled out %d)", M.trips, M.gold, p->pl->in_car, p->cmb->car_hp, p->cmb->dead_t, p->pl->pulled_out);
-    radio_song(NULL, 0);
     M.st = M_OFF, M.who = -1, M.in_t = 0;
 }
 
@@ -320,6 +320,9 @@ void taximode_input(Play *p, Input *in) {
 void taximode_update(Play *p, f32 dt) {
     Peds *ps = p->peds;
     int on = in_taxi(p);
+    if (on && !M.was_in) radio_song("taxi_0", SONG_LOOP); /* every taxi plays its song, missions or not (the radio button: the radio instead) */
+    else if (!on && M.was_in) radio_song(NULL, 0);
+    M.was_in = on;
     M.in_t = on ? M.in_t + dt : 0;
     if (M.ask > 0) M.ask -= dt;
     if (M.walker >= 0) { /* to the shop's door, then he goes his own way */
