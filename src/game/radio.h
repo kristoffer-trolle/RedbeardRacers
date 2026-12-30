@@ -21,6 +21,9 @@ void radio_init(const char *root); /* (21-12: streamed - no buffer any more) */
 void radio_update(f32 dt, f32 vol, int next, const RadioNews *n);
 /* 16-12: 1 = pirate radio (the pirate host bought in Radio Bricks' studio): radio/pirate_<n>.bra and the shanties instead */
 void radio_pirate(int on);
+/* a song of its own in the car instead of the radio (the taxi missions): music/<name>.bra, whole, again from loop_s; NULL = the radio.
+ * {R} skips it as any tune. No such file: the radio goes on */
+void radio_song(const char *name, f32 loop_s);
 /* what is on now (for the HUD): tune name, or NULL during the news / off */
 
 #endif

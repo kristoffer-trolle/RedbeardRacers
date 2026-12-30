@@ -97,8 +97,7 @@ void taxi_hijacked(Peds *ps, Traffic *t, const World *w, int ti, Vec3 out) {
     LOG("taxi %d: hijacked, passenger %d on foot (seated %d)", k, who, who >= 0 ? ps->p[who].seated : 0);
 }
 
-/* the point on the pavement beside the road nearest q; 0: no road near */
-static int kerb_at(const World *w, Vec3 q, Vec3 *out) {
+int taxi_kerb(const World *w, Vec3 q, Vec3 *out) {
     int b = -1;
     f32 bd = 32.0f * 32.0f;
     for (int g = 0; g < w->nlane; g++) {
@@ -126,7 +125,7 @@ static void new_fare(Play *p) {
         f32 d = v3_dist_xz(pd->a.pos, p->me);
         if (d < 22.0f || d > 110.0f) continue;
         d = fabsf(d - 45.0f); /* (where he can see it) */
-        if (d < bd && kerb_at(w, pd->a.pos, &q)) bd = d, best = i, at = q;
+        if (d < bd && taxi_kerb(w, pd->a.pos, &q)) bd = d, best = i, at = q;
     }
     if (best < 0) return;
     bd = 1e9f;
@@ -261,6 +260,10 @@ int taxi_cam(const Play *p, Vec3 *eye, Vec3 *at) { /* (test: the camera on the f
     return 0;
 }
 
+Vec3 taxi_back_seat(const CarVis *cv, const Mat4 *m) {
+    return v3_add(carvis_seat(cv, m), v3(-2.9f * m->m[0], -2.9f * m->m[1] - SEAT_DROP, -2.9f * m->m[2]));
+}
+
 void taxi_late(Play *p) {
     const CarVis *cv = carvis_get(T.vis);
     for (int k = 0; cv && k < NTAXI; k++) {
@@ -270,7 +273,7 @@ void taxi_late(Play *p) {
         Ped *pd = &p->peds->p[T.x[k].who];
         if (!pd->active || !pd->seated) continue;
         Mat4 m = traffic_matrix(c);
-        pd->a.pos = v3_add(carvis_seat(cv, &m), v3(-2.9f * m.m[0], -2.9f * m.m[1] - SEAT_DROP, -2.9f * m.m[2])); /* the back seat */
+        pd->a.pos = taxi_back_seat(cv, &m);
         pd->a.sit = 2; /* (the legs straight out, not down through the floor) */
         pd->a.yaw = atan2f(-m.m[2], m.m[0]);
     }

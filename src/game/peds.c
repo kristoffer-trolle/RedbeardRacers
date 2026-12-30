@@ -6475,7 +6475,7 @@ void peds_draw(Peds *ps, Vec3 eye, Vec3 view_dir) {
             Vec3 seg = v3_sub(t, eye), rel = v3_sub(c, eye);
             f32 sl = v3_dot(seg, seg), u = sl > 0 ? v3_dot(rel, seg) / sl : 0;
             int block = 0;
-            if (u > 0.0f && u < 1.0f) {
+            if (u > 0.0f && u < 1.0f && !pd->seated) {
                 Vec3 off = v3_sub(rel, v3_scale(seg, u));
                 block = v3_dot(off, off) < (2.6f * FW) * (2.6f * FW);
             }

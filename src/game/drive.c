@@ -73,6 +73,7 @@
 #include "noob.h"
 #include "shopping.h"
 #include "taxi.h"
+#include "taximode.h"
 #include "race.h"
 #include "gunn.h"
 #include "safe.h"
@@ -654,6 +655,7 @@ int drive_run(GameCtx *g) {
     police_init(a);
     MEMMAP("police_init");
     taxi_init();
+    taximode_init(a);
     ambulance_init(); /* 16-12: the ambulance (its car of bricks) */
     MEMMAP("ambulance_init");
     military_init(a); /* the military's tank (bricks too) */
@@ -1399,6 +1401,7 @@ int drive_run(GameCtx *g) {
         }
         if ((in.pressed & BTN_X) && have_hero && cmb.dead_t <= 0 && !cmb.shop_open && race_try_start(&ctx)) in.pressed &= ~BTN_X; /* 20-12: the race */
         if ((in.pressed & BTN_X) && have_hero && cmb.dead_t <= 0 && !cmb.shop_open && gunn_try_hire(&ctx)) in.pressed &= ~BTN_X; /* 20-12: Ben Gunn */
+        taximode_input(&ctx, &in);
         race_input(&in); /* (the countdown, the prize-giving: hands off) */
         if (TESTENV("BRW_EXIT_AT") && frame_no == atoi(TESTENV("BRW_EXIT_AT"))) { /* test: get out at this frame (also in the air) */
             LOG("exit test: frame %d, in car %d heli %d y %.1f ground %d", frame_no, G.in_car, G.heli, G.car.pos.y, G.car.on_ground);
@@ -2135,6 +2138,7 @@ int drive_run(GameCtx *g) {
             fish_update(&ctx, dt);
             shopping_update(&ctx, dt);
             taxi_update(&ctx, dt);
+            taximode_update(&ctx, dt);
             noob_update(&ctx, dt);
             bosswait_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
@@ -2885,6 +2889,7 @@ int drive_run(GameCtx *g) {
         tornado_update(&ctx, dt);
         shopping_late(&ctx, dt);
         taxi_late(&ctx);
+        taximode_late(&ctx);
         giga_update(&ctx, dt);   /* 16-12: GIGA Redbeard - his size, the stomping, the laughing */
         G.hero.metal_on = cmb.power == PU_METAL;
         g_combat_world = w;
@@ -3970,7 +3975,7 @@ int drive_run(GameCtx *g) {
                     target = v3_add(tc->pos, v3(0, 2.8f, 0));
                 }
             }
-            if (TESTENV("BRW_TAXICAM") && taxi_cam(&ctx, &eye, &target)) cam = eye;
+            if (TESTENV("BRW_TAXICAM") && (atoi(TESTENV("BRW_TAXICAM")) == 4 ? taximode_cam(&ctx, &eye, &target) : taxi_cam(&ctx, &eye, &target))) cam = eye;
             if (TESTENV("BRW_EYE")) { /* 20-12 (test): the camera at x,y,z looking at x,y,z (screenshots of the gold statue) */
                 f32 e[6];
                 if (sscanf(TESTENV("BRW_EYE"), "%f,%f,%f,%f,%f,%f", &e[0], &e[1], &e[2], &e[3], &e[4], &e[5]) == 6)
@@ -4472,6 +4477,7 @@ int drive_run(GameCtx *g) {
         zombie_glow(&ctx);
         rescue_glow(&ctx);
         mutant_glow(&ctx); /* 19-12: the mutant's green glow */
+        taximode_draw(&ctx);
         race_draw(&ctx); /* 20-12: the racers, the gates, the medals */
         statue_glow(&ctx);
         chief_glow(&ctx); /* 19-12: the chief's yellow glow, beam and lightning */
@@ -4638,7 +4644,7 @@ int drive_run(GameCtx *g) {
                 font_draw_shadow(buf, 8 * sc, 18 * sc, sc, day.night > 0.5f ? 0x9ab0ffff : 0xffffffff);
             }
             if (have_hero && (!menu_up || cmb.shop_open)) combat_hud(&cmb, sw, sh, sc, !G.in_car); /* (a shop: only its gold + the menu) */
-            if (!menu_up && !G.help) shadow_hud(&ctx, sw, sh, sc), brine_hud(&ctx, sw, sh, sc), chief_hud(&ctx, sw, sh, sc), mutant_hud(&ctx, sw, sh, sc), army_hud(&ctx, sw, sh, sc), military_hud(&ctx, sw, sh, sc), dungeon_hud(&ctx, sw, sh, sc), mine_hud(&ctx, sw, sh, sc), crusher_hud(&ctx, sw, sh, sc), bossarrow_hud(&ctx, sw, sh, sc), race_hud(&ctx, sw, sh, sc), governor_hud(&ctx, sw, sh, sc);
+            if (!menu_up && !G.help) shadow_hud(&ctx, sw, sh, sc), brine_hud(&ctx, sw, sh, sc), chief_hud(&ctx, sw, sh, sc), mutant_hud(&ctx, sw, sh, sc), army_hud(&ctx, sw, sh, sc), military_hud(&ctx, sw, sh, sc), dungeon_hud(&ctx, sw, sh, sc), mine_hud(&ctx, sw, sh, sc), crusher_hud(&ctx, sw, sh, sc), bossarrow_hud(&ctx, sw, sh, sc), race_hud(&ctx, sw, sh, sc), taximode_hud(&ctx, sw, sh, sc), governor_hud(&ctx, sw, sh, sc);
             designer_hud(&peds, sw, sh, sc, cmb.gold);
             carbuild_hud(sw, sh, sc, cmb.gold);
             signboard_hud(sw, sh, sc);
@@ -4655,6 +4661,7 @@ int drive_run(GameCtx *g) {
                 Ped *pd = &peds.p[i];
                 if (!pd->active || pd->state == PED_DEAD || pd->hp <= 0) { if (pd->active) pd->hp0 = 0; continue; }
                 if (pd->hp > pd->hp0) pd->hp0 = pd->hp;
+                if (pd->seated && G.in_car) continue; /* (his own passenger) */
                 if (pd->nursery) continue; /* (19-12: no health bars in the kindergarten - the children, the pedagogue) */
                 if (pd->guide && race_running()) continue; /* (20-12: the racers on the podium) */
                 Vec3 hp_at = v3_add(pd->a.pos, v3(0, 5.7f * (pd->a.draw_scale > 0 ? pd->a.draw_scale : 1.0f), 0)), dd = v3_sub(hp_at, G.hero.pos);

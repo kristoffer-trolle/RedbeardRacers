@@ -139,9 +139,33 @@ static void start_news(const RadioNews *n) {
     LOG("radio: news, %d pieces (%s)", g_np, g_piece[0]);
 }
 
+static const char *g_song;
+static f32 g_song_loop;
+void radio_song(const char *name, f32 loop_s) {
+    if (!g_root || name == g_song) return;
+    char p[160];
+    if (name) {
+        snprintf(p, sizeof p, "%s/music/%s.bra", g_root, name);
+        if (snd_mus_len(p) <= 0) return;
+        stop();
+        if (!snd_mus_play(SND_MUS_RADIO, p, 0.0f, 1.0f, 0, 0)) return;
+        snprintf(g_cur, sizeof g_cur, "%s", p);
+        g_playing = 1, g_started = 0;
+        LOG("radio: the song %s", name);
+    } else stop();
+    g_song = name, g_song_loop = loop_s;
+    g_on = 0, g_state = 0; /* (after it the radio starts afresh) */
+}
+
 void radio_update(f32 dt, f32 vol, int next, const RadioNews *n) {
     if (!g_root) return;
     g_started += dt;
+    if (g_song) {
+        if (next) { radio_song(NULL, 0); return; }
+        if (!alive()) g_playing = snd_mus_play(SND_MUS_RADIO, g_cur, 0.0f, 1.0f, g_song_loop, 0), g_started = 0;
+        snd_mus_set(SND_MUS_RADIO, 1.25f * vol, 1.0f);
+        return;
+    }
     if (vol <= 0.001f) { /* off: the next time it comes on, a new tune */
         if (g_on) {
             stop();

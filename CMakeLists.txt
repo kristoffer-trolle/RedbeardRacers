@@ -25,6 +25,7 @@ set(BRW_SOURCES
   src/asset/skeleton.c
   src/game/car.c
   src/game/heli.c
+  src/game/taximode.c
   src/game/nitro.c
   src/game/dragon.c
   src/game/spaceship.c
