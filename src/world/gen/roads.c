@@ -424,11 +424,11 @@ static void sand_and_trails(const Site *sites, int ns) {
 }
 
 static void bake_sun(const Site *sites, int ns) {
-    g_sunlit = (u8 *)arena_alloc(g_a, ISL_N * ISL_N, 1);
+    if (!g_sunlit) g_sunlit = (u8 *)malloc(ISL_N * ISL_N); /* (both only while the island is built) */
     if (!g_sunlit) return;
     /* blockers: terrain height, raised to the roof line where a building stands */
-    f32 *blk = (f32 *)arena_alloc(g_a, sizeof(f32) * ISL_N * ISL_N, 4);
-    if (!blk) return;
+    f32 *blk = (f32 *)malloc(sizeof(f32) * ISL_N * ISL_N);
+    if (!blk) { free(g_sunlit), g_sunlit = NULL; return; }
     memcpy(blk, g_hd, sizeof(f32) * ISL_N * ISL_N);
     for (int s = 0; s < ns; s++) {
         f32 bh = sites[s].kind == 0 ? 22.0f : (sites[s].kind == 2 || sites[s].kind == 10) ? 24.0f : sites[s].kind == 1 ? 21.0f :
@@ -459,6 +459,7 @@ static void bake_sun(const Site *sites, int ns) {
             }
             g_sunlit[k] = (u8)(lit * 255.0f);
         }
+    free(blk);
 }
 
 static Vec3 hf_normal(int ix, int iz) {

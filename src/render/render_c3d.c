@@ -49,6 +49,11 @@ const char *r_debug_name(int m) { return m >= 0 && m < NDBG ? k_dbg[m] : ""; }
 
 typedef struct { f32 p[3]; s16 uv[2]; u8 c[4]; } SkinVert; /* 20 bytes */
 typedef struct { f32 p[3]; f32 uv[2]; u8 c[4]; } Vert2D;  /* 24 bytes: the 2D overlay, batched */
+#ifdef BRW_N3DS
+#define C3D_CMDBUF_KB 4096
+#else
+#define C3D_CMDBUF_KB 2048
+#endif
 #define POOL2D 24576 /* 2D vertices per frame (4096 quads; the icons are a quad per pixel - 6144 could run out: HUD blinking) */
 
 static DVLB_s *g_dvlb;
@@ -892,12 +897,23 @@ static void shot_write(C3D_RenderTarget *t, const char *path) {
     fclose(f);
 }
 
+static f32 g_cmd_peak;
+static u32 g_skin_peak;
+void c3d_mem_log(void) {
+    int n = 0;
+    for (int i = 0; i < SC_SLOTS; i++) n += g_sc[i].buf != NULL;
+    LOG("memory c3d: commands %u KB at most, skin pool %u of %u KB, %d of %d skin slots, 2D %u of %u vertices", (unsigned)(g_cmd_peak * (f32)(C3D_CMDBUF_KB)), (unsigned)(g_skin_peak * sizeof(SkinVert) >> 10),
+        (unsigned)(SKIN_POOL >> 10), n, SC_SLOTS, g_v2d_peak, POOL2D);
+}
+
 /* end of the frame (plat_swap): hand it to the screen; a pending screenshot is copied out of the frame buffer */
 void c3d_present(void) {
     if (!g_in_frame) return;
     flush2d();
     if (g_v2d_used) GSPGPU_FlushDataCache(g_v2d, g_v2d_used * sizeof(Vert2D));
-    if (g_frame_no <= 3) LOG("c3d: frame %d end (%u KB of commands)", g_frame_no, (unsigned)(C3D_GetCmdBufUsage() * 2048.0f));
+    if (g_frame_no % 120 == 0) { void plat_mem_sample(void); plat_mem_sample(); }
+    g_cmd_peak = MAX(g_cmd_peak, C3D_GetCmdBufUsage()), g_skin_peak = MAX(g_skin_peak, (u32)g_skin_used);
+    if (g_frame_no <= 3) LOG("c3d: frame %d end (%u KB of commands)", g_frame_no, (unsigned)(C3D_GetCmdBufUsage() * (f32)C3D_CMDBUF_KB));
 #ifdef BRW_N3DS
     stereo_present();
 #endif

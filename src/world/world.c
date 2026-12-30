@@ -1,5 +1,6 @@
 #include "world.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "../render/render.h"
@@ -42,7 +43,7 @@ static void build_grid(World *w, Arena *a) {
     memset(w->cell_first, 0, sizeof(u32) * (ncell + 1));
     /* two passes: count, then fill (classic counting sort, no dynamic arrays) */
     for (int pass = 0; pass < 2; pass++) {
-        u32 *fill = pass ? (u32 *)arena_alloc(a, sizeof(u32) * ncell, 4) : NULL;
+        u32 *fill = pass ? (u32 *)malloc(sizeof(u32) * (size_t)ncell) : NULL;
         if (pass) {
             if (!fill) return;
             for (int c = 0; c < ncell; c++) fill[c] = w->cell_first[c];
@@ -68,6 +69,7 @@ static void build_grid(World *w, Arena *a) {
             w->cell_tris = (u16 *)arena_alloc(a, sizeof(u16) * (w->cell_first[ncell] + 1), 2);
             if (!w->cell_tris) return;
         }
+        free(fill);
     }
 }
 

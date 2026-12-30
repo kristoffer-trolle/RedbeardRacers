@@ -194,6 +194,8 @@ void mb_brick(MeshBuilder *mb, Vec3 n, Vec3 x, u32 rgb, f32 pitch) {
         }
 }
 
+u32 g_mb_bytes[3]; /* (test BRW_MEMMAP: vertices, indices, models built so far) */
+
 Model *mb_finish(MeshBuilder *mb, const char *name) {
     Arena *a = mb->a;
     if (g_outside) LOG("mesh '%s': %d coordinates outside the extent (mb_begin's extent too small: clamped)", name ? name : "?", g_outside);
@@ -230,6 +232,7 @@ Model *mb_finish(MeshBuilder *mb, const char *name) {
     u32 *tex = (u32 *)arena_alloc(a, sizeof(u32) * np, 4);
     BrmVert *v = (BrmVert *)arena_alloc(a, sizeof(BrmVert) * mb->nv, 32);
     u16 *idx = (u16 *)arena_alloc(a, sizeof(u16) * mb->ni, 32);
+    g_mb_bytes[0] += sizeof(BrmVert) * mb->nv, g_mb_bytes[1] += sizeof(u16) * mb->ni, g_mb_bytes[2]++;
     if (!h || !mat || !part || !m || !tex || !v || !idx) return NULL;
     memcpy(v, mb->v, sizeof(BrmVert) * mb->nv);
     u32 first = 0;

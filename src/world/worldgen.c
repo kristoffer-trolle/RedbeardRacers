@@ -1378,11 +1378,11 @@ static void island_generate(Vec3 c) {
     bpl_preload(); /* (no MeshBuilder may be open while one of them is built) */
     g_ic = c;
     int n = ISL_N * ISL_N;
-    g_nat = (f32 *)arena_alloc(g_a, sizeof(f32) * n, 4);
     g_hd = (f32 *)arena_alloc(g_a, sizeof(f32) * n, 4);
     /* round 68: heap while the island is built (350 KB of Wii MEM1 BSS before), freed in world_generate */
     if (!g_rd) g_rd = (f32 *)calloc((size_t)n, sizeof(f32));
     if (!g_rh) g_rh = (f32 *)calloc((size_t)n, sizeof(f32));
+    if (!g_nat) g_nat = (f32 *)malloc(sizeof(f32) * (size_t)n);
     if (!g_rd || !g_rh) return;
     g_roof = (u8 *)arena_alloc(g_a, (size_t)n, 1);
     if (!g_roof) return;
@@ -3491,7 +3491,8 @@ static World *generate(Arena *a, const char *root, const char (*names)[64], int 
     (void)nworlds;
     set_theme(&g_themes[0]);
     island_generate(v3(ISL_CX, 0, 0));
-    free(g_rd), free(g_rh);
+    free(g_rd), free(g_rh), free(g_nat), free(g_sunlit);
+    g_nat = NULL, g_sunlit = NULL;
     g_rd = g_rh = NULL;
     { /* sea floor round the island (below the water: you sink and come back) */
         f32 hx0 = ISL_CX - ISL_HALF, hx1 = ISL_CX + ISL_HALF, hz0 = -ISL_HALF, hz1 = ISL_HALF, y = -8.0f, M = SEA_MARGIN + 200.0f;
@@ -3571,6 +3572,12 @@ static World *generate(Arena *a, const char *root, const char (*names)[64], int 
     for (int k = 0; k < w->nwspot; k++) LOG("  weapon spot %d (kind %d) at %.0f %.1f %.0f", k, w->wspot[k].kind, w->wspot[k].p.x, w->wspot[k].p.y, w->wspot[k].p.z);
     LOG("world: %d instances, %d portals, %d coll tris (%d verts, %d shared%s), %u KB", w->ninst, w->nportals, w->ntris, g_ncv, g_cv_shared, g_ncv + 4 > MAX_CV || g_nct + 2 > MAX_CT ? " - FULL: things built late have no collision" : "",
         (unsigned)(arena_mark(a) >> 10));
+    if (plat_getenv("BRW_MEMMAP")) {
+        extern u32 g_mb_bytes[3];
+        LOG("memmap world: %u models built (so far): vertices %u KB, indices %u KB; places %u KB (%d of %d), collision %u KB + cells %u KB, lanes %u KB, World %u KB", g_mb_bytes[2], g_mb_bytes[0] >> 10, g_mb_bytes[1] >> 10,
+            (unsigned)(sizeof(WorldInst) * MAX_INST >> 10), w->ninst, MAX_INST, (unsigned)((sizeof(Vec3) * g_ncv + (sizeof(CollTri) + sizeof(Vec3)) * w->ntris) >> 10), (unsigned)(w->cell_first[w->gw * w->gh] * 2 >> 10),
+            (unsigned)(sizeof(Vec3) * MAX_WALK >> 10), (unsigned)(sizeof(World) >> 10));
+    }
     return w;
 }
 

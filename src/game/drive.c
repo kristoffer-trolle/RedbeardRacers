@@ -833,7 +833,7 @@ int drive_run(GameCtx *g) {
         static const char *vg_name[VG_COUNT] = {"pir", "isl", "adm", "kng", "skl", "spc", "kni", "bas", "str", "mys", "shp", "dem", "pol", "bmb", "rob", "hex", "skd", "gun", "bcm", "bcf", "zom", "nob"};
         /* round 69e: the spoken lines stream (voicebank.h): one line per set now, the rest while playing */
 #if defined(__3DS__) && !defined(BRW_N3DS)
-        vb_init(a, g->root, 2560u << 10); /* (16-12: 3.5 MB -> 2.5 MB: room for the island) */
+        vb_init(a, g->root, 2560u << 10); /* (more would mean more to read from the slow card at the start) */
 #elif defined(GEKKO)
         vb_init(a, g->root, 3u << 20); /* (Wii lines are 12 kHz) */
 #else

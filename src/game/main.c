@@ -66,6 +66,9 @@ int main(int argc, char **argv) {
     texcache_init(&g_mem, g.root);
     const char *mode = plat_getenv("BRW_MODE");
     int rc = (mode && !strcmp(mode, "viewer")) ? viewer_run(&g) : drive_run(&g);
+#ifdef __3DS__
+    { void plat_mem_log(const char *when); plat_mem_log("at the end"); }
+#endif
     LOG("memory peak %u KB / %u KB", (unsigned)(g_mem.peak >> 10), (unsigned)(g_mem.size >> 10));
     plat_shutdown();
     return rc;

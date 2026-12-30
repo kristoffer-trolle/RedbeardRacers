@@ -7,6 +7,7 @@
 #include <3ds.h>
 #include <citro3d.h>
 #include <stdio.h>
+#include <malloc.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -24,7 +25,12 @@ u32 __ctru_linear_heap_size = 0;
 u32 __ctru_linear_heap_size = 46u << 20; /* (an old 3DS gives a program ~64 MB) */
 #endif
 
-#define RESERVE (16u << 20) /* linear memory kept back from the game arena: textures (~8 MB), the music buffer, the skin pool + cache */
+void c3d_mem_log(void); /* render_c3d.c */
+/* linear memory kept back from the game arena. Measured (plat_mem_log): textures, sound streams and the skin pool take ~5.2 MB, the
+ * skin cache up to 1.9 MB more, the rest is spare */
+#define RESERVE (10u << 20)
+static u32 g_lin_low = 0xffffffffu;
+void plat_mem_sample(void) { g_lin_low = MIN(g_lin_low, linearSpaceFree()); }
 
 static int g_new3ds, g_ctrl = CTRL_3DS;
 static u32 g_prev;
@@ -601,6 +607,15 @@ void plat_size(int *w, int *h) {
 void plat_set_title(const char *t) { (void)t; }
 const char *plat_data_root(void) { return "sdmc:/3ds/brw/data"; }
 const char *plat_mem_note(void) { return g_note; }
+
+/* how full the memory outside the game's arena is (tests: at the end; a frame: the most commands) */
+void plat_mem_log(const char *when) {
+    plat_mem_sample();
+    struct mallinfo mi = mallinfo();
+    LOG("memory %s: linear heap %u KB free (lowest %u) of %u, normal heap %u KB, %u KB taken from the system, %u KB in use", when, (unsigned)(linearSpaceFree() >> 10), (unsigned)(g_lin_low >> 10),
+        (unsigned)(envGetLinearHeapSize() >> 10), (unsigned)(envGetHeapSize() >> 10), (unsigned)(mi.arena >> 10), (unsigned)(mi.uordblks >> 10));
+    c3d_mem_log();
+}
 
 size_t plat_big_avail(void) {
     u32 f = linearSpaceFree();
