@@ -34,7 +34,7 @@
 #define STREAK 5           /* every so many passengers ... */
 #define STREAK_PAY 5       /* ... this much on top */
 #define REST_T 2.0f
-#define SONG_LOOP 7.24f    /* the song goes on from here when it has ended (after its shouted start) */
+#define SONG_LOOP 8.0f     /* the song goes on from here when it has ended (after its shouted start) */
 #define ASK_T 3.0f         /* with a passenger in the car: press twice to stop */
 
 enum { M_OFF, M_LOOK, M_FETCH, M_BOARD, M_RIDE };

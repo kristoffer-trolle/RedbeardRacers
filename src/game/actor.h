@@ -36,6 +36,7 @@ typedef struct {
     f32 punch;      /* 0..1: right arm thrust (fist) */
     f32 wave;       /* 0..1: the right arm up, waving to somebody */
     f32 cheer;      /* 0..1: both arms thrown up in the air (taunting) */
+    f32 flop;       /* 0..1: fallen flat on his face (noob.c) */
     int dance;      /* round 72: dancing (1..4 = the move), to dance_beat (beats, the party music's) */
     f32 dance_beat;
     f32 hold2;      /* 0..1: both arms forward, holding something in both hands (round 55h: the chainsaw) - punch swings it */

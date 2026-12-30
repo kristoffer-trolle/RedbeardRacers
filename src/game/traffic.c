@@ -291,8 +291,8 @@ static f32 limit_for(const World *w, const TrafficCar *c, Vec3 fwd, Vec3 q, f32 
 }
 
 /* turn round into the other lane (queue or blocked road: find another way). 0 if the other lane is taken. */
-int traffic_uturn(Traffic *t, const World *w, int i) {
-    TrafficCar *c = &t->cars[i], n = *c;
+static int turned(const Traffic *t, const World *w, int i, TrafficCar *out) { /* car i in the other lane */
+    TrafficCar n = t->cars[i];
     n.boff = n.bvel = v3(0, 0, 0);
     n.pull = 0;
     n.side = n.side_to = n.side_t = 0, n.tries = 0;
@@ -302,17 +302,55 @@ int traffic_uturn(Traffic *t, const World *w, int i) {
     if (!n.on_lane) return 0;
     n.dir = -n.dir;
     lane_pose(w, &n);
+    n.speed = 0;
+    n.waited = n.rev_t = n.ghost = 0;
+    *out = n;
     for (int k = 0; k < t->n; k++) {
         const TrafficCar *o = &t->cars[k];
         Vec3 d = v3_sub(o->pos, n.pos);
         if (k != i && o->active && fabsf(d.y) < DECK_H && d.x * d.x + d.z * d.z < (2 * CAR_R + 3) * (2 * CAR_R + 3)) return 0;
     }
-    n.speed = 0;
-    n.waited = n.rev_t = n.ghost = 0;
+    return 1;
+}
+int traffic_uturn(Traffic *t, const World *w, int i) {
+    TrafficCar *c = &t->cars[i], n;
+    if (c->held || !turned(t, w, i, &n)) return 0;
     n.pos = c->pos, n.fwd = c->fwd; /* round 37: turns round in a soft U (not a jump to the other lane) */
     blend_start(&n, 2.2f);
     *c = n;
     return 1;
+}
+int traffic_other_side(const Traffic *t, const World *w, int i, Vec3 *pos, Vec3 *fwd) {
+    TrafficCar n = t->cars[i];
+    int ok = turned(t, w, i, &n);
+    *pos = n.pos, *fwd = n.fwd;
+    return ok;
+}
+int traffic_put_down(Traffic *t, const World *w, int i) {
+    TrafficCar n;
+    if (!turned(t, w, i, &n)) return 0;
+    n.held = 0, n.bl_t = 0, n.shove = n.shove_t = 0, n.stun = 1.2f;
+    t->cars[i] = n;
+    return 1;
+}
+void traffic_let_go(Traffic *t, const World *w, int i) {
+    TrafficCar *c = &t->cars[i];
+    if (!c->held) return;
+    c->held = 0;
+    TrafficCar n = *c;
+    lane_pose(w, &n);
+    c->boff = v3(0, MAX(0.0f, c->pos.y - n.pos.y), 0), c->bvel = v3(0, 0, 0); /* (falls: settle) */
+    c->pos.y = n.pos.y, c->speed = 0, c->stun = 1.5f;
+    blend_start(c, 1.5f);
+}
+void traffic_make_way(Traffic *t, Vec3 p, f32 lo, f32 hi) {
+    for (int k = 0; k < t->n; k++) {
+        TrafficCar *c = &t->cars[k];
+        if (!c->active || c->held || c->tank) continue;
+        Vec3 d = v3_sub(p, c->pos);
+        f32 l = sqrtf(d.x * d.x + d.z * d.z);
+        if (l > lo && l < hi && fabsf(d.y) < DECK_H && d.x * c->fwd.x + d.z * c->fwd.z > 0.6f * l) c->stun = MAX(c->stun, 0.4f);
+    }
 }
 
 /* the gang patrols (round the fort / the islander camp): a closed route given by c->pang (an angle on a circle, or
@@ -445,6 +483,7 @@ void traffic_update(Traffic *t, const World *w, Car *player, const Vec3 *obst, i
         TrafficCar *c = &t->cars[i];
         if (!c->active) continue;
         if (c->hit_t > 0) c->hit_t -= dt;
+        if (c->held) { c->speed = 0, c->st_t = 0, c->st_p = c->pos; continue; }
         if (c->tank) { /* too heavy for all that */
             if (c->frozen_t > 0) c->frozen_t = 0, c->hp -= 2;
             if (c->skid_t > 0 && (c->skid_t -= dt) <= 0) c->skid_t = 0, c->hp -= 3;
@@ -718,7 +757,7 @@ static void collide(Traffic *t, const World *w, Car *player, int i, f32 dt) {
     /* hard separation from other traffic (never overlap) */
     for (int k = 0; k < t->n; k++) {
         TrafficCar *o = &t->cars[k];
-        if (k == i || !o->active) continue; /* never on top of each other (also when squeezing past) */
+        if (k == i || !o->active || o->held) continue; /* never on top of each other (also when squeezing past) */
         Vec3 d = v3_sub(c->pos, o->pos);
         if (fabsf(d.y) > DECK_H) continue; /* (on the ramp over the road, another floor, the planet over the island) */
         d.y = 0;
@@ -959,7 +998,7 @@ void traffic_recycle(Traffic *t, const World *w, Vec3 player, Vec3 cam_fwd) {
         }
         return;
     }
-    if (c->patrol || c->driver || c->goal_on || c->tank || c->resc) return; /* (19-12: not the ambulance on its way) */
+    if (c->patrol || c->driver || c->goal_on || c->tank || c->resc || c->held) return; /* (19-12: not the ambulance on its way) */
     f32 d2 = d.x * d.x + d.z * d.z;
     int stuck = 0;
     if (c->active && c->on_lane && c->st_t > STUCK_TIME && d2 > STUCK_FAR * STUCK_FAR) { /* a queue: only where he does not see it */
@@ -1072,7 +1111,7 @@ int traffic_nearest(const Traffic *t, Vec3 p, f32 range) {
     int best = -1;
     f32 bd = range * range;
     for (int i = 0; i < t->n; i++) {
-        if (!t->cars[i].active) continue;
+        if (!t->cars[i].active || t->cars[i].held) continue;
         Vec3 d = v3_sub(t->cars[i].pos, p);
         f32 dd = v3_dot(d, d);
         if (dd < bd) { bd = dd; best = i; }

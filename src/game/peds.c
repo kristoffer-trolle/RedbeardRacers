@@ -292,6 +292,13 @@ u32 peds_legs_camo(void) {
     return t = r_texture_create_rgba(32, 32, px);
 }
 
+#define NOOB_SHIRT 0x00A8A8 /* turquoise */
+#define NOOB_LEGS 0x5C32A0  /* purple (the shop's "#5c32a0") */
+static u32 plain_tex(u32 c) { /* one plain colour */
+    u8 px[4 * 4 * 4];
+    for (int i = 0; i < 16; i++) px[i * 4] = (u8)(c >> 16), px[i * 4 + 1] = (u8)(c >> 8), px[i * 4 + 2] = (u8)c, px[i * 4 + 3] = 255;
+    return r_texture_create_rgba(4, 4, px);
+}
 u32 peds_body_texture(u32 shirt, int print) {
     static u8 px[64 * 64 * 4]; /* (64x64: the print gets smooth edges; coordinates below in the 32-texel units) */
     static const u32 rainbow[6] = {0xE40303, 0xFF8C00, 0xFFED00, 0x008026, 0x004DFF, 0x750787};
@@ -391,23 +398,23 @@ u32 peds_body_texture(u32 shirt, int print) {
 /* round 58: the player's "hard" face (64x64 like the car builder's faces; drawn in picture rows, top = 0, flipped on upload) */
 /* 19-12: a baby face for Redbeard's children - big round eyes with a white glint (shut: two little arcs), pink cheeks,
  * a small round mouth, a little curl of hair on the forehead. 64x64 like peds_hard_face (picture rows, top = 0, flipped on upload). */
+#define DERP_X 12 /* where the squares start, and their size */
+#define DERP_Y 22
+#define DERP_W 5
+#define DERP_H 6
 u32 peds_derp_face(int blink) {
     static u32 made[2];
     blink &= 1;
     if (made[blink]) return made[blink];
     static u8 px[64 * 64 * 4];
-    static const struct { u8 x0, y0, x1, y1; u32 c; } k[] = { /* all squares, as if set with tiles */
-        {12, 13, 52, 17, 0x101010}, {12, 19, 22, 31, 0xF8F8F8}, {42, 19, 52, 31, 0xF8F8F8}, {12, 23, 16, 28, 0x101010}, {48, 23, 52, 28, 0x101010}, /* the brow, the eyes */
-        {15, 35, 49, 48, 0x101010}, {37, 38, 46, 46, 0xE8141C}, {37, 46, 46, 49, 0x18CCF8}, {37, 49, 41, 51, 0x18CCF8}, {32, 51, 41, 54, 0x18CCF8}, {28, 54, 36, 58, 0x18CCF8}, {28, 58, 32, 64, 0x18CCF8}}; /* the mouth, the tongue, the dribble */
+    static const char *const k[7] = { /* 8 x 7 squares under the hair: k black, w white, r/d the tongue, b the dribble */
+        "kw....wk", "..kkkk..", "...krd..", "....b...", ".....b..", "....bb..", "....b..."};
     for (int y = 0; y < 64; y++)
         for (int x = 0; x < 64; x++) {
-            u32 c = 0xFFDF00;
-            for (int q = 0; q < (int)(sizeof k / sizeof *k); q++) {
-                if (x < k[q].x0 || x >= k[q].x1 || y < k[q].y0 || y >= k[q].y1) continue;
-                if (blink && q == 1 && (y < 24 || y > 26)) continue; /* (he blinks with one eye) */
-                if (blink && q == 3) continue;
-                c = blink && q == 1 ? 0x101010 : k[q].c;
-            }
+            int cx = x - DERP_X, cy = y - DERP_Y;
+            char q0 = cx < 0 || cy < 0 || cx >= 8 * DERP_W || cy >= 7 * DERP_H ? '.' : k[cy / DERP_H][cx / DERP_W];
+            if (blink && cy >= 0 && cy < DERP_H && cx / DERP_W < 2 && q0 != '.') q0 = cy == DERP_H / 2 || cy == DERP_H / 2 + 1 ? 'k' : '.'; /* (he blinks with one eye) */
+            u32 c = q0 == 'k' ? 0x101010 : q0 == 'w' ? 0xF8F8F8 : q0 == 'r' ? 0xFF1212 : q0 == 'd' ? 0xD10F0F : q0 == 'b' ? 0x00C4FF : 0xFFDF00;
             u8 *q = &px[((63 - y) * 64 + x) * 4];
             q[0] = (u8)(c >> 16), q[1] = (u8)(c >> 8), q[2] = (u8)c, q[3] = 255;
         }
@@ -1454,13 +1461,14 @@ static void peds_init_kinds(Peds *ps, Arena *a, const char *root) {
             g_bch0 = m;
         }
     }
-    { /* the noob: a plain blue shirt, red legs, the simpleton's face under a mechanic's cap (parts 114 + 80, 170, 140) */
+    { /* the noob: a turquoise shirt, purple legs, the simpleton's face and short black hair (parts 170, 133) */
         int k = rr1_kind(ps, a, root, "lh", "in_chst", "leg_red", "noob");
         if (k >= 0) {
             Actor *ak = &ps->kind[k];
-            actor_retexture_tex(ak, a, "rr_chst", peds_body_texture(0x0055BF, BODY_PLAIN));
+            actor_retexture_tex(ak, a, "rr_chst", peds_body_texture(NOOB_SHIRT, BODY_PLAIN));
+            actor_retexture_tex(ak, a, "rr_leg", plain_tex(NOOB_LEGS));
             ak->head_tex[0] = peds_derp_face(0), ak->head_tex[1] = peds_derp_face(1);
-            actor_wear_part(ak, a, root, "mm_hat");
+            actor_wear_part(ak, a, root, "mh_hair");
             g_kvoice[k] = VG_NOOB;
             g_noob = k;
         }
@@ -3032,7 +3040,7 @@ static u8 g_prev_sel[DES_ROWS], g_prev_ok;
 static const struct { const char *tex, *name; } k_des_hair[] = {
     {"gh_hair", "BROWN HAIR"}, {"gh_hair2", "BLACK HAIR"}, {"gh_hair1", "WHITE HAIR"}, {"mh_hair", "SHORT BLACK HAIR"},
     {"mh_hair1", "SHORT WHITE HAIR"}, {"mh_hair2", "SHORT BROWN HAIR"}, {"il_hair", "ISLANDER HAIR"}, {"ch_hat", "COWBOY HAT"},
-    {"mj_hat", "WIZARD HAT"}, {"mm_hat", "NOOB'S CAP"}, {"bk_hat", "BLACK KNIGHT HELMET"}, {"helmet01", "HELMET 1"},
+    {"mj_hat", "WIZARD HAT"}, {"mm_hat", "MECHANIC'S CAP"}, {"bk_hat", "BLACK KNIGHT HELMET"}, {"helmet01", "HELMET 1"},
     {"helmet02", "HELMET 2"}, {"helmet03", "HELMET 3"}, {"helmetvv", "VOLTAGE HELMET"}, {"helmetrr", "RACING HELMET"}, {"helmet2", "BLACKTRON HELMET"},
     {"#knit", "BLUE BEANIE"}}; /* (#knit, 19-12: Ben Gunn's blue knit cap - des_hair_tex; 24-12: the rest are the driver builder's own
     * parts - actor_part_hat - rr1's helmet in the part's texture only if a part is missing) */
@@ -3073,7 +3081,7 @@ static const struct { u32 rgb; int print; const char *name; } k_des_print[] = {
     {0x8A8E94, BODY_PLAIN, "GREY SHIRT"}, {0x222226, BODY_FIST, "FIST@shirt"},
     {0xF0F0EC, BODY_RAINBOW, "RAINBOW"}, {0x1E50B8, BODY_IMPERIAL, "IMPERIAL"}, {0xC81E1E, BODY_STAR, "STAR"},
     {0, BODY_BLACKTRON, "BLACKTRON"}, {0xF4F4F4, BODY_CROSS, "AMBULANCE"}, {0, BODY_BLACKTRON_MUT, "MUTANT"}, {0, BODY_ZOMBIE, "ZOMBIE"}, {0, BODY_CAMO, "SOLDIER"},
-    {0x0055BF, BODY_PLAIN, "NOOB"}}; /* (19-12; MUTANT: + the
+    {NOOB_SHIRT, BODY_PLAIN, "NOOB"}}; /* (19-12; MUTANT: + the
     * green arm side and the 2nd arm - actor_mutant_model) */
 #define NDES_PRINT ((int)(sizeof k_des_print / sizeof *k_des_print))
 static const struct { const char *tex, *name; } k_des_legs[] = {
@@ -3084,7 +3092,7 @@ static const struct { const char *tex, *name; } k_des_legs[] = {
     {"leg_dgbl", "GREY AND BLUE"}, {"leg_dgbk", "GREY AND BLACK"}, {"leg_bkbl", "BLACK AND BLUE"},
     {"leg_bkrd", "BLACK AND RED"}, {"leg_peg", "PEG LEG"}, {"ad_leg", "ALIEN"}, {"ap_leg", "ASTRONAUT"}, {"kk_leg", "KING KAHUKA"},
     {"pm_legs", "PHARAOH"}, {"rr_leg", "ROCKET RACER"}, {"tc_leg", "CHIEF"}, {"vv_leg", "VERONICA"}, {NULL, "WHITE, BLACK HIPS"}, {"skel", "SKELETON"},
-    {"#mut", "MUTANT"}, {"#army", "SOLDIER"}}; /* (skel: skeleton_texes; #mut, 19-12: white, black hips, one leg green - actor_mutant_model) */
+    {"#mut", "MUTANT"}, {"#army", "SOLDIER"}, {"#5c32a0", "NOOB"}}; /* (skel: skeleton_texes; #mut, 19-12: white, black hips, one leg green - actor_mutant_model) */
 #define NDES_LEGS ((int)(sizeof k_des_legs / sizeof *k_des_legs))
 /* the weapons in the menu -> Ped.armed (7.. round 62: the special guns, only Redbeard's own soldiers carry them) */
 static const struct { int armed; const char *name; } k_des_wpn[] = {
@@ -3117,9 +3125,7 @@ static u32 des_legs_tex(int l) { /* the trousers that are not a file: a plain co
     if (!s || s[0] != '#' || s[1] == 'm') return peds_legs_white_black();
     if (!t[l]) {
         u32 c = (u32)strtoul(s + 1, NULL, 16);
-        u8 px[4 * 4 * 4];
-        for (int i = 0; i < 16; i++) px[i * 4] = (u8)(c >> 16), px[i * 4 + 1] = (u8)(c >> 8), px[i * 4 + 2] = (u8)c, px[i * 4 + 3] = 255;
-        t[l] = r_texture_create_rgba(4, 4, px);
+        t[l] = plain_tex(c);
     }
     return t[l];
 }
@@ -3667,6 +3673,15 @@ int peds_angry_driver(Peds *ps, Vec3 p, Vec3 dir, const char *driver, int armed)
         return i;
     }
     return -1;
+}
+
+int peds_yanked_driver(Peds *ps, Vec3 p, Vec3 dir, const char *driver) {
+    int i = peds_angry_driver(ps, p, dir, driver, 0);
+    if (i < 0) return -1;
+    Ped *pd = &ps->p[i];
+    pd->a.pos.y += 1.5f, pd->a.vel = v3(dir.x * 13.0f, 9.0f, dir.z * 13.0f), pd->a.on_ground = 0;
+    pd->flee_t = 3.5f;
+    return i;
 }
 
 int peds_spawn_freed(Peds *ps, Vec3 p, Vec3 home) {
@@ -6166,7 +6181,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
                 if (pd->stuck_t > 1.5f) pd->stuck_t = 0, pd->dir = -pd->dir, advance(pd, w);
                 int run = noob_feet(ps, i, w->walk[pd->wi], &nx, &nz);
                 if (pd->wait > 0) pd->wait -= dt, nx = nz = 0;
-                a->cheer = storm ? 0.7f + 0.3f * sinf(ps->age * 15.0f) : 0.0f; /* (arms flailing) */
+                noob_pose(a, ps->age);
                 actor_update(a, w, nx, nz, run, 0, dt);
                 if (a->pos.y < t.y - 15.0f) pd->active = 0;
                 continue;

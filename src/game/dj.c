@@ -23,6 +23,7 @@ static const DjSong k_songs[] = {
     {"shanty_1", 0, 99.4f, 45, "[CHEST] TREASURE ISLAND GOLD"}, /* (21-12: the singer's 2nd shanty, a cappella) */
     {"heist", 0, 95.7f, 65, "[ISLAND] ISLAND HEIST"}, /* (21-12: the loading screen's tune, our own - no lyrics) */
     {"army", 2, 117.5f, 42, "[KNIGHT] THE KNIGHTS' HYMN"}, /* (19-12: the knights' marching song - last of ours: not much of a party) */
+    {"taxi_0", 0, 152.0f, 62, "[TAXI] PIRATE TAXI"}, /* (the taxi missions' song) */
     {"alien", 0, 161.5f, 61, "[ALIEN] ALIEN"},     {"amazon", 0, 117.5f, 74, "[SNAKE] AMAZON"},
     {"armor", 0, 107.7f, 75, "[HELMET] ARMOR"},     {"builder", 0, 89.1f, 17, "[BUILD] BUILDER"},
     {"cannon", 0, 99.4f, 85, "[CANNON] CANNON"},    {"docks", 0, 143.6f, 65, "[ANCHOR] DOCKS"},

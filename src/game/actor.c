@@ -1181,6 +1181,12 @@ void actor_draw_tilted(Actor *a, f32 roll, f32 lift) {
         up0 = v3_add(v3_scale(up0, cosf(p)), v3_scale(f, sinf(p)));
         f = f2;
         lift -= a->swim * 0.35f;
+    } else if (a->flop > 0.001f) { /* stiff as a board, over the toes */
+        f32 p = a->flop * 1.5f;
+        Vec3 f2 = v3_sub(v3_scale(f, cosf(p)), v3_scale(up0, sinf(p)));
+        up0 = v3_add(v3_scale(up0, cosf(p)), v3_scale(f, sinf(p)));
+        f = f2;
+        lift += a->flop * 0.75f;
     } else if (a->sit == 3 && roll == 0) { /* on the back: head away from the way he faces */
         Vec3 f2 = up0;
         up0 = v3_scale(f, -1.0f), f = f2;

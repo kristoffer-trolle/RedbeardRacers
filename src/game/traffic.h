@@ -63,6 +63,7 @@ typedef struct {
     u8 resc;      /* 1: the ambulance, 2: the police car that comes for the zombies (rescue.c): goal slots 6, 7 */
     u8 taxi;      /* 1.. : a taxi (taxi.c), goal slot TAXI_GOAL */
     f32 eaten_t;  /* > 0: a zombie ate the driver (zombie.c): it stands there empty this long */
+    u8 held;      /* somebody carries it (noob.c): pos and fwd are his to set, until traffic_let_go / traffic_put_down */
     s16 civ;      /* 1 + the car it was before that: again when it is recycled */
 } TrafficCar;
 
@@ -98,6 +99,11 @@ int traffic_nearest(const Traffic *t, Vec3 p, f32 range);
 int traffic_overlaps(const Traffic *t, f32 d, const Vec3 *p);
 /* cars far from the player (or gone) come back on a road near him, out of sight in the fog */
 int traffic_uturn(Traffic *t, const World *w, int i);
+/* the same place in the other lane, heading the other way; 0: another car is there */
+int traffic_other_side(const Traffic *t, const World *w, int i, Vec3 *pos, Vec3 *fwd);
+int traffic_put_down(Traffic *t, const World *w, int i); /* a held car: set down there; 0: no room */
+void traffic_let_go(Traffic *t, const World *w, int i);  /* a held car: dropped, finds back to its own lane */
+void traffic_make_way(Traffic *t, Vec3 p, f32 lo, f32 hi); /* the cars heading for p stop when they are lo..hi from it (call it every frame) */
 /* cam_fwd: the camera's heading (new cars come in out of view); cars stuck in a queue out of his sight go too */
 void traffic_recycle(Traffic *t, const World *w, Vec3 player, Vec3 cam_fwd);
 void traffic_fill_road(Traffic *t, const World *w, Vec3 me, Vec3 eye, Vec3 cam_fwd, f32 dt); /* cars on the road he is on */

@@ -2378,7 +2378,7 @@ int drive_run(GameCtx *g) {
                 if (on) obst[no++] = bl;
             }
             for (int i = 0; i < MAX_STREET; i++)
-                if (peds.p[i].active && peds.p[i].state == PED_WALK && !peds.p[i].seated) obst[no++] = peds.p[i].a.pos;
+                if (peds.p[i].active && peds.p[i].state == PED_WALK && !peds.p[i].seated && !(peds.p[i].noob && noob_busy())) obst[no++] = peds.p[i].a.pos;
             { /* 18-12: driving the police car - the siren goes and the traffic pulls over for him */
                 static int s_ch = -1;
                 int on = G.in_car && !G.heli && ((police_vis() >= 0 && G.vis == police_vis()) || (ambulance_vis() >= 0 && G.vis == ambulance_vis()) || TESTENV("BRW_TEST_SIREN")) && !G.paused && G.burn_t <= 0;
@@ -2589,7 +2589,7 @@ int drive_run(GameCtx *g) {
                     Ped *pd = &peds.p[i];
                     if (!pd->active || pd->state != PED_WALK) continue;
                     Vec3 d = v3_sub(pd->a.pos, tc->pos);
-                    if (pd->merc || pd->seated || (tc->driver && tc->driver - 1 == i)) continue; /* (19-12: not the ambulance's own driver in
+                    if (pd->merc || pd->seated || (pd->noob && noob_busy()) || (tc->driver && tc->driver - 1 == i)) continue; /* (19-12: not the ambulance's own driver in
                                                                                                      * his seat - it ran him over: one spinning out after the other) */
                     if (d.x * d.x + d.z * d.z < 4.2f * 4.2f && fabsf(d.y) < 4.0f) {
                         peds_npc_src = 1;
@@ -3976,6 +3976,11 @@ int drive_run(GameCtx *g) {
                 }
             }
             if (TESTENV("BRW_TAXICAM") && (atoi(TESTENV("BRW_TAXICAM")) == 4 ? taximode_cam(&ctx, &eye, &target) : taxi_cam(&ctx, &eye, &target))) cam = eye;
+            if (TESTENV("BRW_NOOBCAM")) { /* test: the camera so far in front of the noob */
+                Vec3 np;
+                f32 ny, nd = (f32)atof(TESTENV("BRW_NOOBCAM"));
+                if (noob_at(&peds, &np, &ny)) eye = cam = v3_add(np, v3(cosf(ny + 0.35f) * nd, (nd < 6 ? 4.4f : 2.2f) + nd * 0.22f, -sinf(ny + 0.35f) * nd)), target = v3_add(np, v3(0, nd < 6 ? 4.4f : 2.0f + nd * 0.1f, 0));
+            }
             if (TESTENV("BRW_EYE")) { /* 20-12 (test): the camera at x,y,z looking at x,y,z (screenshots of the gold statue) */
                 f32 e[6];
                 if (sscanf(TESTENV("BRW_EYE"), "%f,%f,%f,%f,%f,%f", &e[0], &e[1], &e[2], &e[3], &e[4], &e[5]) == 6)

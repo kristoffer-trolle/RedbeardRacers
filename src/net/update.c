@@ -37,7 +37,7 @@
 #define PROGRAM "sd:/apps/brw/boot.dol"
 #define KEY_SKIP "B"
 #elif defined(__3DS__)
-#define CHECK_SECS 5.0
+#define CHECK_SECS 10.0 /* (joining the Wi-Fi, a slow name look-up and the keys take a few; any button skips it) */
 #define KEY_SKIP "B"
 #ifdef BRW_N3DS
 #define PLAT "n3ds"

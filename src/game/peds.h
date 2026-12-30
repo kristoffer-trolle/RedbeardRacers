@@ -352,6 +352,7 @@ int peds_ordinary(const Peds *ps, int i); /* one of the passers-by, whatever he 
 void peds_rejoin_walk(Peds *ps, const World *w, int i); /* on along the pavement nearest to where he is */
 int peds_calm_walker(const Peds *ps, int i); /* an ordinary pedestrian on his way somewhere, nothing going on */
 u32 peds_zombie_face(int blink);
+int peds_yanked_driver(Peds *ps, Vec3 p, Vec3 dir, const char *driver); /* pulled out of the car at p, flung towards dir; walks back to it afterwards */
 int peds_spawn_noob(Peds *ps, const World *w, Vec3 hero); /* Ped.noob, on the pavement near Redbeard, coming his way; -1: no room */
 int peds_spawn_goblin(Peds *ps, Vec3 p, f32 yaw); /* 20-12: Ped.goblin (goblin.c); -1: no room */
 #define GOBLIN_HP 9 /* pistol shots */

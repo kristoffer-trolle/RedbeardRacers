@@ -132,10 +132,16 @@ void net_thread_end(void) {
     g_th = NULL;
 }
 int net_up(double secs, volatile int *cancel) {
-    (void)secs, (void)cancel;
+    double end = plat_time() + MIN(secs, 6.0);
     u32 wifi = 0;
     if (R_FAILED(acInit())) return 0;
-    Result r = ACU_GetWifiStatus(&wifi);
+    Result r;
+    for (;;) { /* (it may still be joining the access point when the game starts; switched off - state 7 - is known at once) */
+        r = ACU_GetWifiStatus(&wifi);
+        if ((R_SUCCEEDED(r) && wifi) || OS_SharedConfig->network_state == 7 || plat_time() > end || *cancel || plat_getenv("BRW_UPDATE_URL")) break;
+        net_nap(100);
+    }
+    LOG("update: Wi-Fi %u, state %u, strength %u", (unsigned)wifi, (unsigned)OS_SharedConfig->network_state, (unsigned)osGetWifiStrength());
     acExit();
     if (!plat_getenv("BRW_UPDATE_URL") && (R_FAILED(r) || !wifi)) return 0; /* (the Wi-Fi is off or not in reach: known at once) */
     g_soc = memalign(0x1000, SOC_SIZE);
