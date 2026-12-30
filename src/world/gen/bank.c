@@ -52,9 +52,9 @@ static void bank(MeshBuilder *mb) {
             mb_quad(mb, v3(-X - 0.05f, y, z1), v3(-X - 0.05f, y + 4.0f, z1), v3(-X - 0.05f, y + 4.0f, z0), v3(-X - 0.05f, y, z0), GLASS, 0.9f);
             mb_quad(mb, v3(X + 0.05f, y, z0), v3(X + 0.05f, y + 4.0f, z0), v3(X + 0.05f, y + 4.0f, z1), v3(X + 0.05f, y, z1), GLASS, 0.9f);
         }
-    /* the name in gold over the doors, gold coins up the middle of the front, a giant coin on the roof */
-    mb_box(mb, v3(-13.5f, by + DH + 3.6f, -Z - 1.9f), v3(13.5f, by + DH + 7.0f, -Z - 1.2f), 0x1c1c20);
-    sign_letters(mb, "REDBEARD BANK", 0.0f, by + DH + 4.1f, -Z - 1.9f, 0.5f, GOLD);
+    /* the name in gold over the doors (on a board in front of the columns), gold coins up the middle of the front, a giant coin on the roof */
+    mb_box(mb, v3(-13.5f, by + DH + 3.6f, -Z - 2.7f), v3(13.5f, by + DH + 7.0f, -Z - 2.2f), 0x1c1c20);
+    sign_letters(mb, "REDBEARD BANK", 0.0f, by + DH + 4.1f, -Z - 2.7f, 0.5f, GOLD);
     for (f32 y = by + H1 + 7.0f; y < by + H - 5.0f; y += 9.0f) bank_coin_pic(mb, 0.0f, y, -Z - 0.7f, 2.8f, 0.6f, 0);
     /* (19-12: the coin and the flag at the roof's front edge - the sky ramp crosses the middle and the back) */
     mb_box(mb, v3(-1.0f, by + H + 1.2f, -Z + 0.6f), v3(1.0f, by + H + 3.0f, -Z + 2.6f), CON2);

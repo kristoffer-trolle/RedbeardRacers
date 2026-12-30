@@ -362,6 +362,7 @@ static f32 g_brk_footr = -1;
  * their middle - the way into the pirates' base from the south (round 36): two palisade pieces, the barrel, a palm */
 static const f32 k_user_clear[][3] = {{-1353.0f, -120.0f, 7.0f}, {-1380.0f, -130.0f, 7.5f}, {-1374.0f, -307.0f, 7.5f}, {-1347.0f, -121.0f, 2.5f}, {-1373.0f, -132.0f, 3.0f},
                                      {-1317.0f, -53.0f, 3.0f}, /* (round 42: the palm whose leaves lay on the hideout's top platform) */
+                                     {-1305.9f, -54.5f, 2.0f}, /* (the palm whose leaves hung in the view from the minigun) */
                                      {-1271.0f, -92.0f, 3.0f}, /* (round 45: the palm whose crown filled the east sniper tower) */
                                      {-1833.0f, 285.0f, 6.0f}, /* (round 55f: the barrel + boxes on the volcano plateau - one got stuck in them) */
                                      {-1198.0f, 50.0f, 34.0f}, /* (round 69: Robin Hood's tree - the palms round it) */
