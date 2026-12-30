@@ -6,7 +6,7 @@ make_pack.py --used <that file> then packs only these (+ menudata/partdb/ whole:
 at run time, + every .txt). Almost everything is loaded when the game starts, so a few scenes are enough.
 Re-run after ripping again or adding data the game loads (new models/sounds in the code).
 
-   python -I tools/used_files.py build-test/brw.exe gamedata/out/pc"""
+   python -I tools/used_files.py build-test/brw.exe gamedata/out/pc     (adds to the list; --fresh: a new one)"""
 import os
 import subprocess
 import sys
@@ -19,6 +19,7 @@ SCENES = [
     {"BRW_BUILD_ALL": "1", "BRW_SHIP": "1", "BRW_SHOT_FRAME": "600"},
     {"BRW_TEST_SHOP": "7", "BRW_DESIGN_SWEEP": "1", "BRW_SHOT_FRAME": "3000"},                    # the barracks' designer
     {"BRW_TEST_SHOP": "8", "BRW_DESIGN_SWEEP": "1", "BRW_SHOT_FRAME": "3000"},                    # the tailor
+    {"BRW_SPAWN": "-1640,0,taxi", "BRW_SHOT_FRAME": "600"},                                        # a taxi and its song
     {"BRW_TITLE": "1", "BRW_SHOT_FRAME": "200"},                                                   # the title screen (its voice)
 ]
 
@@ -50,8 +51,10 @@ def main():
             os.remove(os.path.join(tmp, f))
         except OSError:
             pass
-    used = sorted(u for u in used if os.path.exists(os.path.join(data, u)))
     dst = os.path.join(os.path.dirname(data), "used_files.txt")
+    if "--fresh" not in sys.argv and os.path.exists(dst):  # (files no scene here opens stay on the list: a song only a taxi plays ...)
+        used.update(open(dst, encoding="utf-8").read().split("\n"))
+    used = sorted(u for u in used if u and os.path.exists(os.path.join(data, u)))
     with open(dst, "w", encoding="utf-8") as o:
         o.write("\n".join(used) + "\n")
     print("%s: %d files" % (dst, len(used)))
