@@ -131,12 +131,8 @@ static void bch_models(Arena *a) {
         f32 px = (p & 1) ? 1.7f : -2.1f, pz = (p & 2) ? 4.9f : -4.9f;
         turned_at(&mb, v3(px, -0.8f, pz), 7, 0.36f, 0.28f, 8.8f, 0x5E3F26, 1);
     }
-    for (int st = 0; st < 6; st++) {
-        f32 z0 = -5.6f + st * (11.2f / 6), z1 = z0 + 11.2f / 6;
-        u32 cc = (st & 1) ? 0xE8E6DC : 0x262a30;
-        mb_quad(&mb, v3(-3.4f, 7.4f, z0), v3(-3.4f, 7.4f, z1), v3(3.0f, 9.0f, z1), v3(3.0f, 9.0f, z0), cc, 1.0f);
-        mb_quad(&mb, v3(3.0f, 9.0f, z0), v3(3.0f, 9.0f, z1), v3(-3.4f, 7.4f, z1), v3(-3.4f, 7.4f, z0), cc, 0.8f);
-    }
+    static const u32 cloth_c[2] = {0x262a30, 0xE8E6DC};
+    awning(&mb, v3(3.0f, 9.0f, -5.6f), v3(0, 0, 11.2f), v3(-6.4f, -1.6f, 0), 7, cloth_c, 2);
     for (int k = 0; k < 4; k++) { /* pistols and long guns */
         f32 z = -3.8f + 2.4f * k, l = (k & 1) ? 1.5f : 0.7f;
         rod(&mb, v3(-0.2f, 3.44f, z + l), v3(-0.2f, 3.44f, z - l), 0.17f, 0.12f, 7, 0x3A3C3E);

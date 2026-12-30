@@ -294,12 +294,92 @@ static void leaf_clump(MeshBuilder *mb, Vec3 c, f32 r, f32 ry, f32 turn, u32 rgb
     }
     mb_texture(mb, 0);
 }
-static void barrel_at(MeshBuilder *mb, Vec3 p, f32 s) { /* a wooden barrel: bulging, two iron hoops, a sunk lid */
-    static const f32 r[4] = {0.92f, 1.18f, 1.18f, 0.92f}, y[4] = {0, 0.95f, 1.85f, 2.8f};
-    for (int k = 0; k < 3; k++) turned_at(mb, v3(p.x, p.y + y[k] * s, p.z), 8, r[k] * s, r[k + 1] * s, (y[k + 1] - y[k]) * s, k == 1 ? 0x80552C : 0x744C28, 0);
-    turned_at(mb, v3(p.x, p.y + 0.45f * s, p.z), 8, 1.08f * s, 1.16f * s, 0.25f * s, 0x3A3C3E, 0);
-    turned_at(mb, v3(p.x, p.y + 2.1f * s, p.z), 8, 1.16f * s, 1.08f * s, 0.25f * s, 0x3A3C3E, 0);
-    turned_at(mb, v3(p.x, p.y + 2.6f * s, p.z), 8, 0.85f * s, 0.85f * s, 0.05f * s, 0x5E3F26, 1);
+/* ---- pictures out of the shared ones: things cut out (ART_THINGS), surfaces wrapped round (ART_WRAPS); pixels in 128 x 128 ---- */
+enum { PIC_TACO, PIC_RED_FISH, PIC_SILVER_FISH, PIC_SLIME, PIC_CUTLASS, PIC_SAUCE, PIC_CHILLI, PIC_TARGET, PIC_CACTUS, PIC_STRAW, PIC_BARREL, PIC_ICE };
+static const struct { u8 art, x, y, w, h; } k_pic[] = {
+    {ART_THINGS, 0, 0, 64, 32}, {ART_THINGS, 64, 0, 64, 32}, {ART_THINGS, 0, 32, 64, 32}, {ART_THINGS, 64, 32, 64, 32}, {ART_THINGS, 0, 64, 16, 64},
+    {ART_THINGS, 16, 64, 24, 48}, {ART_THINGS, 40, 64, 32, 64}, {ART_THINGS, 80, 64, 48, 48},
+    {ART_WRAPS, 0, 0, 64, 64}, {ART_WRAPS, 64, 0, 64, 64}, {ART_WRAPS, 0, 64, 64, 64}, {ART_WRAPS, 64, 64, 64, 64}};
+static void pic_uv(int pic, f32 s, f32 t, f32 *uv) { /* s, t 0..1 from its top left, half a pixel inside the edge */
+    uv[0] = ((f32)k_pic[pic].x + 0.5f + s * ((f32)k_pic[pic].w - 1.0f)) / 128.0f, uv[1] = ((f32)k_pic[pic].y + 0.5f + t * ((f32)k_pic[pic].h - 1.0f)) / 128.0f;
+}
+/* a piece (s0..s1, t0..t1) of a picture on a four-sided face: p[0] its top left, then anticlockwise; back 1: both sides */
+static void pic_quad(MeshBuilder *mb, int pic, const Vec3 p[4], f32 s0, f32 t0, f32 s1, f32 t1, u32 rgb, f32 sh, int back) {
+    f32 uv[8], ub[8];
+    u32 c = rgb_k(rgb, sh), c4[4] = {c, c, c, c};
+    Vec3 q[4];
+    pic_uv(pic, s0, t0, uv), pic_uv(pic, s0, t1, uv + 2), pic_uv(pic, s1, t1, uv + 4), pic_uv(pic, s1, t0, uv + 6);
+    mb_texture(mb, art_tex(k_pic[pic].art));
+    mb_quad4(mb, p, uv, c4);
+    if (back) {
+        for (int k = 0; k < 4; k++) q[k] = p[3 - k], ub[k * 2] = uv[6 - k * 2], ub[k * 2 + 1] = uv[7 - k * 2];
+        mb_quad4(mb, q, ub, c4);
+    }
+    mb_texture(mb, 0);
+}
+/* a cut-out thing with a body: the picture on both sides, bulging out in the middle. c = its middle, r / u = half its width / height
+ * (the picture's right and up), fat = how far it bulges to each side; sides 1: only the side the picture faces, 2 both */
+static void pic_puff(MeshBuilder *mb, int pic, Vec3 c, Vec3 r, Vec3 u, f32 fat, int sides, u32 rgb) {
+    static const f32 col[6] = {-1.0f, -0.62f, -0.2f, 0.25f, 0.65f, 1.0f}, bulge[6] = {0.0f, 0.75f, 1.0f, 0.85f, 0.4f, 0.0f};
+    Vec3 n = v3_norm(v3_cross(r, u));
+    for (int sd = 0; sd < sides; sd++)
+        for (int k = 0; k < 5; k++)
+            for (int j = 0; j < 2; j++) { /* the upper and the lower half */
+                Vec3 p[4];
+                for (int q = 0; q < 4; q++) {
+                    int e = k + (q >= 2), low = q == 1 || q == 2;
+                    f32 h = (f32)(1 - j - low), o = h == 0.0f ? bulge[e] * fat : 0.0f;
+                    p[q] = v3_add(v3_add(c, v3_scale(r, col[e])), v3_add(v3_scale(u, h), v3_scale(n, sd ? -o : o)));
+                }
+                f32 s0 = (col[k] + 1.0f) * 0.5f, s1 = (col[k + 1] + 1.0f) * 0.5f, t0 = (f32)j * 0.5f, t1 = t0 + 0.5f, sh = j ? 0.82f : 1.0f;
+                if (!sd) pic_quad(mb, pic, p, s0, t0, s1, t1, rgb, sh, 0);
+                else {
+                    Vec3 b[4] = {p[3], p[2], p[1], p[0]};
+                    pic_quad(mb, pic, b, s1, t0, s0, t1, rgb, sh * 0.9f, 0);
+                }
+            }
+}
+/* a surface wrapped once round a turned body standing at p: nr rings of radius r at height y (times s) */
+static void pic_turn(MeshBuilder *mb, int pic, Vec3 p, int n, const f32 *r, const f32 *y, int nr, f32 s, u32 rgb) {
+    f32 h = y[nr - 1] - y[0];
+    for (int j = 0; j + 1 < nr; j++)
+        for (int k = 0; k < n; k++) {
+            f32 a0 = 6.2831853f * (f32)k / (f32)n, a1 = 6.2831853f * (f32)(k + 1) / (f32)n, c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+            f32 ra = r[j] * s, rb = r[j + 1] * s, ya = p.y + y[j] * s, yb = p.y + y[j + 1] * s, up = (ra - rb) / (fabsf(ra - rb) + yb - ya + 1e-4f);
+            Vec3 q[4] = {v3(p.x + c0 * rb, yb, p.z + s0 * rb), v3(p.x + c0 * ra, ya, p.z + s0 * ra), v3(p.x + c1 * ra, ya, p.z + s1 * ra), v3(p.x + c1 * rb, yb, p.z + s1 * rb)};
+            Vec3 w[4] = {q[1], q[0], q[3], q[2]};
+            f32 sh = 0.86f + 0.1f * cosf((a0 + a1) * 0.5f) - 0.08f * sinf((a0 + a1) * 0.5f) + 0.1f * up;
+            pic_quad(mb, pic, w, (f32)k / (f32)n, 1.0f - (y[j] - y[0]) / h, (f32)(k + 1) / (f32)n, 1.0f - (y[j + 1] - y[0]) / h, rgb, sh, 0);
+        }
+}
+/* striped sail cloth on a frame: o = the back edge's corner, along = the back edge, out = from the back edge to the front one (falling);
+ * it sags a little, a rounded flap hangs under every stripe */
+static void awning(MeshBuilder *mb, Vec3 o, Vec3 along, Vec3 out, int n, const u32 *cols, int ncols) {
+    int turn = v3_cross(out, along).y < 0;
+    f32 w = v3_len(along) / (f32)n, fl = MIN(0.55f, w * 0.4f);
+    mb_plain_kind(PLAIN_CLOTH);
+    for (int k = 0; k < n; k++) {
+        u32 c = cols[k % ncols];
+        Vec3 a = v3_add(o, v3_scale(along, (f32)k / (f32)n)), b = v3_add(o, v3_scale(along, (f32)(k + 1) / (f32)n));
+        Vec3 am = v3_add(v3_add(a, v3_scale(out, 0.5f)), v3(0, -0.22f, 0)), bm = v3_add(v3_add(b, v3_scale(out, 0.5f)), v3(0, -0.22f, 0));
+        Vec3 af = v3_add(a, out), bf = v3_add(b, out), d = v3_scale(v3_sub(b, a), 0.22f);
+        Vec3 al = v3_add(af, v3(0, -fl, 0)), bl = v3_add(bf, v3(0, -fl, 0)), a2 = v3_add(v3_add(al, d), v3(0, -fl * 0.7f, 0)), b2 = v3_add(v3_sub(bl, d), v3(0, -fl * 0.7f, 0));
+        Vec3 f[4][4] = {{a, am, bm, b}, {am, af, bf, bm}, {af, al, bl, bf}, {al, a2, b2, bl}};
+        static const f32 sh[4] = {1.0f, 0.95f, 0.88f, 0.84f};
+        for (int q = 0; q < 4; q++) {
+            Vec3 *g = f[q];
+            Vec3 t = v3_scale(v3_norm(v3_cross(v3_sub(g[1], g[0]), v3_sub(g[3], g[0]))), turn ? 0.07f : -0.07f), i[4]; /* the inside: a little behind */
+            for (int e = 0; e < 4; e++) i[e] = v3_add(g[e], t);
+            if (turn) mb_quad(mb, g[3], g[2], g[1], g[0], c, sh[q]), mb_quad(mb, i[0], i[1], i[2], i[3], c, sh[q] * 0.62f);
+            else mb_quad(mb, g[0], g[1], g[2], g[3], c, sh[q]), mb_quad(mb, i[3], i[2], i[1], i[0], c, sh[q] * 0.62f);
+        }
+    }
+    mb_plain_kind(-1);
+}
+static void barrel_at(MeshBuilder *mb, Vec3 p, f32 s) { /* a wooden barrel: bulging, its staves and iron hoops a picture, a sunk lid */
+    static const f32 r[5] = {0.92f, 1.12f, 1.2f, 1.12f, 0.92f}, y[5] = {0, 0.7f, 1.4f, 2.1f, 2.8f};
+    pic_turn(mb, PIC_BARREL, p, 10, r, y, 5, s, 0xFFFFFF);
+    turned_at(mb, v3(p.x, p.y + 2.6f * s, p.z), 10, 0.88f * s, 0.88f * s, 0.05f * s, 0x6E4A2C, 1);
 }
 static void crate_at(MeshBuilder *mb, Vec3 p, f32 w, f32 h, f32 d) { /* a crate of old boards with a frame (half sizes w, d) */
     art_box(mb, ART_FENCE, v3(p.x - w, p.y, p.z - d), v3(p.x + w, p.y + h, p.z + d), 0xF0DCB8, 2.6f);
@@ -3087,7 +3167,7 @@ static void island_generate(Vec3 c) {
 
 
 
-World *world_generate(Arena *a, const char *root, const char (*names)[64], int nworlds) {
+static World *generate(Arena *a, const char *root, const char (*names)[64], int nworlds) {
     g_rng = 20261121u;
     g_ncv = g_nct = 0;
     if (!g_cvh) g_cvh = (u16 *)malloc(sizeof(u16) * CV_HASH);
@@ -3328,20 +3408,16 @@ World *world_generate(Arena *a, const char *root, const char (*names)[64], int n
                 art_box(&pm, ART_FENCE, v3(-4.9f, 0, -2.3f), v3(4.9f, 3.0f, 2.4f), 0xF0DCB8, 4.0f); /* the counter: old boards, a top sticking out */
                 mb_box(&pm, v3(-5.2f, 3.0f, -2.7f), v3(5.2f, 3.25f, 2.6f), 0x9A7648);
                 for (int p = 0; p < 4; p++) turned_at(&pm, v3((p & 1) ? 4.9f : -4.9f, 0, (p & 2) ? 2.6f : -2.7f), 6, 0.3f, 0.24f, (p & 2) ? 8.4f : 7.1f, 0x5E4A32, 0);
-                for (int st = 0; st < 7; st++) { /* striped sloping awning (both faces), a pointed flap in front */
-                    f32 x0 = -5.6f + st * 1.6f, x1 = x0 + 1.6f, xm = x0 + 0.8f;
-                    u32 col = stripe[k][st & 1];
-                    mb_quad(&pm, v3(x0, 8.6f, 3.2f), v3(x0, 7.0f, -3.4f), v3(x1, 7.0f, -3.4f), v3(x1, 8.6f, 3.2f), col, 1.0f);
-                    mb_quad(&pm, v3(x1, 8.55f, 3.2f), v3(x1, 6.95f, -3.4f), v3(x0, 6.95f, -3.4f), v3(x0, 8.55f, 3.2f), col, 0.6f);
-                    mb_quad(&pm, v3(x0, 6.5f, -3.4f), v3(x0, 7.0f, -3.4f), v3(x1, 7.0f, -3.4f), v3(x1, 6.5f, -3.4f), col, 0.9f);
-                    mb_quad(&pm, v3(xm, 6.1f, -3.4f), v3(x0, 6.5f, -3.4f), v3(x1, 6.5f, -3.4f), v3(xm, 6.1f, -3.4f), col, 0.9f);
-                }
+                awning(&pm, v3(-5.6f, 8.6f, 3.2f), v3(11.2f, 0, 0), v3(0, -1.6f, -6.6f), 7, stripe[k], 2);
                 for (int g = 0; g < 3; g++) { /* three trays tipped towards the buyers, heaped with fruit */
                     f32 x = -3.3f + g * 3.3f;
                     u32 c = goods[(k + g) & 3];
                     mb_quad(&pm, v3(x - 1.4f, 3.3f, -2.2f), v3(x - 1.4f, 4.4f, 0.8f), v3(x + 1.4f, 4.4f, 0.8f), v3(x + 1.4f, 3.3f, -2.2f), 0x6E5434, 1.0f);
                     mb_box(&pm, v3(x - 1.5f, 3.25f, -2.4f), v3(x + 1.5f, 3.75f, -2.2f), 0x7E6444);
-                    for (int f = 0; f < 6; f++) turned_at(&pm, v3(x - 0.9f + (f % 3) * 0.9f, 3.45f + (f / 3) * 0.5f, -1.6f + (f / 3) * 1.3f), 5, 0.46f, 0.2f, 0.55f, c, 1);
+                    for (int f = 0; f < 6; f++) { /* (round: a lower and an upper half) */
+                        Vec3 q = v3(x - 0.9f + (f % 3) * 0.9f, 3.45f + (f / 3) * 0.5f, -1.6f + (f / 3) * 1.3f);
+                        turned_at(&pm, q, 7, 0.26f, 0.45f, 0.32f, c, 0), turned_at(&pm, v3(q.x, q.y + 0.32f, q.z), 7, 0.45f, 0.18f, 0.36f, c, 1);
+                    }
                 }
                 g_stall[k] = mb_finish(&pm, "market stall");
             }
@@ -3495,5 +3571,12 @@ World *world_generate(Arena *a, const char *root, const char (*names)[64], int n
     for (int k = 0; k < w->nwspot; k++) LOG("  weapon spot %d (kind %d) at %.0f %.1f %.0f", k, w->wspot[k].kind, w->wspot[k].p.x, w->wspot[k].p.y, w->wspot[k].p.z);
     LOG("world: %d instances, %d portals, %d coll tris (%d verts, %d shared%s), %u KB", w->ninst, w->nportals, w->ntris, g_ncv, g_cv_shared, g_ncv + 4 > MAX_CV || g_nct + 2 > MAX_CT ? " - FULL: things built late have no collision" : "",
         (unsigned)(arena_mark(a) >> 10));
+    return w;
+}
+
+World *world_generate(Arena *a, const char *root, const char (*names)[64], int nworlds) {
+    mb_plain(plat_getenv("BRW_NOPLAIN") ? 0 : art_tex(ART_PLAIN)); /* (everything plain in the world gets a quiet surface) */
+    World *w = generate(a, root, names, nworlds);
+    mb_plain(0);
     return w;
 }

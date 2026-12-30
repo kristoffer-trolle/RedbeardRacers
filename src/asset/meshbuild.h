@@ -40,6 +40,11 @@ void mb_box_tiled(MeshBuilder *mb, Vec3 mn, Vec3 mx, u32 rgb, f32 tile);
 void mb_box(MeshBuilder *mb, Vec3 mn, Vec3 mx, u32 rgb);
 /* LEGO brick look: box + studs on top (stud pitch `pitch`, only if few enough) */
 void mb_brick(MeshBuilder *mb, Vec3 mn, Vec3 mx, u32 rgb, f32 pitch);
+/* plain (untextured) faces share one picture with four quiet surfaces - wood, worn paint, metal / stone, cloth - chosen by the face's
+ * colour, tinted by it: as many draw calls as without (0 = off). mb_plain_kind: this surface for what follows (-1: by the colour) */
+enum { PLAIN_WOOD, PLAIN_PAINT, PLAIN_STONE, PLAIN_CLOTH };
+void mb_plain(u32 tex);
+void mb_plain_kind(int kind);
 Model *mb_finish(MeshBuilder *mb, const char *name);
 
 #endif

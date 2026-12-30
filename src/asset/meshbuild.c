@@ -112,7 +112,49 @@ void mb_tri(MeshBuilder *mb, const Vec3 p[3], const f32 uv[6], const u32 rgb[3])
     mb->ni += 3;
 }
 
+static u32 g_plain;
+static int g_plain_kind = -1;
+#define PLAIN_MIN 1.0f /* (area) */
+void mb_plain(u32 tex) { g_plain = tex, g_plain_kind = -1; }
+void mb_plain_kind(int kind) { g_plain_kind = kind; }
+static int plain_kind(u32 rgb) {
+    int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255, hi = MAX(r, MAX(g, b)), lo = MIN(r, MIN(g, b));
+    if ((hi - lo) * 6 < hi) return hi < 200 ? PLAIN_STONE : PLAIN_PAINT;                                            /* grey; white is paint */
+    if (r == hi && b == lo && hi < 215 && (g - b) * 4 > (r - b) && (g - b) * 10 < (r - b) * 8) return PLAIN_WOOD; /* brown, tan */
+    return PLAIN_PAINT;
+}
+/* a piece of the surface's 64 x 64 square, the grain along the face's longer side, another piece for every face */
+static int plain_quad(MeshBuilder *mb, const Vec3 p[4], u32 rgb, f32 shade) {
+    int was = mb->bucket, slot;
+    mb_texture(mb, g_plain), slot = mb->bucket, mb->bucket = was;
+    if (mb->texs[slot] != g_plain) return 0; /* (no slot left) */
+    if (mb->nv + 4 > mb->maxv || mb->ni + 6 > mb->maxi) { g_dropped++; return 1; }
+    const f32 UNIT = 5.0f, CELL = 60.0f / 128.0f;
+    int kind = g_plain_kind >= 0 ? g_plain_kind : plain_kind(rgb);
+    f32 a = MAX(v3_len(v3_sub(p[1], p[0])), v3_len(v3_sub(p[2], p[3]))), b = MAX(v3_len(v3_sub(p[3], p[0])), v3_len(v3_sub(p[2], p[1])));
+    int along = a >= b; /* v (the grain) goes p0 -> p1, or p0 -> p3 */
+    f32 su = MIN(1.0f, (along ? b : a) / UNIT) * CELL, sv = MIN(1.0f, (along ? a : b) / UNIT) * CELL;
+    if (a * b < PLAIN_MIN) su = sv = 0; /* a tiny face: one point of it (atlas.py keeps it even), so its corners are still shared with its neighbours' (memory) */
+    int h = a * b < PLAIN_MIN ? 5 : (int)(p[0].x * 13.0f + p[2].z * 29.0f + p[1].y * 7.0f + p[2].x * 5.0f) & 15;
+    f32 u = (f32)(kind & 1) * 0.5f + 2.0f / 128.0f + (CELL - su) * (f32)(h & 3) / 3.0f;
+    f32 v = (f32)(kind >> 1) * 0.5f + 2.0f / 128.0f + (CELL - sv) * (f32)(h >> 2) / 3.0f;
+    u16 i[4];
+    for (int k = 0; k < 4; k++) {
+        int e1 = k == 1 || k == 2, e3 = k >= 2; /* (this corner: far along p0 -> p1, far along p0 -> p3) */
+        i[k] = vert(mb, p[k], u + ((along ? e3 : e1) ? su : 0), v + ((along ? e1 : e3) ? sv : 0), rgb, shade);
+    }
+    u16 *o = mb->idx + mb->ni;
+    o[0] = i[0], o[1] = i[1], o[2] = i[2], o[3] = i[0], o[4] = i[2], o[5] = i[3];
+    g_tb[mb->ni / 3] = g_tb[mb->ni / 3 + 1] = (u8)slot;
+    mb->ni += 6;
+    return 1;
+}
+
 void mb_quad(MeshBuilder *mb, Vec3 p0, Vec3 p1, Vec3 p2, Vec3 p3, u32 rgb, f32 shade) {
+    if (g_plain && !mb->alpha_rgb) {
+        const Vec3 p[4] = {p0, p1, p2, p3};
+        if (plain_quad(mb, p, rgb, shade)) return;
+    }
     emit(mb, 0, p0, p1, p2, p3, 0, 0, 0, 0, rgb, shade);
 }
 

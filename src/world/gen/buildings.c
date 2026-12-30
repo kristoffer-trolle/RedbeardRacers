@@ -41,7 +41,8 @@ static void cloth(MeshBuilder *mb, u32 tex, f32 x0, f32 x1, f32 y0, f32 y1, f32 
         Vec3 p = v3(xa, y1 + da, za), q = v3(xa, y0 + da, za), r = v3(xb, y0 + db, zb), t = v3(xb, y1 + db, zb);
         u32 c = k < 2 ? c1 : c2;
         if (tex) {
-            f32 fa[8] = {u0, 0, u0, 1, u1, 1, u1, 0}, fb[8] = {u1, 0, u1, 1, u0, 1, u0, 0};
+            const f32 T = 0.93f, L = 0.09f; /* (the track's own picture: its first row is the bottom one, a white edge round it) */
+            f32 a0 = 0.07f + u0 * 0.86f, a1 = 0.07f + u1 * 0.86f, fa[8] = {a0, T, a0, L, a1, L, a1, T}, fb[8] = {a1, T, a1, L, a0, L, a0, T};
             u32 g = (u32)(sh * 255.0f) * 0x10101u, col[4] = {g, g, g, g};
             Vec3 A[4] = {p, q, r, t}, Bk[4] = {t, r, q, p};
             mb_quad4(mb, A, fa, col), mb_quad4(mb, Bk, fb, col);
@@ -589,16 +590,11 @@ static void front_window(MeshBuilder *mb, f32 x0, f32 x1, f32 y0, f32 y1, f32 z,
     }
 }
 static void front_awning(MeshBuilder *mb, f32 x0, f32 x1, f32 y, f32 z, f32 out, u32 c0, u32 c1) {
-    int n = MAX(4, (int)((x1 - x0) / 1.7f)) | 1;
-    for (int k = 0; k < n; k++) {
-        f32 a = x0 + (x1 - x0) * k / n, b = x0 + (x1 - x0) * (k + 1) / n, m = (a + b) * 0.5f, yo = y - out * 0.55f;
-        u32 c = k & 1 ? c1 : c0;
-        mb_quad(mb, v3(a, y, z), v3(a, yo, z - out), v3(b, yo, z - out), v3(b, y, z), c, 1.0f);
-        mb_quad(mb, v3(b, y - 0.06f, z), v3(b, yo - 0.06f, z - out), v3(a, yo - 0.06f, z - out), v3(a, y - 0.06f, z), c, 0.55f);
-        mb_quad(mb, v3(a, yo - 0.55f, z - out), v3(a, yo, z - out), v3(b, yo, z - out), v3(b, yo - 0.55f, z - out), c, 0.9f); /* the flap, a point under each stripe */
-        mb_quad(mb, v3(m, yo - 1.0f, z - out), v3(a, yo - 0.55f, z - out), v3(b, yo - 0.55f, z - out), v3(m, yo - 1.0f, z - out), c, 0.9f);
-    }
+    const u32 c[2] = {c0, c1};
+    awning(mb, v3(x0, y, z), v3(x1 - x0, 0, 0), v3(0, -out * 0.55f, -out), MAX(4, (int)((x1 - x0) / 1.7f)) | 1, c, 2);
+    mb_plain_kind(PLAIN_CLOTH);
     for (int s = 0; s < 2; s++) { f32 x = s ? x1 : x0; mb_quad(mb, v3(x, y - out * 0.55f, z - out), v3(x, y, z), v3(x, y - out * 0.55f, z), v3(x, y - out * 0.55f, z), c0, 0.75f); }
+    mb_plain_kind(-1);
 }
 static void front_frame(MeshBuilder *mb, f32 X, f32 Z, f32 by, f32 H, u32 pillar, u32 trim) {
     for (int s = -1; s <= 1; s += 2) {
@@ -1195,29 +1191,27 @@ static void fish_market(MeshBuilder *mb) {
     f32 by = g_by;
     for (int st = 0; st < 3; st++) {
         f32 sx = -14 + st * 14;
-        static const u32 k_fish[3] = {0xA8AEB2, 0xB4705A, 0x6E8290};
         art_box(mb, ART_FENCE, v3(sx - 5, by, -3), v3(sx + 5, by + 3, 3), 0xE8D4B0, 4.0f);
-        mb_box(mb, v3(sx - 4.8f, by + 3, -2.8f), v3(sx + 4.8f, by + 3.3f, 2.8f), 0xC8D6DC); /* ice */
-        for (int k = 0; k < 8; k++) { /* fish: a pointed body, a tail */
-            f32 x = sx - 3.9f + k * 1.12f, z = -1.2f + (k & 1) * 1.7f, y = by + 3.45f;
-            u32 c = k_fish[k % 3];
-            rod(mb, v3(x, y, z), v3(x, y, z - 1.2f), 0.42f, 0.08f, 5, c), rod(mb, v3(x, y, z), v3(x, y, z + 1.0f), 0.42f, 0.1f, 5, c);
-            mb_quad(mb, v3(x, y + 0.05f, z + 0.9f), v3(x - 0.45f, y + 0.05f, z + 1.6f), v3(x + 0.45f, y + 0.05f, z + 1.6f), v3(x, y + 0.05f, z + 0.9f), c, 0.9f);
+        mb_box(mb, v3(sx - 5.1f, by + 2.9f, -3.1f), v3(sx + 5.1f, by + 3.3f, 3.1f), 0x7E6444);
+        for (int k = 0; k < 2; k++) { /* crushed ice, heaped */
+            f32 xa = sx - 4.8f + 4.8f * k, xb = xa + 4.8f;
+            Vec3 i0[4] = {v3(xa, by + 3.6f, 0), v3(xa, by + 3.3f, 2.9f), v3(xb, by + 3.3f, 2.9f), v3(xb, by + 3.6f, 0)};
+            Vec3 i1[4] = {v3(xa, by + 3.3f, -2.9f), v3(xa, by + 3.6f, 0), v3(xb, by + 3.6f, 0), v3(xb, by + 3.3f, -2.9f)};
+            pic_quad(mb, PIC_ICE, i0, 0, 0.5f, 1, 1, 0xFFFFFF, 1.0f, 0), pic_quad(mb, PIC_ICE, i1, 0, 0, 1, 0.5f, 0xFFFFFF, 1.0f, 0);
+        }
+        for (int k = 0; k < 8; k++) { /* fish on it, two rows, every third one a snapper */
+            f32 x = sx - 3.9f + k * 1.12f, z = -1.4f + (k & 1) * 2.8f, y = by + 3.52f, t = 0.12f * (f32)((k * 5) % 5 - 2);
+            pic_puff(mb, k % 3 == 1 ? PIC_RED_FISH : PIC_SILVER_FISH, v3(x, y, z), v3(1.35f * t, 0, 1.35f), v3(0.62f, 0, -0.62f * t), 0.3f, 1, 0xFFFFFF);
         }
         for (int k = 0; k < 4; k++) turned_at(mb, v3(sx + (k & 1 ? 5.1f : -5.1f), by, k & 2 ? 3.4f : -3.2f), 6, 0.3f, 0.24f, k & 2 ? 6.5f : 7.5f, 0x5E4A32, 0);
-        for (int k = 0; k < 7; k++) { /* the awning, in stripes */
-            f32 xa = sx - 5.6f + k * 1.6f, xb = xa + 1.6f;
-            u32 c = k & 1 ? 0xE4E0D2 : st & 1 ? 0xA8261C : 0x24508C;
-            mb_quad(mb, v3(xa, by + 7.5f, -3.8f), v3(xa, by + 6.4f, 4.4f), v3(xb, by + 6.4f, 4.4f), v3(xb, by + 7.5f, -3.8f), c, 1.0f);
-            mb_quad(mb, v3(xb, by + 7.45f, -3.8f), v3(xb, by + 6.35f, 4.4f), v3(xa, by + 6.35f, 4.4f), v3(xa, by + 7.45f, -3.8f), c, 0.6f);
-            mb_quad(mb, v3(xb, by + 5.8f, 4.4f), v3(xb, by + 6.4f, 4.4f), v3(xa, by + 6.4f, 4.4f), v3(xa, by + 5.8f, 4.4f), c, 0.85f);
-            mb_quad(mb, v3(xa, by + 6.9f, -3.8f), v3(xa, by + 7.5f, -3.8f), v3(xb, by + 7.5f, -3.8f), v3(xb, by + 6.9f, -3.8f), c, 0.85f);
-        }
+        const u32 cloth_c[2] = {st & 1 ? 0xA8261C : 0x24508C, 0xE4E0D2};
+        awning(mb, v3(sx - 5.6f, by + 7.5f, -3.8f), v3(11.2f, 0, 0), v3(0, -1.1f, 8.2f), 7, cloth_c, 2);
         cbox(v3(sx - 5, by, -3), v3(sx + 5, by + 3, 3));
     }
     for (int k = 0; k < 4; k++) barrel_at(mb, v3(-19 + k * 2.6f, by, 7.0f + (k & 1) * 0.6f), 1.0f); /* barrels of herring */
-    mb_box(mb, v3(14, by, 6), v3(20, by + 0.5f, 10), 0x5a3a20); /* a heap of nets */
-    mb_box(mb, v3(14.5f, by + 0.5f, 6.5f), v3(19.5f, by + 1.3f, 9.5f), 0x3a5a4a);
+    mb_plain_kind(PLAIN_CLOTH); /* a heap of nets */
+    sh_ball(mb, v3(16.2f, by, 8.0f), 2.3f, 1.3f, 9, 0x4A6656), sh_ball(mb, v3(18.4f, by, 7.4f), 1.7f, 0.9f, 8, 0x5A5E4A);
+    mb_plain_kind(-1);
     add_post(v3(0, by + 0.2f, 5), 0, -1, POST_VENDOR, 1, 0);
     add_post(v3(-14, by + 0.2f, -5), 0, 1, POST_CUSTOMER, 1, 0);
 }
@@ -1693,8 +1687,16 @@ static void jump_ramp(MeshBuilder *mb, f32 base) {
     }
     for (int i = 0; i + 1 < RAMP_N; i += 2) /* posts under the edges */
         for (int sg = -1; sg <= 1; sg += 2)
-            mb_box(mb, v3(sg * (W + 0.15f) - 0.35f, base - 1.0f, k_ramp_z[i + 1] - 0.35f), v3(sg * (W + 0.15f) + 0.35f, base + ry[i + 2], k_ramp_z[i + 1] + 0.35f), 0x4A3420);
-    for (int sg = -1; sg <= 1; sg += 2) pirate_flag(mb, sg * (W + 1.2f), zl - 1.0f, yl - 4.0f, 0.9f);
+            turned_at(mb, v3(sg * (W + 0.15f), base - 1.0f, k_ramp_z[i + 1]), 7, 0.5f, 0.38f, 1.0f + ry[i + 2], 0x5E4228, 0);
+    for (int sg = -1; sg <= 1; sg += 2) { /* a flagpole at each corner of the lip: up from the ground along the side, two iron bands hold it */
+        f32 x = sg * (W + 0.42f), z = zl - 0.6f;
+        turned_at(mb, v3(x, base - 1.0f, z), 7, 0.42f, 0.34f, yl - base, 0x4A3826, 0);
+        pirate_flag(mb, x, z, yl - 1.0f, 0.9f);
+        for (int k = 0; k < 2; k++) {
+            f32 y = yl - 1.2f - 3.4f * k;
+            mb_box(mb, v3(x - 0.52f, y, z - 0.52f), v3(x + 0.52f, y + 0.35f, z + 0.52f), 0x3A3C3E);
+        }
+    }
 }
 
 /* round 62: the barracks where Redbeard designs his own soldiers - where a town house stood at ~(-1466, 181).
@@ -1778,20 +1780,29 @@ static void barracks(MeshBuilder *mb) {
     /* the yard: a straw target dummy, a rack of swords, crates */
     {
         f32 dx = 8.5f, dz = -10.0f;
-        turned_at(mb, v3(dx, by, dz), 6, 0.3f, 0.3f, 4.2f, 0x5E4A32, 0), rod(mb, v3(dx - 2.2f, by + 3.3f, dz), v3(dx + 2.2f, by + 3.3f, dz), 0.25f, 0.25f, 6, 0x5E4A32);
-        turned_at(mb, v3(dx, by + 1.5f, dz), 8, 0.8f, 1.15f, 1.4f, 0xC8B070, 0), turned_at(mb, v3(dx, by + 2.9f, dz), 8, 1.15f, 0.5f, 1.0f, 0xC8B070, 1), turned_at(mb, v3(dx, by + 3.9f, dz), 8, 0.65f, 0.75f, 0.7f, 0xD0BC80, 0), turned_at(mb, v3(dx, by + 4.6f, dz), 8, 0.75f, 0.3f, 0.6f, 0xD0BC80, 1);
-        turned_at(mb, v3(dx, by + 2.4f, dz), 8, 1.06f, 1.18f, 0.45f, 0xA8261C, 0); /* red target band */
+        static const f32 br[7] = {0.42f, 0.95f, 1.2f, 1.22f, 1.08f, 0.72f, 0.36f}, bh[7] = {1.35f, 1.6f, 2.1f, 2.7f, 3.25f, 3.65f, 3.9f};
+        static const f32 hr[6] = {0.36f, 0.66f, 0.82f, 0.8f, 0.55f, 0.12f}, hh[6] = {3.85f, 4.05f, 4.4f, 4.8f, 5.15f, 5.3f};
+        turned_at(mb, v3(dx, by, dz), 7, 0.32f, 0.28f, 1.5f, 0x5E4A32, 0);
+        pic_turn(mb, PIC_STRAW, v3(dx, by, dz), 10, br, bh, 7, 1.0f, 0xFFFFFF), pic_turn(mb, PIC_STRAW, v3(dx, by, dz), 10, hr, hh, 6, 1.0f, 0xFFF4DC);
+        rod(mb, v3(dx - 2.5f, by + 3.3f, dz), v3(dx + 2.5f, by + 3.3f, dz), 0.2f, 0.2f, 6, 0x5E4A32);
+        mb_plain_kind(PLAIN_CLOTH);
+        for (int s = -1; s <= 1; s += 2) { /* stuffed sleeves on the cross bar, tied at the wrist */
+            rod(mb, v3(dx + s * 0.7f, by + 3.25f, dz), v3(dx + s * 1.95f, by + 3.3f, dz), 0.42f, 0.32f, 8, 0xB89A62);
+            rod(mb, v3(dx + s * 1.95f, by + 3.3f, dz), v3(dx + s * 2.3f, by + 3.3f, dz), 0.2f, 0.38f, 8, 0xD0B060);
+        }
+        mb_plain_kind(-1);
+        turned_at(mb, v3(dx, by + 4.95f, dz), 10, 1.15f, 1.05f, 0.14f, 0x6E7276, 1), turned_at(mb, v3(dx, by + 5.05f, dz), 10, 0.78f, 0.3f, 0.55f, 0x7C8084, 1); /* an old helmet */
+        pic_puff(mb, PIC_TARGET, v3(dx, by + 2.55f, dz - 1.12f), v3(-0.95f, 0, 0), v3(0, 0.95f, 0), 0.16f, 1, 0xFFFFFF);
         cbox(v3(dx - 1.0f, by, dz - 0.8f), v3(dx + 1.0f, by + 5.2f, dz + 0.8f));
         f32 rx = -8.5f, rz = -10.0f;
-        for (int sd = -1; sd <= 1; sd += 2) mb_box(mb, v3(rx + sd * 2.4f - 0.25f, by, rz - 0.25f), v3(rx + sd * 2.4f + 0.25f, by + 3.2f, rz + 0.25f), 0x5a3a20);
-        mb_box(mb, v3(rx - 2.6f, by + 2.6f, rz - 0.3f), v3(rx + 2.6f, by + 3.0f, rz + 0.3f), 0x5a3a20);
-        mb_box(mb, v3(rx - 2.6f, by + 0.6f, rz - 0.3f), v3(rx + 2.6f, by + 0.9f, rz + 0.3f), 0x5a3a20);
-        for (int k = 0; k < 4; k++) { /* swords leaning in the rack: blade, guard, grip */
-            f32 x = rx - 1.6f + k * 1.05f;
-            mb_box(mb, v3(x - 0.12f, by + 0.9f, rz - 0.45f), v3(x + 0.12f, by + 3.6f, rz - 0.35f), 0xD0D4DA);
-            mb_box(mb, v3(x - 0.4f, by + 3.6f, rz - 0.47f), v3(x + 0.4f, by + 3.8f, rz - 0.33f), 0xD8B040);
-            mb_box(mb, v3(x - 0.1f, by + 3.8f, rz - 0.45f), v3(x + 0.1f, by + 4.5f, rz - 0.35f), 0x6a2a14);
+        for (int sd = -1; sd <= 1; sd += 2) { /* the rack: turned posts with knobs on feet, two rails */
+            f32 x = rx + sd * 2.5f;
+            turned_at(mb, v3(x, by, rz), 8, 0.27f, 0.22f, 3.1f, 0x5E3F26, 0), sh_ball(mb, v3(x, by + 3.3f, rz), 0.32f, 0.3f, 8, 0x6E4A2C);
+            beam(mb, v3(x, by + 0.2f, rz - 1.0f), v3(x, by + 0.2f, rz + 1.0f), 0.2f, 0x5E3F26);
         }
+        beam(mb, v3(rx - 2.5f, by + 2.6f, rz), v3(rx + 2.5f, by + 2.6f, rz), 0.17f, 0x7E6444), beam(mb, v3(rx - 2.5f, by + 0.7f, rz), v3(rx + 2.5f, by + 0.7f, rz), 0.17f, 0x7E6444);
+        for (int k = 0; k < 4; k++) /* cutlasses hanging on it, the point down */
+            pic_puff(mb, PIC_CUTLASS, v3(rx - 1.65f + k * 1.1f, by + 2.35f, rz - 0.4f), v3(-0.52f, 0, 0), v3(0, 2.05f, 0.12f), 0.07f, 2, 0xFFFFFF);
         cbox(v3(rx - 2.7f, by, rz - 0.5f), v3(rx + 2.7f, by + 3.2f, rz + 0.4f));
         for (int k = 0; k < 2; k++) { /* crates by the wall */
             f32 x = X + 1.2f + k * 0.2f, z = 3.0f + k * 3.0f, y = by + (k ? 0 : 0);
@@ -2225,25 +2236,45 @@ static void billboard(MeshBuilder *mb) {
 static void big_burger(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* bottom at y, r = half width */
     sh_burger(mb, v3(x, y, z), r);
 }
-static void big_taco(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* a folded shell standing on its round side, filled; r = half its length */
-    static const u32 fill[5] = {0x4b9f4a, 0xA8261C, 0xD9A52B, 0x6a3c20, 0x4b9f4a};
-    const int N = 12;
-    for (int k = 0; k < N; k++) {
-        f32 u0 = -1.0f + 2.0f * k / N, u1 = u0 + 2.0f / N, um = (u0 + u1) * 0.5f, lo = 1.0f - sqrtf(MAX(0.0f, 1.0f - um * um));
-        for (int s = -1; s <= 1; s += 2) mb_box(mb, v3(x + u0 * r, y + lo * r, z + (s > 0 ? 0.2f : -0.36f) * r), v3(x + u1 * r, y + r, z + (s > 0 ? 0.36f : -0.2f) * r), k & 1 ? 0xE8B040 : 0xDFA436);
-        mb_box(mb, v3(x + u0 * r, y + (lo + 0.05f) * r, z - 0.2f * r), v3(x + u1 * r, y + r * (1.1f + 0.1f * ((k * 7) % 3)), z + 0.2f * r), fill[(k * 3) % 5]);
+static void big_taco(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* standing on its fold (bottom at y), r = half its length */
+    pic_puff(mb, PIC_TACO, v3(x, y + r * 0.52f, z), v3(-r, 0, 0), v3(0, r * 0.52f, 0), r * 0.3f, 2, 0xFFFFFF);
+}
+/* what makes an open kiosk more than a box: a round post with foot and collar at every corner, log ends under the roof's edge, a round
+ * front edge on the counter */
+static void kiosk_frame(MeshBuilder *mb, f32 X, f32 Z0, f32 Z1, f32 by, f32 H, u32 post, u32 trim) {
+    for (int c = 0; c < 4; c++) {
+        f32 x = c & 1 ? X + 0.05f : -X - 0.05f, z = c & 2 ? Z1 + 0.05f : Z0 - 0.05f;
+        turned_at(mb, v3(x, by, z), 8, 0.8f, 0.52f, 0.7f, trim, 0), turned_at(mb, v3(x, by + 0.7f, z), 8, 0.52f, 0.44f, H - 1.3f, post, 0);
+        turned_at(mb, v3(x, by + H - 0.75f, z), 8, 0.48f, 0.8f, 0.75f, trim, 0);
     }
+    for (int k = 0; k < 4; k++) { /* the logs that carry the roof, out through both side walls */
+        f32 z = Z0 + 1.6f + (Z1 - Z0 - 2.4f) * (f32)k / 3.0f;
+        for (int s = -1; s <= 1; s += 2) rod(mb, v3(s * (X - 0.2f), by + H - 0.45f, z), v3(s * (X + 1.15f), by + H - 0.5f, z), 0.36f, 0.32f, 7, post);
+    }
+    rod(mb, v3(-X, by + 3.12f, Z0 - 0.5f), v3(X, by + 3.12f, Z0 - 0.5f), 0.22f, 0.22f, 6, post);
+}
+/* a signboard cut to an outline (n convex points x, y anticlockwise round 0, 0): a frame and, a little smaller, the board on its front (-z) */
+static void cut_board(MeshBuilder *mb, const f32 (*o)[2], int n, f32 cy, f32 z0, f32 z1, f32 edge, u32 frame, u32 board) {
+    f32 a[8][2], b[8][2];
+    for (int k = 0; k < n; k++) {
+        f32 l = sqrtf(o[k][0] * o[k][0] + o[k][1] * o[k][1]);
+        a[k][0] = b[k][0] = o[k][0], a[k][1] = o[k][1] + cy;
+        b[k][0] -= o[k][0] / l * edge, b[k][1] = o[k][1] * (1.0f - edge / l * 1.6f) + cy;
+    }
+    sh_prof(mb, (const f32 (*)[2])a, n, z0, z1, frame, 0), sh_prof(mb, (const f32 (*)[2])b, n, z0 - 0.1f, z0, board, 0);
 }
 static void taco_cactus(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 h) { /* in a clay pot */
-    const u32 G1 = 0x3E7E3E, G2 = 0x357036;
-    turned_at(mb, v3(x, y, z), 8, 0.65f, 0.9f, 1.2f, 0xB0623A, 0);
-    turned_at(mb, v3(x, y + 1.15f, z), 8, 1.0f, 1.0f, 0.3f, 0xC07448, 0), turned_at(mb, v3(x, y + 1.3f, z), 8, 0.85f, 0.85f, 0.05f, 0x4A3424, 1);
-    turned_at(mb, v3(x, y + 1.3f, z), 7, 0.48f, 0.55f, h - 1.6f, G1, 0), sh_ball(mb, v3(x, y + h - 0.32f, z), 0.55f, 0.42f, 7, G1);
-    for (int d = -1; d <= 1; d += 2) { /* an arm on each side: out, up, a round end */
-        f32 a = h * (d > 0 ? 0.5f : 0.62f), t = h * (d > 0 ? 0.85f : 0.95f);
-        rod(mb, v3(x + 0.3f * d, y + a, z), v3(x + 1.2f * d, y + a + 0.25f, z), 0.27f, 0.3f, 6, G2);
-        rod(mb, v3(x + 1.15f * d, y + a + 0.1f, z), v3(x + 1.2f * d, y + t, z), 0.31f, 0.28f, 6, G2);
-        sh_ball(mb, v3(x + 1.2f * d, y + t, z), 0.28f, 0.28f, 6, G2);
+    const f32 q = h - 1.35f, r[7] = {0.42f, 0.56f, 0.62f, 0.6f, 0.52f, 0.34f, 0.04f}, t[7] = {0, q * 0.25f, q * 0.55f, q * 0.8f, q * 0.91f, q * 0.97f, q};
+    static const f32 ar[6] = {0.12f, 0.3f, 0.36f, 0.34f, 0.24f, 0.03f};
+    mb_plain_kind(PLAIN_STONE); /* the clay pot: a body, a thick rim, earth */
+    turned_at(mb, v3(x, y, z), 10, 0.62f, 0.9f, 1.15f, 0xB0623A, 0);
+    turned_at(mb, v3(x, y + 1.1f, z), 10, 0.98f, 1.04f, 0.35f, 0xC07448, 0), turned_at(mb, v3(x, y + 1.3f, z), 10, 0.96f, 0.9f, 0.05f, 0x4A3424, 1);
+    mb_plain_kind(-1);
+    pic_turn(mb, PIC_CACTUS, v3(x, y + 1.3f, z), 10, r, t, 7, 1.0f, 0xFFFFFF);
+    for (int d = -1; d <= 1; d += 2) { /* an arm on each side: out of the trunk, a round elbow, up */
+        f32 a = h * (d > 0 ? 0.48f : 0.6f), l = h * (d > 0 ? 0.38f : 0.34f), ay[6] = {-0.32f, -0.1f, 0.3f, l * 0.75f, l * 0.94f, l};
+        mb_plain_kind(PLAIN_CLOTH), rod(mb, v3(x + 0.4f * d, y + a - 0.12f, z), v3(x + 1.2f * d, y + a + 0.02f, z), 0.26f, 0.31f, 8, 0x5E8A48), mb_plain_kind(-1);
+        pic_turn(mb, PIC_CACTUS, v3(x + 1.24f * d, y + a, z), 8, ar, ay, 6, 1.0f, 0xF0F0F0);
     }
     for (int k = 0; k < 5; k++) { /* a flower on top */
         f32 a = 1.2566f * k;
@@ -2256,37 +2287,36 @@ static void taco_cactus(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 h) { /* in a c
 static f32 g_taco_lx = 1e9f, g_taco_lz = 1e9f; /* the site (local), set by worldgen */
 static void taco_stand(MeshBuilder *mb) {
     const f32 X = 10.0f, Z0 = -1.0f, Z1 = 8.0f, H = 9.5f, T = 0.7f;
-    const u32 WALL = 0xF29A2E, RED = 0xA8261C, GRN = 0x2A8A3A, WHT = 0xE8E6DC;
+    const u32 WALL = 0xF29A2E, RED = 0xA8261C, GRN = 0x2A8A3A;
     f32 by = g_by + 0.12f;
     solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z1 - T), v3(X, by + H, Z1), WALL, 8.0f); /* the back and the sides, open to the street */
     solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z0), v3(-X + T, by + H, Z1 - T), WALL, 8.0f);
     solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, Z0), v3(X, by + H, Z1 - T), WALL, 8.0f);
     solid(mb, v3(0, 0, 0), t_house, v3(-X + T, by, Z0), v3(X - T, by + 3.0f, Z0 + 1.6f), RED, 8.0f); /* the counter */
     mb_box(mb, v3(-X, by + 3.0f, Z0 - 0.5f), v3(X, by + 3.3f, Z0 + 1.9f), 0xD9A52B);
-    for (int k = 0; k < 10; k++) mb_box(mb, v3(-X + T + k * 1.86f, by + 1.1f, Z0 - 0.06f), v3(-X + T + k * 1.86f + 0.93f, by + 2.0f, Z0), k & 1 ? WHT : GRN); /* a band of tiles */
-    solid(mb, v3(0, 0, 0), t_house, v3(-X - 0.6f, by + H, Z0 - 0.6f), v3(X + 0.6f, by + H + 0.6f, Z1 + 0.6f), 0x9a5a28, 8.0f);
-    for (int k = 0; k < 10; k++) { /* the awning: green, white, red */
-        f32 x0 = -X - 0.6f + k * (2 * X + 1.2f) / 10, x1 = x0 + (2 * X + 1.2f) / 10;
-        u32 c = k % 3 == 0 ? GRN : k % 3 == 1 ? WHT : RED;
-        mb_quad(mb, v3(x0, by + H, Z0 - 0.6f), v3(x0, by + H - 1.5f, Z0 - 4.6f), v3(x1, by + H - 1.5f, Z0 - 4.6f), v3(x1, by + H, Z0 - 0.6f), c, 1.0f);
-        mb_quad(mb, v3(x1, by + H - 0.05f, Z0 - 0.6f), v3(x1, by + H - 1.55f, Z0 - 4.6f), v3(x0, by + H - 1.55f, Z0 - 4.6f), v3(x0, by + H - 0.05f, Z0 - 0.6f), c, 0.6f);
-        mb_box(mb, v3(x0, by + H - 2.2f, Z0 - 4.7f), v3(x1, by + H - 1.5f, Z0 - 4.55f), c);
+    mb_plain_kind(PLAIN_STONE); /* a band of glazed tiles, two rows */
+    for (int k = 0; k < 40; k++) {
+        f32 x = -X + T + (f32)(k / 2) * 0.93f, y = by + 0.9f + 0.85f * (f32)(k & 1);
+        static const u32 tile[4] = {0xE8E6DC, 0x2A8A3A, 0xD9A52B, 0xE8E6DC};
+        face_box(mb, 4, v3(x + 0.04f, y, Z0 - 0.07f), v3(x + 0.89f, y + 0.8f, Z0), tile[(k / 2 + 2 * (k & 1)) & 3]);
     }
-    mb_box(mb, v3(-X, by + H + 0.6f, Z0 - 0.4f), v3(X, by + H + 4.4f, Z0 + 0.1f), GRN); /* the name on the roof's edge, the taco over it */
-    mb_box(mb, v3(-X + 0.3f, by + H + 0.9f, Z0 - 0.45f), v3(X - 0.3f, by + H + 4.1f, Z0 - 0.4f), 0xD9A52B);
+    mb_plain_kind(-1);
+    solid(mb, v3(0, 0, 0), t_house, v3(-X - 0.6f, by + H, Z0 - 0.6f), v3(X + 0.6f, by + H + 0.6f, Z1 + 0.6f), 0x9a5a28, 8.0f);
+    static const u32 cloth_c[3] = {0x2A8A3A, 0xE8E6DC, 0xA8261C};
+    awning(mb, v3(-X - 0.6f, by + H, Z0 - 0.6f), v3(2 * X + 1.2f, 0, 0), v3(0, -1.5f, -4.0f), 11, cloth_c, 3);
+    static const f32 arch[7][2] = {{-10.0f, -2.5f}, {10.0f, -2.5f}, {10.6f, 1.2f}, {6.2f, 2.5f}, {0.0f, 3.1f}, {-6.2f, 2.5f}, {-10.6f, 1.2f}};
+    kiosk_frame(mb, X, Z0, Z1, by, H, 0x7E5A34, 0xC07848);
+    cut_board(mb, arch, 7, by + H + 3.1f, Z0 - 0.35f, Z0 + 0.15f, 0.4f, GRN, 0xD9A52B); /* the name on the roof's edge, the taco over it */
     sign_letters(mb, "SPICY TACO", 0.0f, by + H + 1.45f, Z0 - 0.45f, 0.44f, RED);
     big_taco(mb, 0.0f, by + H + 0.6f, 4.2f, 6.2f);
     for (int k = 0; k < 2; k++) mb_box(mb, v3(-3.0f + k * 5.4f, by + H + 0.6f, 3.0f), v3(-2.4f + k * 5.4f, by + H + 2.2f, 5.4f), 0x5a3418); /* (what it rests in) */
-    for (int k = 0; k < 4; k++) big_taco(mb, 0.5f + k * 2.0f, by + 3.3f, Z0 + 0.8f, 0.75f); /* on the counter, two bottles of sauce */
-    mb_box(mb, v3(-8.2f, by + 3.3f, Z0 + 0.4f), v3(-7.6f, by + 4.7f, Z0 + 1.0f), RED), mb_box(mb, v3(-8.05f, by + 4.7f, Z0 + 0.55f), v3(-7.75f, by + 5.1f, Z0 + 0.85f), WHT);
-    mb_box(mb, v3(-7.2f, by + 3.3f, Z0 + 0.4f), v3(-6.6f, by + 4.7f, Z0 + 1.0f), GRN), mb_box(mb, v3(-7.05f, by + 4.7f, Z0 + 0.55f), v3(-6.75f, by + 5.1f, Z0 + 0.85f), WHT);
-    mb_box(mb, v3(-7.0f, by + 5.0f, Z1 - T - 0.1f), v3(7.0f, by + 8.0f, Z1 - T), 0x1c1c22); /* the board: chillies */
-    for (int k = 0; k < 6; k++) {
-        f32 x = -5.6f + k * 2.2f;
-        mb_box(mb, v3(x - 0.25f, by + 5.7f, Z1 - T - 0.2f), v3(x + 0.25f, by + 7.1f, Z1 - T - 0.1f), RED);
-        mb_box(mb, v3(x - 0.55f, by + 5.4f, Z1 - T - 0.2f), v3(x + 0.05f, by + 5.8f, Z1 - T - 0.1f), RED);
-        mb_box(mb, v3(x - 0.1f, by + 7.1f, Z1 - T - 0.2f), v3(x + 0.1f, by + 7.5f, Z1 - T - 0.1f), GRN);
+    for (int k = 0; k < 4; k++) { /* on the counter: tacos on plates, two bottles of sauce */
+        f32 x = 0.3f + k * 2.3f;
+        turned_at(mb, v3(x, by + 3.3f, Z0 + 0.6f), 10, 0.55f, 0.95f, 0.14f, 0xE8E6DC, 1), big_taco(mb, x, by + 3.42f, Z0 + 0.6f, 0.95f);
     }
+    for (int k = 0; k < 2; k++) pic_puff(mb, PIC_SAUCE, v3(-8.0f + k * 1.1f, by + 4.2f, Z0 + 0.5f + 0.3f * k), v3(-0.45f, 0, 0), v3(0, 0.9f, 0), 0.3f, 2, k ? 0xC8E0A0 : 0xFFFFFF);
+    mb_box(mb, v3(-7.0f, by + 5.0f, Z1 - T - 0.12f), v3(7.0f, by + 8.0f, Z1 - T), 0x5E3F26); /* a board with bunches of dried chillies */
+    for (int k = 0; k < 6; k++) pic_puff(mb, PIC_CHILLI, v3(-5.6f + k * 2.24f, by + 6.4f, Z1 - T - 0.3f), v3(-0.8f, 0, 0), v3(0, 1.6f, 0), 0.25f, 1, 0xFFFFFF);
     taco_cactus(mb, -13.2f, by, 1.0f, 5.6f), taco_cactus(mb, 13.2f, by, 1.0f, 6.6f);
     add_post(v3(-6.0f, by, Z0 + 3.6f), 0, -1, POST_CUSTOMER, shop_group(), 0); /* he who sells them */
     if (g_cxf) {
@@ -2299,46 +2329,48 @@ static void taco_stand(MeshBuilder *mb) {
 /* the ROTTEN FISH stand: a crooked shed of sea-green boards with a counter to the street, a huge sign with a dead red fish on its
  * roof, more of them on the counter and in barrels. The queue stands along the counter (World.fish_*, fish.c) */
 static void dead_fish(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r, int up) { /* r = half its length; up: tail up, out of a barrel */
-    static const struct { f32 x0, y0, x1, y1, z; u32 c; } k[] = {
-        {-0.7f, -0.28f, 0.5f, 0.28f, 0.2f, 0xA8261C}, {-1.0f, -0.18f, -0.7f, 0.2f, 0.16f, 0xA8261C}, {-0.1f, 0.28f, 0.35f, 0.45f, 0.06f, 0x8a1208}, {0.5f, -0.1f, 0.7f, 0.1f, 0.06f, 0xF4F0DC},
-        {0.7f, -0.36f, 1.0f, 0.36f, 0.08f, 0xA8261C}, {-0.2f, -0.29f, 0.2f, 0.02f, 0.22f, 0x7a8a2a}, {-0.86f, 0.0f, -0.62f, 0.2f, 0.24f, 0xE8E6DC}, {-0.78f, 0.06f, -0.7f, 0.14f, 0.27f, 0x101010}};
-    for (int i = 0; i < 8; i++) {
-        if (up) mb_box(mb, v3(x + k[i].y0 * r, y + k[i].x0 * r, z - k[i].z * r), v3(x + k[i].y1 * r, y + k[i].x1 * r, z + k[i].z * r), k[i].c);
-        else mb_box(mb, v3(x + k[i].x0 * r, y + (k[i].y0 + 0.3f) * r, z - k[i].z * r), v3(x + k[i].x1 * r, y + (k[i].y1 + 0.3f) * r, z + k[i].z * r), k[i].c);
-    }
+    if (up) pic_puff(mb, PIC_RED_FISH, v3(x, y, z), v3(0, r, 0), v3(r * 0.5f, 0, 0), r * 0.26f, 2, 0xF0F4D8);
+    else pic_puff(mb, PIC_RED_FISH, v3(x, y + r * 0.46f, z), v3(-r, 0, 0), v3(0, r * 0.5f, 0), r * 0.26f, 2, 0xF0F4D8);
 }
 static f32 g_fish_lx = 1e9f, g_fish_lz = 1e9f; /* the site (local), set by worldgen */
 static void fish_stand(MeshBuilder *mb) {
     const f32 X = 10.0f, Z0 = -1.0f, Z1 = 8.0f, H = 9.5f, T = 0.7f;
-    const u32 WALL = 0x4f8f86, DARK = 0x2f5a58, WOOD = 0x6a4a2a, WHT = 0xE4E8DC, RED = 0xA8261C;
+    const u32 WALL = 0x4f8f86, DARK = 0x2f5a58, WOOD = 0x6a4a2a, RED = 0xA8261C;
     f32 by = g_by + 0.12f;
     solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z1 - T), v3(X, by + H, Z1), WALL, 8.0f); /* the back and the sides, open to the street */
     solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z0), v3(-X + T, by + H, Z1 - T), WALL, 8.0f);
     solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, Z0), v3(X, by + H, Z1 - T), WALL, 8.0f);
     solid(mb, v3(0, 0, 0), t_house, v3(-X + T, by, Z0), v3(X - T, by + 3.0f, Z0 + 1.6f), DARK, 8.0f); /* the counter, ice on it */
     mb_box(mb, v3(-X, by + 3.0f, Z0 - 0.5f), v3(X, by + 3.3f, Z0 + 1.9f), WOOD);
-    mb_box(mb, v3(-3.0f, by + 3.3f, Z0 - 0.2f), v3(X - 1.2f, by + 3.55f, Z0 + 1.7f), 0xC8DCE4);
+    mb_box(mb, v3(-3.2f, by + 3.3f, Z0 - 0.3f), v3(X - 1.0f, by + 3.5f, Z0 + 1.75f), 0x8C8E8C); /* a tray of crushed ice */
+    for (int k = 0; k < 4; k++) {
+        f32 xa = -3.0f + 3.0f * k, xb = xa + 2.95f;
+        Vec3 ice[4] = {v3(xb, by + 3.8f, Z0 + 1.7f), v3(xb, by + 3.52f, Z0 - 0.25f), v3(xa, by + 3.52f, Z0 - 0.25f), v3(xa, by + 3.8f, Z0 + 1.7f)};
+        pic_quad(mb, PIC_ICE, ice, 0, k & 1 ? 0.35f : 0.0f, 1, k & 1 ? 1.0f : 0.65f, 0xF0F8F0, 1.0f, 0);
+    }
     solid(mb, v3(0, 0, 0), t_house, v3(-X - 0.6f, by + H, Z0 - 0.6f), v3(X + 0.6f, by + H + 0.6f, Z1 + 0.6f), WOOD, 8.0f);
-    for (int k = 0; k < 10; k++) { /* the awning: dirty white and sea green, slime dripping off it */
-        f32 x0 = -X - 0.6f + k * (2 * X + 1.2f) / 10, x1 = x0 + (2 * X + 1.2f) / 10, l = 0.7f + 0.5f * (f32)((k * 7) % 4);
-        u32 c = k & 1 ? WHT : WALL;
-        mb_quad(mb, v3(x0, by + H, Z0 - 0.6f), v3(x0, by + H - 1.5f, Z0 - 4.6f), v3(x1, by + H - 1.5f, Z0 - 4.6f), v3(x1, by + H, Z0 - 0.6f), c, 1.0f);
-        mb_quad(mb, v3(x1, by + H - 0.05f, Z0 - 0.6f), v3(x1, by + H - 1.55f, Z0 - 4.6f), v3(x0, by + H - 1.55f, Z0 - 4.6f), v3(x0, by + H - 0.05f, Z0 - 0.6f), c, 0.6f);
-        mb_box(mb, v3(x0, by + H - 2.2f, Z0 - 4.7f), v3(x1, by + H - 1.5f, Z0 - 4.55f), c);
-        mb_box(mb, v3(x0 + 0.5f, by + H - 1.9f - l, Z0 - 4.75f), v3(x0 + 1.1f, by + H - 1.5f, Z0 - 4.5f), 0x7a9a2a);
+    static const u32 cloth_c[2] = {0x4f8f86, 0xE4E8DC};
+    awning(mb, v3(-X - 0.6f, by + H, Z0 - 0.6f), v3(2 * X + 1.2f, 0, 0), v3(0, -1.5f, -4.0f), 11, cloth_c, 2);
+    for (int k = 0; k < 4; k++) { /* slime dripping off its front edge, every piece another length */
+        f32 xa = -X - 0.6f + k * 5.3f, xb = xa + 5.3f, y = by + H - 1.35f, l = k & 1 ? 2.3f : 3.0f, z = Z0 - 4.72f;
+        Vec3 s[4] = {v3(xb, y, z), v3(xb, y - l, z), v3(xa, y - l, z), v3(xa, y, z)};
+        pic_quad(mb, PIC_SLIME, s, k & 1 ? 1.0f : 0.0f, 0, k & 1 ? 0.0f : 1.0f, 1, 0xFFFFFF, 0.95f, 1);
     }
     f32 sy = by + H + 0.6f; /* the huge sign: the fish over its name */
-    for (int s = -1; s <= 1; s += 2) mb_box(mb, v3(s * 8.0f - 0.4f, sy, Z0 + 0.3f), v3(s * 8.0f + 0.4f, sy + 14.0f, Z0 + 1.0f), WOOD);
-    mb_box(mb, v3(-11.4f, sy + 0.4f, Z0 - 0.3f), v3(11.4f, sy + 15.2f, Z0 + 0.3f), WOOD);
-    mb_box(mb, v3(-11.0f, sy + 0.8f, Z0 - 0.4f), v3(11.0f, sy + 14.8f, Z0 - 0.3f), 0xD8ECE4);
+    static const f32 crooked[6][2] = {{-11.5f, -7.5f}, {11.1f, -7.2f}, {11.8f, 6.3f}, {4.2f, 7.8f}, {-6.0f, 7.4f}, {-11.2f, 6.6f}};
+    kiosk_frame(mb, X, Z0, Z1, by, H, WOOD, 0x4A3826);
+    for (int s = -1; s <= 1; s += 2) { /* two spars behind it, braced back to the roof */
+        rod(mb, v3(s * 8.0f, sy - 0.2f, Z0 + 0.75f), v3(s * 7.6f, sy + 14.2f, Z0 + 0.7f), 0.5f, 0.34f, 7, WOOD);
+        rod(mb, v3(s * 7.8f, sy + 9.0f, Z0 + 0.8f), v3(s * 7.8f, sy, Z1 - 1.0f), 0.28f, 0.32f, 6, WOOD);
+    }
+    cut_board(mb, crooked, 6, sy + 7.8f, Z0 - 0.3f, Z0 + 0.3f, 0.45f, WOOD, 0xD8ECE4);
     art_decal(mb, ART_FISH, v3(0, sy + 9.6f, Z0 - 0.5f), v3(-1, 0, 0), 20.0f, 10.0f);
     sign_letters(mb, "ROTTEN FISH", 0.0f, sy + 1.5f, Z0 - 0.4f, 0.46f, RED);
-    for (int k = 0; k < 4; k++) dead_fish(mb, -1.4f + k * 2.9f, by + 3.55f, Z0 + 0.7f, 1.2f, 0);
+    for (int k = 0; k < 4; k++) pic_puff(mb, PIC_RED_FISH, v3(-1.5f + k * 2.95f, by + 3.75f, Z0 + 0.55f), v3(-1.35f, 0, 0.12f * (f32)((k & 1) * 2 - 1)), v3(0, 0.3f, 0.62f), 0.36f, 1, 0xF0F4D8);
     for (int k = 0; k < 2; k++) { /* a barrel at either end, tails sticking out */
         f32 x = k ? 12.4f : -12.4f;
-        solid(mb, v3(0, 0, 0), t_house, v3(x - 1.5f, by, 0.0f), v3(x + 1.5f, by + 3.2f, 3.0f), WOOD, 8.0f);
-        for (int h = 0; h < 2; h++) mb_box(mb, v3(x - 1.6f, by + 0.6f + h * 1.7f, -0.1f), v3(x + 1.6f, by + 0.9f + h * 1.7f, 3.1f), 0x3a3a3e);
-        dead_fish(mb, x - 0.6f, by + 3.6f, 0.9f, 1.3f, 1), dead_fish(mb, x + 0.6f, by + 3.4f, 2.0f, 1.3f, 1);
+        barrel_at(mb, v3(x, by, 1.5f), 1.25f), cbox(v3(x - 1.4f, by, 0.1f), v3(x + 1.4f, by + 3.4f, 2.9f));
+        dead_fish(mb, x - 0.45f, by + 3.9f, 1.1f, 1.3f, 1), dead_fish(mb, x + 0.5f, by + 3.6f, 1.9f, 1.3f, 1);
     }
     for (int k = 0; k < 3; k++) dead_fish(mb, -5.0f + k * 5.0f, by + 5.9f, Z1 - T - 0.35f, 1.7f, 0); /* on the wall */
     add_post(v3(-6.0f, by, Z0 + 3.6f), 0, -1, POST_CUSTOMER, shop_group(), 0); /* he who sells them */
@@ -2713,8 +2745,8 @@ static void party_house(MeshBuilder *mb) {
         sign_letters(mb, "DISCO", 0.0f, y0 + 1.4f, -0.5f, 0.9f, 0x8CB8C0);
         if (t_pflag) { /* Jolly Rogers either side of the words, a big one on the back */
             mb_texture(mb, t_pflag);
-            for (int k = -1; k <= 1; k += 2) { f32 x = k * 11.4f; mb_quad_uv(mb, v3(x - 1.9f, y0 + 6.8f, -0.55f), v3(x - 1.9f, y0 + 9.4f, -0.55f), v3(x + 1.9f, y0 + 9.4f, -0.55f), v3(x + 1.9f, y0 + 6.8f, -0.55f), 1, 1, 0, 0, 0xffffff, 1.0f); }
-            mb_quad_uv(mb, v3(7, y0 + 1.6f, 0.55f), v3(7, y0 + 11.0f, 0.55f), v3(-7, y0 + 11.0f, 0.55f), v3(-7, y0 + 1.6f, 0.55f), 1, 1, 0, 0, 0xffffff, 1.0f);
+            for (int k = -1; k <= 1; k += 2) { f32 x = k * 11.4f; mb_quad_uv(mb, v3(x - 1.9f, y0 + 6.8f, -0.55f), v3(x - 1.9f, y0 + 9.4f, -0.55f), v3(x + 1.9f, y0 + 9.4f, -0.55f), v3(x + 1.9f, y0 + 6.8f, -0.55f), 0.93f, 0.07f, 0.07f, 0.93f, 0xffffff, 1.0f); }
+            mb_quad_uv(mb, v3(7, y0 + 1.6f, 0.55f), v3(7, y0 + 11.0f, 0.55f), v3(-7, y0 + 11.0f, 0.55f), v3(-7, y0 + 1.6f, 0.55f), 0.93f, 0.07f, 0.07f, 0.93f, 0xffffff, 1.0f);
             mb_texture(mb, 0);
         }
         (void)skull;
