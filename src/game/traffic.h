@@ -8,7 +8,8 @@
 #define MAX_TRAFFIC 52
 #define TAXI_MAX 3
 #define TAXI_GOAL(n) (7 + (n)) /* (n: TrafficCar.taxi) */
-#define TRAFFIC_GOALS (8 + TAXI_MAX)
+#define KFOE_GOAL (8 + TAXI_MAX) /* the one after the Brickosaurus (kaijufoe.c) */
+#define TRAFFIC_GOALS (9 + TAXI_MAX)
 #define TAXI_DRIVER "vv" /* whose driver figure sits in them */
 
 typedef struct {
@@ -58,9 +59,9 @@ typedef struct {
     s8 shove_s;   /*   which way */
     u8 tries;     /*   how many times in a row (every other one: the other side) */
     f32 tank_yaw; /* a tank: its turret, against the hull */
-    u8 tank;      /* 2, 3: the army's against the zombies (outbreak.c), goal slots 4, 5. 1: the military's tank (military.c): goal slot 2; hardly slowed, never frozen or skidding, a blast takes TANK_BLAST */
+    u8 tank;      /* 4: the one after the Brickosaurus (kaijufoe.c). 2, 3: the army's against the zombies (outbreak.c), goal slots 4, 5. 1: the military's tank (military.c): goal slot 2; hardly slowed, never frozen or skidding, a blast takes TANK_BLAST */
     u8 gov;       /* 1: the governor's car, 2: the king's (governor.c) - the way home is goal slot 1 / 3 (the ambulance: slot 0) */
-    u8 resc;      /* 1: the ambulance, 2: the police car that comes for the zombies (rescue.c): goal slots 6, 7 */
+    u8 resc;      /* 3: the police car after the Brickosaurus (kaijufoe.c). 1: the ambulance, 2: the police car that comes for the zombies (rescue.c): goal slots 6, 7 */
     u8 taxi;      /* 1.. : a taxi (taxi.c), goal slot TAXI_GOAL */
     f32 eaten_t;  /* > 0: a zombie ate the driver (zombie.c): it stands there empty this long */
     u8 held;      /* somebody carries it (noob.c): pos and fwd are his to set, until traffic_let_go / traffic_put_down */

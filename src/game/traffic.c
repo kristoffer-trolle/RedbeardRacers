@@ -161,7 +161,7 @@ int traffic_goto(Traffic *t, const World *w, int i, Vec3 goal) {
     }
     if (bg < 0) { if (TESTENV("BRW_LOGAMB")) LOG("traffic %d: no road within 65 of %.0f %.1f %.0f", i, goal.x, goal.y, goal.z); return 0; }
     TrafficCar *c = &t->cars[i];
-    int sl = c->taxi ? TAXI_GOAL(c->taxi) : c->resc ? c->resc + 5 : c->tank > 1 ? c->tank + 2 : c->tank ? 2 : c->gov == 2 ? 3 : c->gov ? 1 : 0;
+    int sl = c->tank == 4 || c->resc == 3 ? KFOE_GOAL : c->taxi ? TAXI_GOAL(c->taxi) : c->resc ? c->resc + 5 : c->tank > 1 ? c->tank + 2 : c->tank ? 2 : c->gov == 2 ? 3 : c->gov ? 1 : 0;
     for (int k = 0; k < w->nlroad; k++)
         if (bg >= w->lroad[k].first && bg < w->lroad[k].first + w->lroad[k].n) t->groad[sl] = k, t->gs[sl] = (f32)(bg - w->lroad[k].first);
     t->goal[sl] = w->lane[bg];

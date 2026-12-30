@@ -4188,6 +4188,43 @@ static void fight(Peds *ps, int i, const World *w, Vec3 target_pos, int target_p
     if (pd->berserk && target_ped >= 0 && (rnd() % 6) == 0 && !TESTENV("BRW_BERSERK")) pd->berserk = 0; /* calms down */
 }
 
+/* the giant (kaiju.c) is about: whoever has a gun and is near enough stops and shoots at it. 1: that is what he did now */
+static int at_giant(Peds *ps, int i, const World *w, Vec3 hero, f32 dt) {
+    Ped *pd = &ps->p[i];
+    Actor *a = &pd->a;
+    if (pd->giant_t > 0) pd->giant_t -= dt;
+    if (pd->giant_no > 0) { pd->giant_no -= dt; return 0; }
+    if (!pd->armed || pd->armed == 12 || melee_armed(pd) || pd->slimed_t > 0 || pd->frozen_t > 0 || pd->guide || pd->nursery || pd->medic || pd->seated || pd->riding || pd->held ||
+        pd->shadow || pd->army || pd->mob || pd->goblin || pd->gunn || pd->zombie || pd->pal || pd->skuddi || pd->freed || pd->block || a->sit) return 0;
+    f32 dx = ps->giant_at.x - a->pos.x, dz = ps->giant_at.z - a->pos.z, l = sqrtf(dx * dx + dz * dz) + 1e-3f, d = l - ps->giant_r;
+    if (d > 85.0f || fabsf(ps->giant_at.y - a->pos.y) > 50.0f) return 0;
+    if (pd->merc && dist2(hero, a->pos) > 50.0f * 50.0f) return 0; /* (first of all he follows Redbeard) */
+    pd->flee_t = 0, pd->foe = 0, pd->talk = 0, pd->tq = 0;
+    a->punch = a->cheer = a->hold2 = 0, a->dance = 0;
+    if (d < 12.0f && !pd->post) { /* it comes too near: back */
+        a->aim = 0;
+        actor_update(a, w, -dx / l, -dz / l, 1, 0, dt);
+        return 1;
+    }
+    actor_update(a, w, 0, 0, 0, 0, dt);
+    f32 want = atan2f(-dz, dx);
+    face(a, want, dt);
+    pd->shoot_t -= dt;
+    a->aim = MIN(1.0f, a->aim + dt * 4);
+    if (pd->shoot_t > 0 || a->aim < 0.9f || fabsf(wrap_pi(want - a->yaw)) > 0.3f) return 1;
+    int mg = pd->armed == 5;
+    f32 own = npc_weapon_cool(pd), side = frnd(-0.5f, 0.5f) * ps->giant_r;
+    pd->shoot_t = mg ? MG_NPC_COOL : own > 0 ? own : frnd(1.4f, 2.6f);
+    if (mg && rnd() % 14 == 0) pd->shoot_t = frnd(1.2f, 2.2f); /* (short bursts) */
+    Vec3 muzzle = v3_add(actor_hand(a), v3(cosf(a->yaw) * 1.6f, 0.3f, -sinf(a->yaw) * 1.6f));
+    Vec3 to = v3(ps->giant_at.x - dx / l * ps->giant_r * 0.7f - dz / l * side, ps->giant_at.y + frnd(14.0f, 36.0f), ps->giant_at.z - dz / l * ps->giant_r * 0.7f + dx / l * side);
+    if (world_raycast(w, muzzle, to) < 0.97f) { pd->giant_no = frnd(2.0f, 4.0f); return 1; } /* (a house between) */
+    event(ps, PEV_SHOT, i, muzzle, to, 0);
+    ps->giant_dmg += mg ? 0.05f : pd->armed == 7 ? 5.0f : 0.35f;
+    ps->giant_by = i, pd->giant_t = 8.0f;
+    return 1;
+}
+
 /* berserker: runs at the nearest person (or Redbeard), punches or shoots, shouts all the time */
 static void rampage(Peds *ps, int i, const World *w, Vec3 hero, Car *car, f32 dt) {
     Ped *pd = &ps->p[i];
@@ -5559,6 +5596,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
                     continue;
                 }
             }
+            if (ps->giant_r > 0 && at_giant(ps, i, w, hero, dt)) continue;
             if (pd->cop == 2 && pd->slimed_t <= 0 && pd->frozen_t <= 0) { /* a soldier: at Redbeard when military.c says so, else beside the tank */
                 pd->flee_t = 0, pd->foe = 0;
                 if (pd->hostile) { fight(ps, i, w, hero, -1, car, dt); continue; }

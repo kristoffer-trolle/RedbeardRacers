@@ -1,5 +1,6 @@
 /* The Brickosaurus (see kaiju.h) */
 #include "kaiju.h"
+#include "kaijufoe.h"
 #include "atmos.h"
 #include "icons.h"
 #include "lang.h"
@@ -53,10 +54,11 @@ enum { P_BODY, P_HEAD, P_JAW, P_ARM_L, P_ARM_R, P_LEG, P_TAIL0, P_TAIL1, P_TAIL2
 static struct {
     Model *part[LEVELS][NPARTS], *far;
     Sound *roar[2];
-    int st, act, hp, foot, lane, prev, ped, car, did, last_shot, flying, blast_n;
+    int at_foe, st, act, hp, foot, lane, prev, ped, car, did, last_shot, flying, blast_n;
     double clock, next;
     Vec3 home, pos, aim, thrown_at;
-    f32 yaw, ph, t, go, hunt, bored, cool, hurt_t, sweep, sink, stuck, lost, fear_t, head, melee, flying_t, wave, grumble;
+    f32 yaw, ph, t, go, hunt, bored, cool, hurt_t, sweep, sink, stuck, lost, fear_t, head, melee, flying_t, wave, grumble, foe_t, foe_no, npc_dmg;
+    int foe; /* the one who shot at it last (a figure), -1 */
     Mat4 m[NPARTS + 1]; /* (the second leg last) */
     int posed;
 } K;
@@ -215,7 +217,8 @@ void kaiju_init(Arena *a, const char *root) {
     K.roar[1] = snd_load(a, root, "sfx/kaiju_roar1.bra");
 #endif
     K.next = KAIJU_FIRST;
-    K.ped = K.car = K.flying = K.lane = K.prev = -1;
+    K.ped = K.car = K.flying = K.lane = K.prev = K.foe = -1;
+    kaijufoe_init();
     int tris[LEVELS] = {0};
     for (int d = 0; d < LEVELS; d++) for (int k = 0; k < NPARTS; k++) if (K.part[d][k]) tris[d] += (int)K.part[d][k]->h->nidx / 3 * (k == P_LEG ? 2 : 1);
     LOG("kaiju: %d KB, triangles far %d, near %d, close %d", (int)((a->used - was) >> 10), K.far ? (int)K.far->h->nidx / 3 : 0, tris[0], tris[LEVELS - 1]);
@@ -252,6 +255,12 @@ void kaiju_blast(Vec3 c, f32 r, f32 size) {
     int d = size > 3.0f ? 30 : size > 1.2f ? 25 : 12; /* rockets; the tank, the dragon; the spaceship's little ones (it fires faster) */
     hurt(d), K.blast_n++;
     if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: blown at for %d, %d left", d, K.hp);
+}
+
+void kaiju_shelled(Vec3 at) {
+    if (!kaiju_inside(at, 3.0f)) return;
+    hurt(KFOE_SHELL);
+    if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: a shell hit it, %d left", K.hp);
 }
 
 /* the place out in the sea: off the beach, deep enough, as far from any land as it gets within sight of it */
@@ -329,9 +338,10 @@ static int next_sample(const World *w, int g, int from) {
 static int can_take(const Peds *ps, int i) {
     const Ped *o = &ps->p[i];
     return o->active && o->hp > 0 && (o->state == PED_WALK || o->state == PED_LIE) && !o->held && !o->riding && !o->seated && !o->guide && !o->nursery && !o->nohurt && !o->skuddi &&
-           !o->shadow && !o->army && !o->goblin && !o->pal && !o->gunn && !o->medic && !o->dhelp && !o->noob && o->frozen_t <= 0 && !peds_loyal(ps, i);
+           !o->shadow && !o->army && !o->goblin && !o->pal && !o->gunn && !o->medic && !o->dhelp && !o->noob && o->frozen_t <= 0 && (o->giant_t > 0 || !peds_loyal(ps, i)); /* (Redbeard's own only when they shot at it) */
 }
-static int car_free(const TrafficCar *c) { return c->active && c->hp > 0 && !c->held && !c->tank && !c->gov && !c->amb && !c->resc && c->taxi == 0 && !c->goal_on && !c->driver && c->boff.y < 1.0f; }
+static int is_foe(const TrafficCar *c) { return c->active && c->hp > 0 && !c->held && (c->tank == KFOE_TANK || c->resc == KFOE_POLICE); }
+static int car_free(const TrafficCar *c) { return is_foe(c) || (c->active && c->hp > 0 && !c->held && !c->tank && !c->gov && !c->amb && !c->resc && c->taxi == 0 && !c->goal_on && !c->driver && c->boff.y < 1.0f); }
 
 static void hit_hero(Play *p, f32 dmg, f32 up) {
     Combat *c = p->cmb;
@@ -366,7 +376,7 @@ static int smash(Play *p, Vec3 c, f32 r, int kill, f32 up) {
         Vec3 d = v3_sub(v3_add(t->pos, t->boff), c);
         f32 l = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f;
         if (l > r + 2.0f || fabsf(d.y) > 14.0f) continue;
-        if (t->tank) { t->hp -= 4; continue; }
+        if (t->tank) { t->hp -= kill ? 22 : 12, t->hit_t = 0.3f, n++; continue; }
         if (kill || l < r * 0.4f) traffic_wreck(t), n++;
         else if (t->boff.y < 0.5f) t->bvel = v3(d.x / l * up, 16.0f, d.z / l * up), t->bspin = k & 1 ? 7.0f : -7.0f, t->speed = 0, t->stun = 2.0f, n++;
     }
@@ -402,8 +412,34 @@ static void act(Play *p, int k) {
     if (k == A_FIRE) roar(p, 1, 0.9f);
     if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: act %d at %.0f %.0f, %.0f from him (f%d)", k, K.pos.x, K.pos.z, v3_dist_xz(K.pos, p->me), p->frame);
 }
+/* those who attack it come first: the vehicle, then whoever shot at it. 1: it does something about them; at: where they are */
+static int foes(const Play *p, Vec3 *at, int *car, int *ped) {
+    *car = kaijufoe_car(p->traffic), *ped = -1;
+    if (*car >= 0 && v3_dist_xz(p->traffic->cars[*car].pos, K.pos) < 150.0f) { *at = p->traffic->cars[*car].pos; return 1; }
+    *car = -1;
+    if (K.foe >= 0 && K.foe_t > 0 && can_take(p->peds, K.foe) && v3_dist_xz(p->peds->p[K.foe].a.pos, K.pos) < 120.0f) { *ped = K.foe, *at = p->peds->p[K.foe].a.pos; return 1; }
+    return 0;
+}
+static int strike_back(Play *p) {
+    Vec3 at, f = ahead(K.yaw);
+    int car, ped;
+    if (!foes(p, &at, &car, &ped) || fabsf(at.y - K.pos.y) > 25.0f) return 0;
+    Vec3 d = v3_sub(at, K.pos);
+    f32 l = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f, c = (d.x * f.x + d.z * f.z) / l, r = play_rnd(0, 1);
+    int k = 0;
+    if (l < 46.0f && l > 15.0f && c > 0.4f && r < 0.6f) k = car >= 0 ? A_CAR : r < 0.3f ? A_SPIT : A_PED;
+    else if (l < 82.0f && l > 24.0f && c > 0.5f) k = A_FIRE;
+    else if (l < STAMP_R) k = c < -0.2f ? A_TAIL : A_STAMP;
+    if (!k) return 0;
+    K.aim = at, K.car = k == A_CAR ? car : -1, K.ped = k == A_PED || k == A_SPIT ? ped : -1, K.at_foe = 1;
+    act(p, k);
+    if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: strikes back at %s %d", car >= 0 ? "vehicle" : "figure", car >= 0 ? car : ped);
+    return 1;
+}
 /* what it would like to do now */
 static void think(Play *p) {
+    K.at_foe = 0;
+    if (!TESTENV("BRW_KAIJU_ACT") && strike_back(p)) return;
     Vec3 f = ahead(K.yaw);
     int ped = -1, car = -1, crowd = 0, only = TESTENV("BRW_KAIJU_ACT") ? atoi(TESTENV("BRW_KAIJU_ACT")) : 0;
     f32 bp = 40.0f, bc = 44.0f, far = 1e9f;
@@ -456,7 +492,10 @@ static void act_update(Play *p, f32 dt) {
     if (K.act == A_FIRE) {
         if (K.t > 1.0f && K.t < 3.5f) {
             Vec3 m = mouth(), d = v3_sub(K.aim, m);
-            if (K.hunt > 0) K.aim = v3_lerp(K.aim, p->me, CLAMP(0.7f * dt, 0, 1)); /* (it follows him, slower than he runs) */
+            Vec3 fa;
+            int fc, fp;
+            if (K.at_foe) { if (foes(p, &fa, &fc, &fp)) K.aim = v3_lerp(K.aim, fa, CLAMP(1.2f * dt, 0, 1)); }
+            else if (K.hunt > 0) K.aim = v3_lerp(K.aim, p->me, CLAMP(0.7f * dt, 0, 1)); /* (it follows him, slower than he runs) */
             if (AT(1.05f) && p->sfx->burn) snd_play(p->sfx->burn, 1.2f * dist_near(p, 200.0f), 0.6f, play_pan_of(p, K.pos), 0);
             if ((K.sweep -= dt) <= 0) {
                 K.sweep = 0.25f;
@@ -465,7 +504,11 @@ static void act_update(Play *p, f32 dt) {
                     Vec3 q = v3_sub(ps->p[i].a.pos, K.aim);
                     if (q.x * q.x + q.z * q.z < 7.5f * 7.5f && fabsf(q.y) < 9.0f) peds_ignite(ps, i), K.did++;
                 }
-                for (int i = 0; i < tr->n; i++) if (car_free(&tr->cars[i]) && tr->cars[i].burn_t <= 0 && v3_dist_xz(tr->cars[i].pos, K.aim) < 8.0f) tr->cars[i].burn_t = 1.6f, K.did++;
+                for (int i = 0; i < tr->n; i++) if (car_free(&tr->cars[i]) && tr->cars[i].burn_t <= 0 && v3_dist_xz(tr->cars[i].pos, K.aim) < 8.0f) {
+                    if (tr->cars[i].tank) tr->cars[i].hp -= 3, tr->cars[i].hit_t = 0.2f;
+                    else tr->cars[i].burn_t = 1.6f;
+                    K.did++;
+                }
                 for (int b = 0; b < p->w->nbrk; b++) if (v3_len(v3_sub(p->w->brk[b].p, K.aim)) < 6.0f) K.did += smash_prop(p->w, b, v3_norm(v3(d.x, 8.0f, d.z)), 18.0f);
                 if (v3_dist_xz(p->me, K.aim) < 6.5f && fabsf(p->me.y - K.aim.y) < 10.0f) hit_hero(p, 1.5f, 0);
             }
@@ -509,7 +552,10 @@ static void act_update(Play *p, f32 dt) {
     } else if (K.act == A_CAR) {
         TrafficCar *c = K.car >= 0 ? &tr->cars[K.car] : NULL;
         if (AT(0.8f)) {
-            if (c && car_free(c) && v3_dist_xz(c->pos, K.pos) < 54.0f) c->held = 1, c->boff = v3(0, 0, 0);
+            if (c && car_free(c) && v3_dist_xz(c->pos, K.pos) < 54.0f) {
+                if (is_foe(c)) kaijufoe_lost(c); /* (up it goes - even the tank) */
+                c->held = 1, c->boff = v3(0, 0, 0);
+            }
             else K.car = -1;
         }
         if (K.t >= 0.8f && K.car < 0 && !K.did && K.t < 2.3f) K.t = 2.3f;
@@ -637,11 +683,24 @@ void kaiju_update(Play *p, f32 dt) {
         }
     }
     cb->big_r = 0;
+    p->peds->giant_r = 0;
+    kaijufoe_update(p, dt, K.st == K_WALK, K.pos);
     if (K.st == K_OFF) return;
     if (TESTENV("BRW_KAIJU_FRONT")) { /* test: always on the ground ahead of him */
         f32 y = p->pl->in_car ? p->pl->car.yaw : p->pl->hero.yaw, h = 0;
         K.pos = v3_add(p->me, v3_scale(ahead(y), 22.0f)), K.st = K_WALK;
         if (world_terrain(w, K.pos.x, K.pos.z, &h, NULL)) K.pos.y = h;
+    }
+    if (K.st == K_WALK) { /* for everybody with a gun (peds.c) */
+        Peds *ps = p->peds;
+        ps->giant_at = K.pos, ps->giant_r = 9.0f * SC;
+        if (ps->giant_dmg > 0) {
+            K.npc_dmg += ps->giant_dmg, ps->giant_dmg = 0;
+            int n = (int)K.npc_dmg;
+            hurt(n), K.npc_dmg -= (f32)n;
+            if (K.foe_t <= 0 || K.foe < 0 || !can_take(ps, K.foe)) K.foe = ps->giant_by, K.foe_t = 12.0f;
+        }
+        K.foe_t -= dt;
     }
     K.hurt_t -= dt;
     cb->big_at = v3_add(K.pos, v3(0, K.st == K_SEA || K.st == K_WADE ? SUNK + 14.0f : 26.0f, 0)), cb->big_r = K.st == K_DYING ? 0 : 9.0f * SC;
@@ -705,8 +764,14 @@ void kaiju_update(Play *p, f32 dt) {
         return;
     }
     Vec3 to = K.pos, was = K.pos;
-    int after = 0;
-    if (K.st == K_WALK && K.hunt > 0) {
+    int after = 0, fcar, fped;
+    f32 near = 18.0f;
+    Vec3 fat;
+    K.foe_no -= dt;
+    if (K.st == K_WALK && K.foe_no <= 0 && foes(p, &fat, &fcar, &fped)) { /* somebody attacks it: at them (round by the road when a house is in the way) */
+        if (free_way(w, fat)) after = 1, to = fat, near = 30.0f, d = v3_dist_xz(K.pos, fat);
+        else K.foe_no = 6.0f, K.lane = -1;
+    } else if (K.st == K_WALK && K.hunt > 0) {
         if (p->cmb->dead_t > 0 || peds_hero_inside() || !free_way(w, p->me)) K.hunt = 0, K.bored = BORED_T, K.lane = -1;
         else after = 1, to = p->me;
     }
@@ -721,7 +786,11 @@ void kaiju_update(Play *p, f32 dt) {
         }
         to = w->lane[K.lane];
     }
-    if (!after || d > 18.0f) walk(p, to, dt);
+    if (!after || d > near) walk(p, to, dt);
+    else { /* turns to them where it stands */
+        K.go = MAX(0.0f, K.go - 2.0f * dt);
+        K.yaw = wrap(K.yaw + CLAMP(wrap(atan2f(-(to.z - K.pos.z), to.x - K.pos.x) - K.yaw), -0.7f * dt, 0.7f * dt));
+    }
     K.stuck = v3_dist2_xz(was, K.pos) < 1e-6f ? K.stuck + dt : 0;
     if (K.st == K_WADE && K.pos.y > w->sea_level - 3.0f) K.st = K_WALK, K.cool = 0.5f, LOG("kaiju: ashore at %.0f %.0f", K.pos.x, K.pos.z);
     if (K.st == K_WALK && (K.cool -= dt) <= 0) { K.cool = 0.6f; think(p); }

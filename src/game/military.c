@@ -147,6 +147,7 @@ static void burst(Play *p, Vec3 at, int own) { /* own 1: Redbeard's, 2: at the z
     Peds *ps = p->peds;
     if (own == 1) { play_blast(p, at, 12.0f, 1.5f); race_blast(at); return; }
     combat_explode_big(c, at, 1.3f);
+    if (own == 4) { kaiju_shelled(at); own = 2; }
     f32 d = v3_dist_xz(at, p->me), near = CLAMP(1.0f - d / 180.0f, 0.1f, 1.0f);
     if (p->sfx->boom) snd_play(p->sfx->boom, near, 0.8f, play_pan_of(p, at), 0);
     if (own != 2 && d < SHELL_R && fabsf(p->me.y - at.y) < 7.0f && c->dead_t <= 0 && !ps->hero_safe) {
@@ -175,6 +176,12 @@ static void shells_update(Play *p, f32 dt) {
         if (M.sh[k].t <= 0) continue;
         Vec3 a = M.sh[k].p, b = v3_add(a, v3_scale(M.sh[k].v, dt));
         int own = M.sh[k].own, hit = 0;
+        if (own == 4) { /* (only the giant stops it) */
+            hit = kaiju_inside(b, 0.5f);
+            M.sh[k].p = b, M.sh[k].t -= dt;
+            if (hit || M.sh[k].t <= 0) M.sh[k].t = 0, burst(p, b, 4);
+            continue;
+        }
         f32 r = world_raycast(p->w, a, b);
         if (r < 0.999f) b = v3_add(a, v3_scale(v3_sub(b, a), r)), hit = 1;
         if ((!own || own == 3) && v3_len(v3_sub(b, v3_add(p->me, v3(0, 2.0f, 0)))) < (p->pl->in_car ? 4.5f : 2.4f)) hit = 1;
@@ -350,17 +357,19 @@ void military_ball(Play *p, Vec3 at, Vec3 dir) {
     bang_out(p, at, dir);
 }
 
-void military_shell(Play *p, const TrafficCar *c, Vec3 to) {
+static void shell_at(Play *p, const TrafficCar *c, Vec3 to, int own) {
     Mat4 m = traffic_matrix(c);
     Vec3 dir, at = muzzle(&m, c->tank_yaw, &dir);
     f32 l = MAX(v3_dist_xz(to, at), 4.0f);
     dir = v3_norm(v3(dir.x, CLAMP((to.y - at.y) / l, -0.6f, 0.45f), dir.z));
-    shell(at, dir, 2);
+    shell(at, dir, own);
     bang_out(p, at, dir);
 }
+void military_shell(Play *p, const TrafficCar *c, Vec3 to) { shell_at(p, c, to, 2); }
+void military_shell_giant(Play *p, const TrafficCar *c, Vec3 to) { shell_at(p, c, to, 4); }
 
 void military_blown(Combat *c, TrafficCar *tc) {
-    combat_drop_gold(c, v3_add(tc->pos, v3(5.0f, 0, 0)), MIL_GOLD);
+    if (tc->tank != 4 || tc->hero_hit) combat_drop_gold(c, v3_add(tc->pos, v3(5.0f, 0, 0)), MIL_GOLD);
     if (tc->tank > 1) { outbreak_tank_lost(tc); return; }
     LOG("military: the tank blew up at %.0f %.0f", tc->pos.x, tc->pos.z);
     slot_back(tc);

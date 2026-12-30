@@ -1,5 +1,6 @@
 /* The army against the zombies - see outbreak.h; how a soldier fights: peds.c (Ped.hunt) */
 #include "outbreak.h"
+#include "kaijufoe.h"
 #include "military.h"
 #include "../platform/platform.h"
 #include "../audio/audio.h"
@@ -64,6 +65,7 @@ static void slot_back(Unit *u, TrafficCar *c) {
     u->ti = -1;
 }
 void outbreak_tank_lost(TrafficCar *tc) {
+    if (tc->tank == KFOE_TANK) { kaijufoe_lost(tc); return; }
     int q = tc->tank - 2;
     if (q < 0 || q >= UNITS) return;
     slot_back(&O.u[q], tc);

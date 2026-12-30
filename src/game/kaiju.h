@@ -19,6 +19,7 @@ void kaiju_glow(const Play *p); /* its fire's light, after the tint */
 void kaiju_hud(const Play *p, int sw, int sh, f32 sc);
 int kaiju_where(Vec3 *at);                 /* on land: where (the arrow at the screen's edge, the traffic brakes) */
 int kaiju_inside(Vec3 q, f32 pad);         /* q is in its body, or within pad of it */
+void kaiju_shelled(Vec3 at);                /* a shell of the tank that is after it */
 void kaiju_blast(Vec3 c, f32 r, f32 size); /* an explosion of Redbeard's (play_blast) */
 
 #endif

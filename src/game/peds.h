@@ -116,6 +116,7 @@ typedef struct {
     u8 blown; Vec3 blow_at; /* thrown by the tornado (peds_blow): lands unhurt; over deep water he is put back here */
     f32 fade;   /* see-through (0..1): the ultra soldier between the camera and Redbeard (round 47k) */
     u8 mini;    /* round 66: a mini fig (1 in 200, or a designed soldier's mod) */
+    f32 giant_t, giant_no; /* shot at the giant (Peds.giant_r) - this long ago or less it knows; no clear line to it for so long yet */
     f32 blind_t, move_t; /* 17-12: shooting without a clear line (a wall between): after a while he moves instead (fight) */
     int nohurt; /* 17-12: the pirate radio's host - can't be hurt, burnt, frozen, slimed or turned */
     int skuddi; /* 1 = Skuddi, 2 = Ben Gunn (16-12: fixed, unhurt, turns to Redbeard, own lines); round 69e: Skuddi on the volcano's perch, with his QR sign */
@@ -169,6 +170,7 @@ typedef struct {
 typedef struct {
     Ped p[MAX_PEDS];
     Vec3 hero_at;               /* Redbeard (peds_update) - for the see-through ultra soldier */
+    Vec3 giant_at; f32 giant_r, giant_dmg; int giant_by; /* kaiju.c: something huge to shoot at stands here, this wide (0: none); what the shots did to it since it last looked, and the last one who did */
     int zombie_hunt; /* the army is after them (outbreak.c): no new ones out there */
     int nzombie, zombie_max; /* zombies about, near and far (zombie.c counts them), and how many there may be */
     u8 post_shut[MAX_POSTS]; /* this shop's seller has become a zombie: shut until a new one stands there */
