@@ -21,6 +21,7 @@ set(BRW_SOURCES
   src/world/world.c
   src/world/worldgen.c
   src/asset/meshbuild.c
+  src/asset/shapes.c
   src/asset/skeleton.c
   src/game/car.c
   src/game/heli.c

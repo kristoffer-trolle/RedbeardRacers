@@ -94,9 +94,13 @@ static void robin_disc(MeshBuilder *mb, f32 r, f32 y, u32 rgb, int up) { /* a 16
     for (int k = 0; k < 16; k++) {
         f32 a0 = 6.2831853f * k / 16, a1 = 6.2831853f * (k + 1) / 16;
         Vec3 c = v3(0, y, 0), p0 = v3(cosf(a0) * r, y, sinf(a0) * r), p1 = v3(cosf(a1) * r, y, sinf(a1) * r);
-        if (up) mb_quad(mb, c, p1, p0, c, rgb, 1.0f);
-        else mb_quad(mb, c, p0, p1, c, rgb, 0.55f);
+        const f32 t = 1.0f / 9.0f, uv[6] = {0, 0, up ? p1.x * t : p0.x * t, up ? p1.z * t : p0.z * t, up ? p0.x * t : p1.x * t, up ? p0.z * t : p1.z * t}; /* (boards) */
+        const u32 k3 = up ? rgb : rgb_k(rgb, 0.55f), cc[3] = {k3, k3, k3};
+        Vec3 q[3] = {c, up ? p1 : p0, up ? p0 : p1};
+        mb_texture(mb, art_tex(ART_W_PLANKS));
+        mb_tri(mb, q, uv, cc);
     }
+    mb_texture(mb, 0);
 }
 /* round 75: a wooden table with an old radio on it (wood box, cloth speaker, dial, knobs, antenna) facing `face` (the
  * direction the radio's front looks); its sound comes from builds.c (World.robin_radio) */
@@ -105,21 +109,27 @@ static void robin_radio_table(Vec3 at, f32 face) {
     if (!mb_begin(&mb, g_a, 8.0f)) return;
     const u32 wood = 0x7a4a22, dark = 0x4a2c12;
     mb_box(&mb, v3(-1.6f, 2.5f, -2.4f), v3(1.6f, 2.9f, 2.4f), wood); /* the top */
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4; i++) { /* boards, turned legs */
         f32 x = i & 1 ? 1.25f : -1.25f, z = i & 2 ? 2.05f : -2.05f;
-        mb_box(&mb, v3(x - 0.2f, 0.0f, z - 0.2f), v3(x + 0.2f, 2.5f, z + 0.2f), dark);
+        mb_box(&mb, v3(-1.6f + 0.8f * i + 0.02f, 2.55f, -2.4f), v3(-0.82f + 0.8f * i, 2.9f, 2.4f), i & 1 ? wood : 0x86552C);
+        rod(&mb, v3(x * 1.08f, 0, z * 1.05f), v3(x, 2.6f, z), 0.16f, 0.24f, 7, dark);
     }
-    /* the radio: front along +x */
-    mb_box(&mb, v3(-0.8f, 2.9f, -1.5f), v3(0.8f, 4.7f, 1.5f), 0x8a3a1a);      /* the cabinet */
-    mb_box(&mb, v3(-0.7f, 4.7f, -1.4f), v3(0.7f, 4.95f, 1.4f), 0x6a2a10);     /* the rounded top */
-    mb_box(&mb, v3(0.8f, 3.2f, -1.25f), v3(0.86f, 4.45f, 0.25f), 0xd8c89a);   /* the speaker cloth */
-    for (int k = 0; k < 4; k++)                                                /* its slats */
-        mb_box(&mb, v3(0.86f, 3.35f + k * 0.3f, -1.25f), v3(0.92f, 3.45f + k * 0.3f, 0.25f), 0x5a3418);
-    mb_box(&mb, v3(0.8f, 3.9f, 0.45f), v3(0.88f, 4.45f, 1.3f), 0xf0d878);    /* the dial (glows yellow) */
-    mb_box(&mb, v3(0.88f, 4.1f, 0.85f), v3(0.92f, 4.4f, 0.9f), 0xc01010);    /* its needle */
-    mb_box(&mb, v3(0.8f, 3.25f, 0.5f), v3(1.05f, 3.6f, 0.8f), 0x202020);     /* two knobs */
-    mb_box(&mb, v3(0.8f, 3.25f, 0.95f), v3(1.05f, 3.6f, 1.25f), 0x202020);
-    mb_box(&mb, v3(-0.4f, 4.95f, 1.0f), v3(-0.3f, 7.8f, 1.1f), 0xc0c0c8);    /* the antenna */
+    rod(&mb, v3(-1.25f, 0.9f, 0), v3(1.25f, 0.9f, 0), 0.1f, 0.1f, 5, dark);
+    /* the radio: front along +x, its top an arch */
+    for (int k = 0; k < 9; k++) {
+        f32 a0 = 3.1415927f * k / 9.0f, a1 = 3.1415927f * (k + 1) / 9.0f;
+        Vec3 p = v3(0, 3.9f + sinf(a0) * 1.25f, cosf(a0) * 1.5f), q = v3(0, 3.9f + sinf(a1) * 1.25f, cosf(a1) * 1.5f), c = v3(0, 3.9f, 0), X = v3(0.8f, 0, 0);
+        mb_quad(&mb, v3_sub(p, X), v3_sub(q, X), v3_add(q, X), v3_add(p, X), 0x6E3A1E, 0.7f + 0.3f * sinf((a0 + a1) * 0.5f));
+        mb_quad(&mb, v3_add(c, X), v3_add(p, X), v3_add(q, X), v3_add(c, X), 0x80482A, 0.95f);
+        mb_quad(&mb, v3_sub(c, X), v3_sub(q, X), v3_sub(p, X), v3_sub(c, X), 0x80482A, 0.7f);
+    }
+    face_box(&mb, 15, v3(-0.8f, 2.9f, -1.5f), v3(0.8f, 3.9f, 1.5f), 0x80482A);
+    rod(&mb, v3(0.78f, 4.2f, 0), v3(0.84f, 4.2f, 0), 0.72f, 0.72f, 10, 0xC2A878); /* the speaker cloth, bars across it */
+    for (int k = -1; k <= 1; k++) rod(&mb, v3(0.86f, 4.2f - (k ? 0.5f : 0.7f), 0.38f * k), v3(0.86f, 4.2f + (k ? 0.5f : 0.7f), 0.38f * k), 0.06f, 0.06f, 4, 0x5E3F26);
+    face_box(&mb, 18, v3(0.7f, 3.15f, -0.5f), v3(0.84f, 3.4f, 0.5f), 0xE8D898); /* the dial, its needle */
+    face_box(&mb, 2, v3(0.7f, 3.15f, 0.1f), v3(0.86f, 3.4f, 0.15f), 0xA8261C);
+    for (int d = -1; d <= 1; d += 2) rod(&mb, v3(0.78f, 3.27f, 0.95f * d), v3(1.0f, 3.27f, 0.95f * d), 0.2f, 0.17f, 7, 0x232325); /* two knobs */
+    rod(&mb, v3(-0.4f, 4.6f, 1.0f), v3(-0.7f, 7.8f, 1.5f), 0.05f, 0.03f, 4, 0xB0B2B4);    /* the antenna */
     Model *m = mb_finish(&mb, "robin radio");
     Mat4 tr = m4_translate(at), ro = m4_rot_y(-face), xf = m4_mul(&tr, &ro);
     if (m) add_inst(m, xf, v3_add(at, v3(0, 3.0f, 0)), 5.0f);
@@ -144,55 +154,80 @@ static void robin_tree(f32 wx, f32 wz, int witch) { /* witch: the witch's tree (
     Vec3 ld = v3(cosf(la), 0, sinf(la));
     MeshBuilder mb;
     if (!mb_begin(&mb, g_a, TOP + 12.0f)) return;
-    const u32 bark = witch ? 0x3a2c2a : 0x5b3a1e, bark2 = witch ? 0x2a1f1e : 0x4a2e17, plank = witch ? 0x5e4a3a : 0x8a5a2c,
-              leaf = witch ? 0x3d5a2a : 0x2f7a2a, leaf2 = witch ? 0x5a3a6a : 0x3d9433; /* (the witch's: dark, gnarled, purple-green) */
-    for (int k = 0; k < 12; k++) { /* the trunk: thick at the foot, a little narrower up */
-        f32 y0 = k * (H / 12), y1 = y0 + H / 12 + 0.05f, r = R * (1.25f - 0.3f * k / 12.0f) + ((k & 1) ? 0 : 0.25f);
-        octa(&mb, r, y0, y1, (k % 3 == 1) ? bark2 : bark, -1);
+    const u32 bark = witch ? 0x5c5048 : 0x8a6038, bark2 = witch ? 0x453c38 : 0x6e4a2a, plank = witch ? 0x5e4a3a : 0x8a5a2c;
+    static const u32 k_green[2][3] = {{0x4A8038, 0x3E7432, 0x5E8E3A}, {0x4C5C34, 0x3E4E30, 0x6A4E70}}; /* (the witch's: dull, some purple) */
+    const u32 *leaf = k_green[witch];
+    { /* the trunk: round, wide where the roots run out, a waist, wider again under the platform */
+        static const f32 ky[7] = {0, 0.06f, 0.16f, 0.4f, 0.7f, 0.92f, 1.0f}, kr[7] = {1.24f, 1.12f, 1.02f, 0.94f, 0.88f, 0.96f, 1.1f};
+        for (int k = 0; k < 6; k++)
+            turned_tex(&mb, ART_BARK, 10, R * kr[k], R * kr[k + 1], H * ky[k], H * ky[k + 1], k == 5 ? bark2 : bark, 4.0f, H * (ky[k + 1] - ky[k]) / 9.0f);
+        f32 r0 = R * 0.62f, y0 = H; /* on up through the platform, narrowing */
+        for (int k = 0; k < 3; k++) {
+            f32 y1 = H + (TOP - H - 8.0f) * (f32)(k + 1) / 3.0f, r1 = R * (0.48f - 0.15f * (f32)k);
+            turned_tex(&mb, ART_BARK, 8, r0, r1, y0, y1, bark, 3.0f, (y1 - y0) / 9.0f);
+            r0 = r1, y0 = y1;
+        }
     }
-    for (int k = 0; k < 4; k++) /* on up through the platform, narrowing */
-        octa(&mb, R * (0.62f - 0.1f * k), H + k * (TOP - H - 4.0f) / 4, H + (k + 1) * (TOP - H - 4.0f) / 4 + 0.05f, (k & 1) ? bark2 : bark, -1);
-    for (int b = 0; b < 9; b++) { /* branches down the trunk (never on the ladder's side): out and up, a leafy clump at the end */
+    for (int b = 0; b < 9; b++) { /* branches down the trunk (never on the ladder's side): out, then up, leaves at the end */
         f32 a = la + 0.9f + b * 2.4f, y = H * (0.3f + 0.065f * b), ca, sa;
         a = la + remainderf(a - la, 6.2831853f);
         if (fabsf(remainderf(a - la, 6.2831853f)) < 0.85f) a += 1.2f;
         ca = cosf(a), sa = sinf(a);
-        f32 len = 9.0f + (b % 3) * 3.0f, r0 = R * 0.9f;
-        for (int j = 0; j < 4; j++) {
-            f32 r = r0 + j * len / 4, yy = y + j * 1.3f, w = 1.3f - j * 0.2f;
-            mb_box(&mb, v3(ca * r - w, yy - w, sa * r - w), v3(ca * r + w, yy + w, sa * r + w), (j & 1) ? bark2 : bark);
+        f32 len = 9.0f + (b % 3) * 3.0f, r0 = R * 0.8f, r1 = r0 + len * 0.55f, r2 = r0 + len + 1.5f, up = witch ? 1.2f : 4.2f;
+        Vec3 p0 = v3(ca * r0, y, sa * r0), p1 = v3(ca * r1, y + (witch ? 3.4f : 1.4f), sa * r1), p2 = v3(ca * r2, y + up, sa * r2);
+        rod(&mb, p0, p1, 1.3f, 0.85f, 6, bark2);
+        rod(&mb, p1, p2, 0.85f, 0.3f, 5, bark2);
+        f32 tw = witch ? 0.5f : -0.45f, r3 = r1 + len * 0.45f; /* a side twig */
+        Vec3 p3 = v3(cosf(a + tw) * r3, p1.y + (witch ? 4.0f : 2.2f), sinf(a + tw) * r3);
+        rod(&mb, p1, p3, 0.6f, 0.2f, 4, bark2);
+        if (witch) { /* moss hanging from bare claws */
+            leaf_clump(&mb, v3(p2.x, p2.y - 1.6f, p2.z), 2.6f, 3.0f, a, leaf[b % 3]);
+            if (b & 1) leaf_clump(&mb, v3(p3.x, p3.y - 1.2f, p3.z), 2.0f, 2.3f, a + 1, leaf[(b + 1) % 3]);
+        } else {
+            leaf_clump(&mb, v3(p2.x, p2.y + 1.6f, p2.z), 5.6f, 4.2f, a, leaf[b % 3]);
+            leaf_clump(&mb, v3(p3.x, p3.y + 1.0f, p3.z), 3.8f, 3.0f, a + 1, leaf[(b + 1) % 3]);
         }
-        Vec3 c = v3(ca * (r0 + len + 1.5f), y + 6.0f, sa * (r0 + len + 1.5f));
-        mb_box(&mb, v3(c.x - 4.0f, c.y - 2.5f, c.z - 4.0f), v3(c.x + 4.0f, c.y + 2.5f, c.z + 4.0f), (b & 1) ? leaf : leaf2);
-        mb_box(&mb, v3(c.x - 2.6f, c.y + 2.5f, c.z - 2.6f), v3(c.x + 2.6f, c.y + 4.5f, c.z + 2.6f), (b & 1) ? leaf2 : leaf);
     }
-    for (int k = 0; k < 6; k++) { /* roots */
+    for (int k = 0; k < 6; k++) { /* roots, down into the ground */
         f32 a = k * 1.047f + 0.3f;
         if (fabsf(remainderf(a - la, 6.2831853f)) < 0.5f) continue; /* (not in front of the ladder) */
-        Vec3 o = v3(cosf(a) * (R + 2.5f), 0, sinf(a) * (R + 2.5f));
-        mb_box(&mb, v3(o.x - 2.2f, -0.5f, o.z - 2.2f), v3(o.x + 2.2f, 2.4f, o.z + 2.2f), bark2);
-        mb_box(&mb, v3(o.x * 0.8f - 1.5f, 2.0f, o.z * 0.8f - 1.5f), v3(o.x * 0.8f + 1.5f, 5.0f, o.z * 0.8f + 1.5f), bark);
+        f32 ca = cosf(a), sa = sinf(a), cb = cosf(a + 0.16f), sb = sinf(a + 0.16f);
+        Vec3 p1 = v3(ca * (R + 2.4f), 1.7f, sa * (R + 2.4f));
+        rod(&mb, v3(ca * R * 0.8f, 6.5f, sa * R * 0.8f), p1, 1.9f, 1.4f, 6, bark);
+        rod(&mb, p1, v3(cb * (R + 7.0f), -1.0f, sb * (R + 7.0f)), 1.4f, 0.6f, 6, bark);
     }
-    for (int k = 0; k < 8; k++) { /* branches carrying the platform + leaf clumps round its edge, below it */
-        f32 a = k * 0.785398f + 0.39f, ca = cosf(a), sa = sinf(a);
+    for (int k = 0; k < 8; k++) { /* branches carrying the platform, leaves round its edge, below it */
+        f32 a = k * 0.785398f + 0.39f, ca = cosf(a), sa = sinf(a), re = PR - 2.5f;
         if (fabsf(remainderf(a - la, 6.2831853f)) < 0.5f) continue; /* (the ladder goes up there) */
-        for (int j = 1; j <= 3; j++) {
-            f32 r = R * 0.6f + j * 4.5f;
-            mb_box(&mb, v3(ca * r - 1.4f, H - 4.0f - j * 1.6f, sa * r - 1.4f), v3(ca * r + 1.4f, H - 1.2f - j * 1.4f, sa * r + 1.4f), bark2);
+        rod(&mb, v3(ca * R * 0.75f, H - (witch ? 10.0f : 13.0f), sa * R * 0.75f), v3(ca * re, H - 0.6f, sa * re), 1.5f, 0.8f, 6, bark2);
+        if (witch) {
+            leaf_clump(&mb, v3(ca * (PR - 0.5f), H - 3.6f - (k & 1), sa * (PR - 0.5f)), 3.0f, 3.2f, a, leaf[k % 3]);
+        } else {
+            leaf_clump(&mb, v3(ca * (PR + 0.5f), H - 5.2f - (k & 1), sa * (PR + 0.5f)), 6.6f, 4.6f, a, leaf[k % 3]);
+            leaf_clump(&mb, v3(ca * (PR - 7.0f), H - 9.5f + (k & 1), sa * (PR - 7.0f)), 5.6f, 4.4f, a + 1, leaf[(k + 1) % 3]);
         }
-        Vec3 c = v3(ca * (PR + 1.0f), H - 6.0f, sa * (PR + 1.0f));
-        mb_box(&mb, v3(c.x - 4.5f, c.y - 4.0f, c.z - 4.5f), v3(c.x + 4.5f, c.y + 3.0f, c.z + 4.5f), (k & 1) ? leaf : leaf2);
-        c = v3(ca * (PR - 6.0f), H - 11.0f, sa * (PR - 6.0f));
-        mb_box(&mb, v3(c.x - 4.0f, c.y - 3.5f, c.z - 4.0f), v3(c.x + 4.0f, c.y + 3.5f, c.z + 4.0f), (k & 1) ? leaf2 : leaf);
     }
-    { /* the pine top: tiers from well above the platform (walk under it) to a point */
-        f32 y0 = H + 13.0f, rb = witch ? 12.0f : 15.0f;
-        int nt = 9;
-        for (int t = 0; t < nt; t++) {
-            f32 f = (f32)t / nt, y = y0 + (TOP - y0) * f;
-            octa(&mb, rb * (1.0f - 0.85f * f), y, y + (TOP - y0) / nt * 0.75f, (t & 1) ? leaf2 : leaf, 0.28f);
+    if (witch) { /* a bare, crooked top: claws bending out and up, moss on some */
+        for (int k = 0; k < 9; k++) {
+            f32 a = k * 2.4f + 0.5f, y = H + 13.0f + k * 2.3f, l = 13.0f - k * 0.8f, ca = cosf(a), sa = sinf(a), cb = cosf(a + 0.45f), sb = sinf(a + 0.45f);
+            Vec3 p0 = v3(ca, y, sa), p1 = v3(ca * l * 0.6f, y + 2.0f, sa * l * 0.6f), p2 = v3(cb * l, y + 7.0f, sb * l);
+            rod(&mb, p0, p1, 1.0f, 0.65f, 5, bark2);
+            rod(&mb, p1, p2, 0.65f, 0.12f, 5, bark2);
+            rod(&mb, p1, v3(cosf(a - 0.4f) * l * 1.05f, y + 2.6f, sinf(a - 0.4f) * l * 1.05f), 0.45f, 0.1f, 4, bark2);
+            leaf_clump(&mb, v3(p1.x, p1.y + 0.6f, p1.z), 3.6f, 2.2f, a, leaf[k % 3]);
+            if (k % 3 != 1) leaf_clump(&mb, v3(p2.x, p2.y - 1.0f, p2.z), 2.4f, 2.0f, a, leaf[(k + 1) % 3]);
         }
-        octa(&mb, 1.2f, TOP, TOP + 3.0f, leaf, 0); /* the tip */
+        rod(&mb, v3(0, TOP - 9.0f, 0), v3(2.5f, TOP - 1.0f, 1.0f), 0.9f, 0.5f, 5, bark2);
+        rod(&mb, v3(2.5f, TOP - 1.0f, 1.0f), v3(-0.5f, TOP + 4.0f, 2.0f), 0.5f, 0.1f, 5, bark2);
+    } else { /* the crown: rings of leaves from well above the platform (walk under it), round like an old oak's */
+        static const struct { f32 y, r, s; int n; } ring[4] = {{18.5f, 14.0f, 7.6f, 8}, {25.5f, 12.5f, 7.6f, 7}, {32.5f, 8.5f, 7.0f, 5}, {39.0f, 3.6f, 6.6f, 3}};
+        for (int g = 0; g < 4; g++)
+            for (int k = 0; k < ring[g].n; k++) {
+                f32 a = 6.2831853f * (f32)k / (f32)ring[g].n + (f32)g * 0.55f, w = (f32)((k * 5 + g * 3) % 4) - 1.5f;
+                Vec3 c = v3(cosf(a) * (ring[g].r + w * 0.7f), H + ring[g].y + w * 0.9f, sinf(a) * (ring[g].r + w * 0.7f));
+                if (g < 2 && !(k & 1)) rod(&mb, v3(0, c.y - 7.0f, 0), c, 1.1f, 0.4f, 5, bark2);
+                leaf_clump(&mb, c, ring[g].s, ring[g].s * 0.72f, a, rgb_k(leaf[(k + g) % 3], 0.88f + 0.07f * (f32)g));
+            }
     }
     /* the platform: planks (top + underside + rim), collision fan */
     robin_disc(&mb, PR, H + 1.0f, plank, 1);
@@ -212,7 +247,7 @@ static void robin_tree(f32 wx, f32 wz, int witch) { /* witch: the witch's tree (
         f32 rr = PR - 0.6f;
         if (bridge_gap(witch ? BA_WITCH : BA_ROBIN, P.x + cosf(am) * rr, P.z + sinf(am) * rr)) continue; /* (a rope bridge comes in) */
         Vec3 p0 = v3(cosf(a0) * rr, H + 1.0f, sinf(a0) * rr), p1 = v3(cosf(a1) * rr, H + 1.0f, sinf(a1) * rr);
-        mb_box(&mb, v3(p0.x - 0.3f, H + 1.0f, p0.z - 0.3f), v3(p0.x + 0.3f, H + 4.2f, p0.z + 0.3f), 0x5e3c1c);
+        rod(&mb, v3(p0.x, H + 1.0f, p0.z), v3(p0.x, H + 4.3f, p0.z), 0.34f, 0.28f, 5, 0x5e3c1c);
         for (int r2 = 0; r2 < 2; r2++) {
             f32 y = H + 2.4f + r2 * 1.6f;
             mb_quad(&mb, v3(p0.x, y, p0.z), v3(p0.x, y + 0.45f, p0.z), v3(p1.x, y + 0.45f, p1.z), v3(p1.x, y, p1.z), plank, 0.9f);
@@ -222,8 +257,15 @@ static void robin_tree(f32 wx, f32 wz, int witch) { /* witch: the witch's tree (
     }
     /* a green Robin Hood pennant on a pole */
     Vec3 fp = v3(-ld.x * (PR - 3.0f), 0, -ld.z * (PR - 3.0f));
-    mb_box(&mb, v3(fp.x - 0.25f, H + 1.0f, fp.z - 0.25f), v3(fp.x + 0.25f, H + 13.0f, fp.z + 0.25f), 0x5e3c1c);
-    mb_box(&mb, v3(fp.x + 0.25f, H + 9.5f, fp.z - 0.06f), v3(fp.x + 5.0f, H + 12.5f, fp.z + 0.06f), witch ? 0x6a2a8a : 0x1f7a2a);
+    rod(&mb, v3(fp.x, H + 1.0f, fp.z), v3(fp.x, H + 13.0f, fp.z), 0.26f, 0.16f, 6, 0x5e3c1c);
+    for (int k = 0; k < 3; k++) { /* (a long point, waving) */
+        static const f32 w[4] = {0, 0.4f, -0.3f, 0.15f}, t[4] = {12.7f, 12.3f, 11.9f, 11.2f}, b[4] = {9.7f, 10.2f, 10.6f, 11.1f};
+        Vec3 q[4] = {v3(fp.x + 1.9f * (f32)k, H + b[k], fp.z + w[k]), v3(fp.x + 1.9f * (f32)k, H + t[k], fp.z + w[k]),
+                     v3(fp.x + 1.9f * (f32)(k + 1), H + t[k + 1], fp.z + w[k + 1]), v3(fp.x + 1.9f * (f32)(k + 1), H + b[k + 1], fp.z + w[k + 1])};
+        u32 c = witch ? 0x5A3A66 : 0x2C6238;
+        mb_quad(&mb, q[0], q[1], q[2], q[3], c, k == 1 ? 0.85f : 1.0f);
+        mb_quad(&mb, q[3], q[2], q[1], q[0], c, k == 1 ? 0.95f : 0.8f);
+    }
     Vec3 pc = v3(0, 0, 0); /* (the witch's cauldron, local; 16-12: her hut is gone - the pot was hidden in it) */
     f32 pa = 0;
     if (witch) {
@@ -241,16 +283,19 @@ static void robin_tree(f32 wx, f32 wz, int witch) { /* witch: the witch's tree (
                 if (bridge_gap(BA_WITCH, P.x + cosf(a + q * 0.15f) * (PR - 0.6f), P.z + sinf(a + q * 0.15f) * (PR - 0.6f))) clear = 0;
             if (clear) { pc = c, pa = a; break; }
         }
-        mb_box(&mb, v3(pc.x - 1.6f, H + 1.0f, pc.z - 1.6f), v3(pc.x + 1.6f, H + 1.3f, pc.z + 1.6f), 0x1a1a1a); /* (the foot) */
-        mb_box(&mb, v3(pc.x - 1.9f, H + 1.3f, pc.z - 1.9f), v3(pc.x + 1.9f, H + 3.0f, pc.z + 1.9f), 0x222222);
-        mb_box(&mb, v3(pc.x - 2.1f, H + 3.0f, pc.z - 2.1f), v3(pc.x + 2.1f, H + 3.3f, pc.z + 2.1f), 0x2e2e2e); /* (the rim) */
-        mb_box(&mb, v3(pc.x - 1.75f, H + 3.3f, pc.z - 1.75f), v3(pc.x + 1.75f, H + 3.38f, pc.z + 1.75f), 0x40e030); /* the soup */
-        for (int k = 0; k < 4; k++) { /* bubbles on it */
-            f32 bx = pc.x + ((k & 1) ? 0.7f : -0.6f), bz = pc.z + ((k & 2) ? 0.6f : -0.7f), br = 0.22f + 0.08f * k;
-            mb_box(&mb, v3(bx - br, H + 3.38f, bz - br), v3(bx + br, H + 3.38f + br, bz + br), 0x80ff60);
+        static const f32 cr[5] = {1.2f, 1.9f, 2.1f, 1.75f, 2.05f}, cy[5] = {1.45f, 1.9f, 2.6f, 3.1f, 3.35f}; /* a round-bellied iron pot */
+        for (int k = 0; k < 4; k++) turned_at(&mb, v3(pc.x, H + cy[k], pc.z), 10, cr[k], cr[k + 1], cy[k + 1] - cy[k], k == 3 ? 0x3a3c3e : 0x2a2b2c, 0);
+        turned_at(&mb, v3(pc.x, H + 3.2f, pc.z), 10, 1.8f, 1.8f, 0.1f, 0x5a9a3a, 1); /* the soup */
+        for (int k = 0; k < 3; k++) { /* three feet, splayed */
+            f32 a = pa + (f32)k * 2.0943951f;
+            rod(&mb, v3(pc.x + cosf(a) * 1.3f, H + 1.9f, pc.z + sinf(a) * 1.3f), v3(pc.x + cosf(a) * 1.8f, H + 1.0f, pc.z + sinf(a) * 1.8f), 0.28f, 0.18f, 5, 0x2a2b2c);
         }
-        for (int k = 0; k < 3; k++) /* firewood under it */
-            mb_box(&mb, v3(pc.x - 2.4f + k * 0.2f, H + 1.0f, pc.z - 0.3f + k * 0.5f - 0.5f), v3(pc.x + 2.4f - k * 0.2f, H + 1.35f, pc.z - 0.05f + k * 0.5f - 0.5f), 0x6a4020);
+        for (int k = 0; k < 4; k++) /* bubbles on it */
+            ball_at(&mb, v3(pc.x + ((k & 1) ? 0.7f : -0.6f), H + 3.22f, pc.z + ((k & 2) ? 0.6f : -0.7f)), 0.2f + 0.06f * (f32)k, 0x84c25a);
+        for (int k = 0; k < 4; k++) { /* firewood under it, a star of logs */
+            f32 a = pa + 0.5f + (f32)k * 0.7853982f, ca = cosf(a) * 2.5f, sa = sinf(a) * 2.5f;
+            rod(&mb, v3(pc.x - ca, H + 1.15f, pc.z - sa), v3(pc.x + ca, H + 1.15f + 0.1f * (f32)k, pc.z + sa), 0.24f, 0.2f, 5, 0x5E3F26);
+        }
         cbox(v3(P.x + pc.x - 1.9f, P.y + H + 1.0f, P.z + pc.z - 1.9f), v3(P.x + pc.x + 1.9f, P.y + H + 3.3f, P.z + pc.z + 1.9f));
         g_w->witch_pot = v3(P.x + pc.x, P.y + H + 3.4f, P.z + pc.z);
     }

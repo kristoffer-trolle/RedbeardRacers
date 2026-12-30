@@ -95,24 +95,25 @@ static void cem_grave(MeshBuilder *mb, f32 x, f32 z, f32 face, int kind, int mou
     cbox(v3(CEM_X + x - hw, g - 1.0f, CEM_Z + z - 0.6f), v3(CEM_X + x + hw, g + top, CEM_Z + z + 0.6f));
     if (!mound) return;
     f32 gz = z - face * 2.7f, gy = cem_h(x, gz); /* the earth over it, a flower or two */
-    mb_box(mb, v3(x - 1.15f, gy - 0.8f, gz - 1.9f), v3(x + 1.15f, gy + 0.22f, gz + 1.9f), 0x5a4028);
-    mb_box(mb, v3(x - 0.8f, gy + 0.22f, gz - 1.5f), v3(x + 0.8f, gy + 0.42f, gz + 1.5f), 0x6a4c30);
+    { /* (a long heap: a ridge, sloping all round) */
+        Vec3 b[4] = {v3(x - 1.3f, gy - 0.6f, gz - 2.1f), v3(x + 1.3f, gy - 0.6f, gz - 2.1f), v3(x + 1.3f, gy - 0.6f, gz + 2.1f), v3(x - 1.3f, gy - 0.6f, gz + 2.1f)};
+        Vec3 t[4] = {v3(x - 0.6f, gy + 0.42f, gz - 1.3f), v3(x + 0.6f, gy + 0.42f, gz - 1.3f), v3(x + 0.6f, gy + 0.42f, gz + 1.3f), v3(x - 0.6f, gy + 0.42f, gz + 1.3f)};
+        static const f32 sh[4] = {0.95f, 0.88f, 0.8f, 0.72f};
+        for (int q = 0; q < 4; q++) mb_quad(mb, b[q], t[q], t[(q + 1) & 3], b[(q + 1) & 3], 0x6a4c30, sh[q]);
+        mb_quad(mb, t[0], t[3], t[2], t[1], 0x6a4c30, 1.0f);
+    }
     if (mound == 2) {
-        static const u32 k_fl[4] = {0xe03030, 0xf2cd37, 0xf0f0f0, 0xc060d0};
+        static const u32 k_fl[4] = {0xA8261C, 0xD9A52B, 0xE8E6DC, 0x8A5A98};
         for (int k = 0; k < 3; k++) {
             f32 fx = x - 0.5f + k * 0.5f, fz = gz + face * 1.0f;
             mb_box(mb, v3(fx - 0.05f, gy + 0.4f, fz - 0.05f), v3(fx + 0.05f, gy + 0.85f, fz + 0.05f), 0x2f8a3a);
-            mb_box(mb, v3(fx - 0.17f, gy + 0.85f, fz - 0.17f), v3(fx + 0.17f, gy + 1.1f, fz + 0.17f), k_fl[(int)cem_rnd(0, 3.99f)]);
+            sh_ball(mb, v3(fx, gy + 0.95f, fz), 0.2f, 0.14f, 6, k_fl[(int)cem_rnd(0, 3.99f)]);
         }
     }
 }
 
-static void cem_branch(MeshBuilder *mb, Vec3 a, Vec3 b, f32 r) { /* a square branch from a to b */
-    Vec3 d = v3_sub(b, a);
-    f32 l = v3_len(d);
-    Vec3 y = v3_scale(d, 1.0f / l), x = v3_norm(v3_cross(fabsf(y.y) > 0.9f ? v3(1, 0, 0) : v3(0, 1, 0), y)), z = v3_cross(x, y);
-    Mat4 m = {{x.x, x.y, x.z, 0, y.x, y.y, y.z, 0, z.x, z.y, z.z, 0, a.x, a.y, a.z, 1}};
-    cem_box(mb, &m, v3(-r, 0, -r), v3(r, l, r), 0x4a3c34);
+static void cem_branch(MeshBuilder *mb, Vec3 a, Vec3 b, f32 r) { /* a round branch from a to b, thinner outwards */
+    rod(mb, a, b, r * 1.25f, r * 0.8f, r > 0.3f ? 7 : 5, 0x4a3c34);
 }
 static void cem_tree(MeshBuilder *mb, f32 x, f32 z) { /* a dead tree: a bent trunk, bare branches, a crow */
     f32 g = cem_h(x, z), a0 = cem_rnd(0, 6.28f);
@@ -125,9 +126,9 @@ static void cem_tree(MeshBuilder *mb, f32 x, f32 z) { /* a dead tree: a bent tru
         Vec3 e = v3(s.x + cosf(an) * l, s.y + 1.6f, s.z + sinf(an) * l), f = v3(e.x + cosf(an + 0.7f) * 1.7f, e.y + 1.8f, e.z + sinf(an + 0.7f) * 1.7f);
         cem_branch(mb, s, e, 0.22f), cem_branch(mb, e, f, 0.13f);
         if (k == 1) { /* the crow */
-            mb_box(mb, v3(e.x - 0.3f, e.y + 0.2f, e.z - 0.5f), v3(e.x + 0.3f, e.y + 0.75f, e.z + 0.5f), 0x17171c);
-            mb_box(mb, v3(e.x - 0.22f, e.y + 0.65f, e.z + 0.3f), v3(e.x + 0.22f, e.y + 1.1f, e.z + 0.75f), 0x17171c);
-            mb_box(mb, v3(e.x - 0.07f, e.y + 0.8f, e.z + 0.75f), v3(e.x + 0.07f, e.y + 0.93f, e.z + 1.05f), 0xf2a020);
+            sh_ball(mb, v3(e.x, e.y + 0.5f, e.z), 0.34f, 0.3f, 7, 0x232325), sh_ball(mb, v3(e.x, e.y + 0.86f, e.z + 0.4f), 0.22f, 0.22f, 6, 0x232325);
+            rod(mb, v3(e.x, e.y + 0.85f, e.z + 0.55f), v3(e.x, e.y + 0.8f, e.z + 0.95f), 0.08f, 0.01f, 4, 0xD9A52B);
+            rod(mb, v3(e.x, e.y + 0.5f, e.z - 0.2f), v3(e.x, e.y + 0.35f, e.z - 0.8f), 0.2f, 0.06f, 4, 0x1B1B1B); /* the tail */
         }
     }
     cbox(v3(CEM_X + x - 0.7f, g - 1.0f, CEM_Z + z - 0.7f), v3(CEM_X + x + 0.7f, g + 8.0f, CEM_Z + z + 0.7f));
@@ -191,7 +192,8 @@ static void cem_mausoleum(MeshBuilder *mb, f32 x, f32 z) { /* a little stone hou
     mb_texture(mb, 0);
     mb_box(mb, v3(x - 5.0f, b + 7.0f, z - 6.0f), v3(x + 5.0f, b + 7.7f, z + 4.7f), S2);
     for (int k = -1; k <= 1; k += 2) {
-        mb_box(mb, v3(x + k * 3.7f - 0.55f, b, z - 5.6f), v3(x + k * 3.7f + 0.55f, b + 7.0f, z - 4.5f), S1);
+        turned_at(mb, v3(x + k * 3.7f, b, z - 5.05f), 8, 0.72f, 0.72f, 0.4f, S2, 1), turned_at(mb, v3(x + k * 3.7f, b + 0.4f, z - 5.05f), 8, 0.54f, 0.44f, 6.1f, S1, 0);
+        turned_at(mb, v3(x + k * 3.7f, b + 6.5f, z - 5.05f), 8, 0.44f, 0.75f, 0.5f, S2, 0);
         cbox(v3(CEM_X + x + k * 3.7f - 0.55f, b, CEM_Z + z - 5.6f), v3(CEM_X + x + k * 3.7f + 0.55f, b + 7.0f, CEM_Z + z - 4.5f));
     }
     { /* the roof: two slopes, the gables */
@@ -206,7 +208,7 @@ static void cem_mausoleum(MeshBuilder *mb, f32 x, f32 z) { /* a little stone hou
         cem_skull(mb, &m, y0 + 0.75f, -6.0f, 1.3f);
     }
     mb_box(mb, v3(x - 1.7f, b, z - 3.75f), v3(x + 1.7f, b + 5.2f, z - 3.6f), 0x3a4a44); /* the door, its bars */
-    for (int k = 0; k < 4; k++) mb_box(mb, v3(x - 1.35f + k * 0.8f, b + 0.4f, z - 3.86f), v3(x - 1.15f + k * 0.8f, b + 4.8f, z - 3.74f), 0x1c2422);
+    for (int k = 0; k < 4; k++) rod(mb, v3(x - 1.25f + k * 0.8f, b + 0.4f, z - 3.8f), v3(x - 1.25f + k * 0.8f, b + 4.8f, z - 3.8f), 0.09f, 0.09f, 5, 0x1c2422);
     cbox(v3(CEM_X + x - 5.2f, lo, CEM_Z + z - 6.2f), v3(CEM_X + x + 5.2f, b, CEM_Z + z + 4.8f));
     cbox(v3(CEM_X + x - 4.4f, b, CEM_Z + z - 3.6f), v3(CEM_X + x + 4.4f, b + 7.7f, CEM_Z + z + 4.2f));
     if (g_w->nflamp < (int)(sizeof g_w->flamp / sizeof *g_w->flamp)) { /* a lamp over the door at night */

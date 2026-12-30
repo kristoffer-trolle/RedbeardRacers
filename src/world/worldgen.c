@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../asset/shapes.h"
 #include "../asset/meshbuild.h"
 #include "../asset/arttex.h"
 #include "../asset/signfont.h"
@@ -215,12 +216,7 @@ static void turned(MeshBuilder *mb, int n, f32 r0, f32 r1, f32 y0, f32 y1, u32 r
 }
 /* the same standing at (x, y, z) */
 static void turned_at(MeshBuilder *mb, Vec3 p, int n, f32 r0, f32 r1, f32 h, u32 rgb, int lid) {
-    for (int k = 0; k < n; k++) {
-        f32 a0 = 6.2831853f * (f32)k / (f32)n, a1 = 6.2831853f * (f32)(k + 1) / (f32)n, am = (a0 + a1) * 0.5f;
-        Vec3 c0 = v3(cosf(a0), 0, sinf(a0)), c1 = v3(cosf(a1), 0, sinf(a1)), t = v3(p.x, p.y + h, p.z);
-        mb_quad(mb, v3_add(p, v3_scale(c0, r0)), v3_add(t, v3_scale(c0, r1)), v3_add(t, v3_scale(c1, r1)), v3_add(p, v3_scale(c1, r0)), rgb, 0.76f + 0.1f * cosf(am) - 0.09f * sinf(am));
-        if (lid) mb_quad(mb, t, v3_add(t, v3_scale(c1, r1)), v3_add(t, v3_scale(c0, r1)), t, rgb, 1.0f);
-    }
+    sh_turn(mb, p, n, r0, r1, h, rgb, lid);
 }
 /* a picture on a wall facing -z (d -1) or +z (1): x0..x1 (x0 < x1), y0..y1 at z, tinted */
 static void wall_pic(MeshBuilder *mb, int art, f32 x0, f32 x1, f32 y0, f32 y1, f32 z, int d, u32 rgb, f32 sh) {
@@ -249,14 +245,7 @@ static void beam(MeshBuilder *mb, Vec3 a, Vec3 b, f32 r, u32 rgb) {
 }
 /* a round, tapering rod between two points: gun barrels, spars, horns, logs */
 static void rod(MeshBuilder *mb, Vec3 a, Vec3 b, f32 r0, f32 r1, int n, u32 rgb) {
-    Vec3 d = v3_norm(v3_sub(b, a)), s = v3_norm(v3_cross(d, fabsf(d.y) > 0.9f ? v3(1, 0, 0) : v3(0, 1, 0))), u = v3_cross(s, d);
-    for (int k = 0; k < n; k++) {
-        f32 a0 = 6.2831853f * (f32)k / (f32)n, a1 = 6.2831853f * (f32)(k + 1) / (f32)n;
-        Vec3 p = v3_add(v3_scale(u, cosf(a0)), v3_scale(s, sinf(a0))), q = v3_add(v3_scale(u, cosf(a1)), v3_scale(s, sinf(a1)));
-        f32 sh = 0.78f + 0.2f * (p.y + q.y) * 0.5f;
-        mb_quad(mb, v3_add(a, v3_scale(p, r0)), v3_add(b, v3_scale(p, r1)), v3_add(b, v3_scale(q, r1)), v3_add(a, v3_scale(q, r0)), rgb, sh);
-        if (r1 > 0.05f) mb_quad(mb, b, v3_add(b, v3_scale(q, r1)), v3_add(b, v3_scale(p, r1)), b, rgb, sh * 0.85f);
-    }
+    sh_rod(mb, a, b, r0, r1, n, rgb, 0);
 }
 /* turned() with a texture round it: u repeats round it, v up it */
 static void turned_tex(MeshBuilder *mb, int art, int n, f32 r0, f32 r1, f32 y0, f32 y1, u32 rgb, f32 u, f32 v) {
@@ -276,6 +265,34 @@ static void hip_roof(MeshBuilder *mb, int art, f32 cx, f32 cz, f32 hx, f32 hz, f
     for (int k = 0; k < 4; k++) mb_quad_uv(mb, p[k], t, t, p[(k + 1) & 3], 0, 1, hx / 3.5f, 0, rgb, sh[k]);
     mb_texture(mb, 0);
     mb_quad(mb, p[0], p[1], p[2], p[3], rgb, 0.45f);
+}
+/* 30-12: leaves are pictures with a see-through edge on crossed cards. One card, seen from both sides: foot's middle p, r half its width
+ * (a vector), u its height; the colour at the foot and at the top */
+static void leaf_card(MeshBuilder *mb, Vec3 p, Vec3 r, Vec3 u, u32 lo, u32 hi) {
+    Vec3 a = v3_sub(p, r), b = v3_add(p, r);
+    Vec3 q[4] = {a, v3_add(a, u), v3_add(b, u), b}, w[4] = {b, v3_add(b, u), v3_add(a, u), a};
+    static const f32 uq[8] = {0, 1, 0, 0, 1, 0, 1, 1}, uw[8] = {1, 1, 1, 0, 0, 0, 0, 1};
+    const u32 c[4] = {lo, hi, hi, lo};
+    mb_quad4(mb, q, uq, c), mb_quad4(mb, w, uw, c);
+}
+static u32 rgb_k(u32 c, f32 k) {
+    int r = (int)((f32)(c >> 16 & 255) * k), g = (int)((f32)(c >> 8 & 255) * k), b = (int)((f32)(c & 255) * k);
+    return (u32)(MIN(r, 255) << 16 | MIN(g, 255) << 8 | MIN(b, 255));
+}
+/* a clump of leaves round c, r wide and ry high (half sizes): three upright cards and two leaning ones */
+static void leaf_clump(MeshBuilder *mb, Vec3 c, f32 r, f32 ry, f32 turn, u32 rgb) {
+    const u32 lo = rgb_k(rgb, 0.62f), hi = rgb_k(rgb, 1.12f);
+    mb_texture(mb, art_tex(ART_LEAVES));
+    for (int k = 0; k < 3; k++) {
+        f32 a = turn + (f32)k * 1.0471976f, ca = cosf(a), sa = sinf(a);
+        leaf_card(mb, v3(c.x, c.y - ry, c.z), v3(ca * r, 0, sa * r), v3(0, 2.0f * ry, 0), lo, hi);
+    }
+    for (int k = 0; k < 2; k++) {
+        f32 a = turn + 0.5f + (f32)k * 1.5707963f, ca = cosf(a), sa = sinf(a), t = k ? 0.35f : -0.35f;
+        Vec3 u = v3(-sa * 1.8f * r, t * 1.8f * ry, ca * 1.8f * r);
+        leaf_card(mb, v3_sub(v3(c.x, c.y + ry * 0.12f, c.z), v3_scale(u, 0.5f)), v3(ca * r * 0.9f, 0, sa * r * 0.9f), u, rgb_k(rgb, 0.9f), rgb_k(rgb, 1.05f));
+    }
+    mb_texture(mb, 0);
 }
 static void barrel_at(MeshBuilder *mb, Vec3 p, f32 s) { /* a wooden barrel: bulging, two iron hoops, a sunk lid */
     static const f32 r[4] = {0.92f, 1.18f, 1.18f, 0.92f}, y[4] = {0, 0.95f, 1.85f, 2.8f};
@@ -2549,24 +2566,15 @@ static void island_generate(Vec3 c) {
                 int i = next;
                 for (; i < nb; i++) {
                     if (!(bx[i] >= gx && bx[i] < gx + CELL && bz[i] >= gz && bz[i] < gz + CELL)) continue;
-                    if (mb.nv + 3 * 5 * 12 > mb.maxv) break; /* (full: the rest in the next model) */
+                    if (mb.nv + 3 * 8 > mb.maxv) break; /* (full: the rest in the next model) */
                     f32 R = 3.0f * bs[i]; /* (21-12: twice the size) */
                     lo = MIN(lo, bh[i]), hi = MAX(hi, bh[i]);
-                    for (int pl = 0; pl < 3; pl++) { /* the planes, 60 degrees apart */
-                        f32 a = br[i] + pl * 1.0471976f, ca = cosf(a), sa = sinf(a);
-                        u32 dark = pl == 1 ? 0xff1c5a30 : 0xff17502a, leaf = pl == 1 ? 0xff2f9a4e : 0xff27894a;
-                        for (int sp = 0; sp < 5; sp++) { /* 5 spikes fanned from the foot: a star outline */
-                            f32 t = 0.35f + sp * 0.6f, u = R * cosf(t), v = R * 0.95f * sinf(t);
-                            f32 t0 = t - 0.3f, t1 = t + 0.3f, k0 = R * 0.45f;
-                            Vec3 base = v3(bx[i] - ox, bh[i] - 0.2f, bz[i] - oz);
-                            Vec3 tip = v3_add(base, v3(u * ca, v + 0.2f, u * sa));
-                            Vec3 n0 = v3_add(base, v3(k0 * cosf(t0) * ca, k0 * sinf(t0) + 0.2f, k0 * cosf(t0) * sa));
-                            Vec3 n1 = v3_add(base, v3(k0 * cosf(t1) * ca, k0 * sinf(t1) + 0.2f, k0 * cosf(t1) * sa));
-                            f32 z6[6] = {0};
-                            Vec3 f1[3] = {base, n0, tip}, f2[3] = {base, tip, n1}, b1[3] = {base, tip, n0}, b2[3] = {base, n1, tip};
-                            u32 c[3] = {dark, leaf, leaf};
-                            mb_tri(&mb, f1, z6, c), mb_tri(&mb, f2, z6, c), mb_tri(&mb, b1, z6, c), mb_tri(&mb, b2, z6, c);
-                        }
+                    static const u32 green[4] = {0x3E7A34, 0x4A8038, 0x35703A, 0x5A8236};
+                    const u32 g = green[i & 3];
+                    mb_texture(&mb, art_tex(ART_BUSH));
+                    for (int pl = 0; pl < 3; pl++) { /* the cards, 60 degrees apart */
+                        f32 a = br[i] + (f32)pl * 1.0471976f;
+                        leaf_card(&mb, v3(bx[i] - ox, bh[i] - 0.25f, bz[i] - oz), v3(cosf(a) * R, 0, sinf(a) * R), v3(0, R * 1.1f, 0), rgb_k(g, 0.55f), rgb_k(g, 1.1f));
                     }
                 }
                 next = i;
@@ -3182,11 +3190,11 @@ World *world_generate(Arena *a, const char *root, const char (*names)[64], int n
             mb_box(&pm, v3(-P, 0, -P), v3(P, 2 * H, P), 0x5b5f63);
             mb_box(&pm, v3(-P - 0.02f, H - 0.06f, -P - 0.02f), v3(P + 0.02f, H + 0.06f, P + 0.02f), 0x3a3d40); /* the joint */
             octa(&pm, 1.25f, 2 * H, 2 * H + 0.35f, 0x1b1b1b, 0);
-            octa(&pm, 1.0f, 2 * H + 0.35f, 2 * H + 0.9f, 0xff6a00, 0);
-            octa(&pm, 0.8f, 2 * H + 0.9f, 2 * H + 1.5f, 0xff8a10, 0);
-            octa(&pm, 0.6f, 2 * H + 1.5f, 2 * H + 2.1f, 0xffb020, 0);
-            octa(&pm, 0.4f, 2 * H + 2.1f, 2 * H + 2.7f, 0xffd840, 0);
-            octa(&pm, 0.2f, 2 * H + 2.7f, 2 * H + 3.3f, 0xfff4a0, 0);
+            turned_at(&pm, v3(0, 2 * H + 0.35f, 0), 8, 0.75f, 1.0f, 0.5f, 0xB8481C, 0); /* the flame: round, a point bent over, a light one inside */
+            turned_at(&pm, v3(0, 2 * H + 0.85f, 0), 8, 1.0f, 0.5f, 1.1f, 0xD06A20, 0);
+            rod(&pm, v3(0, 2 * H + 1.95f, 0), v3(0.35f, 2 * H + 3.4f, 0.1f), 0.5f, 0.01f, 7, 0xE8A038);
+            rod(&pm, v3(-0.45f, 2 * H + 1.3f, 0.3f), v3(-0.75f, 2 * H + 2.5f, 0.3f), 0.38f, 0.01f, 6, 0xE8B040);
+            rod(&pm, v3(0.4f, 2 * H + 1.2f, -0.45f), v3(0.65f, 2 * H + 2.3f, -0.6f), 0.36f, 0.01f, 6, 0xE8B040);
             for (int t = 0; t < 3; t++) { /* flickering side tongues */
                 f32 an = t * 2.094f, cx = cosf(an) * 0.55f, cz = sinf(an) * 0.55f;
                 mb_box(&pm, v3(cx - 0.18f, 2 * H + 1.2f, cz - 0.18f), v3(cx + 0.18f, 2 * H + 2.2f + t * 0.2f, cz + 0.18f), 0xff9a18);

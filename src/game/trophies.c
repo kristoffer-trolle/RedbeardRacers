@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "trophies.h"
+#include "../asset/shapes.h"
 #include "speech.h"
 #include "save.h"
 #include "../asset/meshbuild.h"
@@ -36,66 +37,93 @@ int trophies_count(void) { return g_have[0] + g_have[1] + g_have[2] + g_have[3];
 static Model *crown_model(Arena *a) { /* a golden crown: a ring of plates with points and red stones */
     MeshBuilder mb;
     if (!mb_begin(&mb, a, 3.0f)) return NULL;
-    for (int k = 0; k < 8; k++) {
-        f32 an = k * 0.785398f, c = cosf(an), s = sinf(an);
-        Vec3 o = v3(c * 0.9f, 0, s * 0.9f);
-        mb_box(&mb, v3_add(o, v3(-0.32f, 0, -0.32f)), v3_add(o, v3(0.32f, 0.7f, 0.32f)), 0xF2CD37);
-        mb_box(&mb, v3_add(o, v3(-0.14f, 0.7f, -0.14f)), v3_add(o, v3(0.14f, 1.2f, 0.14f)), 0xF2CD37);
-        if (k & 1) mb_box(&mb, v3_add(o, v3(-0.16f, 0.25f, -0.16f)), v3_add(o, v3(0.16f, 0.5f, 0.16f)), 0xC91A09);
+    for (int k = 0; k < 16; k++) { /* a round band, eight points with a ball on each, red stones between them */
+        f32 a0 = 0.39269908f * k, a1 = a0 + 0.39269908f, c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+        f32 h0 = (k & 1) ? 1.25f : 0.55f, h1 = (k & 1) ? 0.55f : 1.25f, r0 = (k & 1) ? 1.18f : 1.02f, r1 = (k & 1) ? 1.02f : 1.18f;
+        mb_quad(&mb, v3(c0, 0, s0), v3(c0 * r0, h0, s0 * r0), v3(c1 * r1, h1, s1 * r1), v3(c1, 0, s1), 0xD9A52B, 0.9f + 0.1f * c0);
+        mb_quad(&mb, v3(c1, 0, s1), v3(c1 * r1, h1, s1 * r1), v3(c0 * r0, h0, s0 * r0), v3(c0, 0, s0), 0xB07C20, 0.9f);
+        mb_quad(&mb, v3(c0 * 1.07f, 0, s0 * 1.07f), v3(c0 * 1.07f, 0.2f, s0 * 1.07f), v3(c1 * 1.07f, 0.2f, s1 * 1.07f), v3(c1 * 1.07f, 0, s1 * 1.07f), 0xF0C850, 1.0f);
+        if (k & 1) sh_ball(&mb, v3(c0 * 1.2f, 1.3f, s0 * 1.2f), 0.12f, 0.12f, 6, 0xF0C850);
+        else sh_ball(&mb, v3(c0 * 1.03f, 0.38f, s0 * 1.03f), 0.11f, 0.14f, 6, 0xA8261C);
     }
     return mb_finish(&mb, "golden crown");
 }
 static Model *sword_model(Arena *a, f32 s) { /* the king's sword (round 41: all gold, with rubies - the dropped swords are silver) */
     MeshBuilder mb;
     if (!mb_begin(&mb, a, 4.0f * s)) return NULL;
-    mb_box(&mb, v3(-1.0f * s, 0, -0.2f * s), v3(2.5f * s, 0.12f * s, 0.2f * s), 0xF2C230);          /* golden blade */
-    mb_box(&mb, v3(-0.8f * s, 0.12f * s, -0.05f * s), v3(2.2f * s, 0.15f * s, 0.05f * s), 0xB8860B); /* the fuller (a darker groove) */
-    mb_box(&mb, v3(2.5f * s, 0.01f * s, -0.12f * s), v3(2.8f * s, 0.11f * s, 0.12f * s), 0xFFE070);  /* the point */
-    mb_box(&mb, v3(-1.25f * s, -0.06f * s, -0.95f * s), v3(-1.0f * s, 0.22f * s, 0.95f * s), 0xE0A820); /* wide cross guard */
-    mb_box(&mb, v3(-1.3f * s, -0.08f * s, -1.15f * s), v3(-0.95f * s, 0.24f * s, -0.9f * s), 0xFFD84A); /* its curled ends */
-    mb_box(&mb, v3(-1.3f * s, -0.08f * s, 0.9f * s), v3(-0.95f * s, 0.24f * s, 1.15f * s), 0xFFD84A);
-    mb_box(&mb, v3(-1.2f * s, 0.22f * s, -0.15f * s), v3(-1.05f * s, 0.32f * s, 0.15f * s), 0xC91A09); /* a ruby in the middle */
-    mb_box(&mb, v3(-2.0f * s, 0, -0.13f * s), v3(-1.25f * s, 0.12f * s, 0.13f * s), 0x8B1A1A);      /* red grip */
-    mb_box(&mb, v3(-1.75f * s, -0.01f * s, -0.15f * s), v3(-1.6f * s, 0.13f * s, 0.15f * s), 0xF2C230); /* gold rings round it */
-    mb_box(&mb, v3(-1.5f * s, -0.01f * s, -0.15f * s), v3(-1.35f * s, 0.13f * s, 0.15f * s), 0xF2C230);
-    mb_box(&mb, v3(-2.35f * s, -0.06f * s, -0.22f * s), v3(-2.0f * s, 0.2f * s, 0.22f * s), 0xF2C230);  /* pommel */
-    mb_box(&mb, v3(-2.38f * s, 0.02f * s, -0.08f * s), v3(-2.3f * s, 0.12f * s, 0.08f * s), 0xC91A09); /* with a ruby */
+    const f32 bl[5][2] = {{-1.05f * s, -0.22f * s}, {2.3f * s, -0.17f * s}, {2.8f * s, 0}, {2.3f * s, 0.17f * s}, {-1.05f * s, 0.22f * s}};
+    const f32 fu[4][2] = {{-1.0f * s, -0.06f * s}, {2.0f * s, -0.03f * s}, {2.0f * s, 0.03f * s}, {-1.0f * s, 0.06f * s}};
+    const f32 y = 0.06f * s;
+    sh_prof(&mb, bl, 5, 0.01f * s, 0.11f * s, 0xE0B440, 1); /* golden blade, its groove */
+    sh_prof(&mb, fu, 4, 0.0f, 0.13f * s, 0xA87820, 1);
+    for (int d = -1; d <= 1; d += 2) { /* a wide guard bent forward, curled ends */
+        sh_rod(&mb, v3(-1.12f * s, y, 0), v3(-0.95f * s, y, 0.95f * s * d), 0.15f * s, 0.09f * s, 7, 0xD9A52B, 0);
+        sh_ball(&mb, v3(-0.92f * s, y, 1.0f * s * d), 0.16f * s, 0.16f * s, 7, 0xF0C850);
+    }
+    sh_ball(&mb, v3(-1.12f * s, y + 0.1f * s, 0), 0.13f * s, 0.12f * s, 7, 0xA8261C); /* a ruby in the middle */
+    sh_rod(&mb, v3(-1.12f * s, y, 0), v3(-2.05f * s, y, 0), 0.11f * s, 0.13f * s, 7, 0x7A2018, 0); /* red grip, gold rings round it */
+    for (int k = 0; k < 3; k++) sh_rod(&mb, v3((-1.4f - 0.24f * k) * s, y, 0), v3((-1.47f - 0.24f * k) * s, y, 0), 0.15f * s, 0.15f * s, 7, 0xD9A52B, 1);
+    sh_ball(&mb, v3(-2.15f * s, y, 0), 0.2f * s, 0.2f * s, 8, 0xF0C850); /* pommel, with a ruby */
+    sh_ball(&mb, v3(-2.32f * s, y, 0), 0.09f * s, 0.09f * s, 6, 0xA8261C);
     return mb_finish(&mb, "the king's golden sword");
 }
 static Model *hat_model(Arena *a) { /* the admiral's bicorne: black, gold edge, a blue-white cockade */
     MeshBuilder mb;
     if (!mb_begin(&mb, a, 3.0f)) return NULL;
-    mb_box(&mb, v3(-0.7f, 0, -0.55f), v3(0.7f, 0.6f, 0.55f), 0x1b1b1b);
-    for (int k = 0; k < 5; k++) { /* the brim, rising to two points */
-        f32 x0 = -1.6f + k * 0.64f, h = 0.35f + 0.18f * fabsf((f32)k - 2.0f);
-        mb_box(&mb, v3(x0, 0, -0.18f), v3(x0 + 0.64f, h + 0.5f, 0.18f), 0x1b1b1b);
-        mb_box(&mb, v3(x0, h + 0.5f, -0.2f), v3(x0 + 0.64f, h + 0.62f, 0.2f), 0xF2CD37);
-    }
-    mb_box(&mb, v3(-0.2f, 0.55f, -0.24f), v3(0.2f, 0.95f, -0.18f), 0x0055BF);
-    mb_box(&mb, v3(-0.1f, 0.65f, -0.27f), v3(0.1f, 0.85f, -0.24f), 0xF4F4F4);
+    static const f32 br[7][2] = {{-1.0f, 0}, {1.0f, 0}, {1.7f, 0.5f}, {1.0f, 0.98f}, {0, 1.2f}, {-1.0f, 0.98f}, {-1.7f, 0.5f}};
+    f32 ed[7][2];
+    for (int k = 0; k < 7; k++) ed[k][0] = br[k][0] * 1.04f, ed[k][1] = br[k][1] * 1.09f;
+    sh_turn(&mb, v3(0, 0, 0), 9, 0.72f, 0.62f, 0.5f, 0x232325, 0), sh_turn(&mb, v3(0, 0.5f, 0), 9, 0.62f, 0.3f, 0.25f, 0x232325, 1);
+    sh_prof(&mb, br, 7, -0.3f, -0.12f, 0x232325, 0), sh_prof(&mb, br, 7, 0.12f, 0.3f, 0x232325, 0); /* the brim, turned up in front and behind */
+    sh_prof(&mb, ed, 7, -0.24f, -0.18f, 0xD9A52B, 0), sh_prof(&mb, ed, 7, 0.18f, 0.24f, 0xD9A52B, 0); /* gold edges */
+    sh_rod(&mb, v3(0, 0.7f, -0.3f), v3(0, 0.7f, -0.35f), 0.26f, 0.26f, 9, 0x24508C, 0);
+    sh_rod(&mb, v3(0, 0.7f, -0.35f), v3(0, 0.7f, -0.39f), 0.13f, 0.13f, 8, 0xE8E6DC, 0);
     return mb_finish(&mb, "admiral's hat");
 }
 static Model *idol_model(Arena *a) { /* the islanders' magic idol: a green stone face with gold eyes and a crown of feathers */
     MeshBuilder mb;
     if (!mb_begin(&mb, a, 3.0f)) return NULL;
-    mb_box(&mb, v3(-0.6f, 0, -0.5f), v3(0.6f, 1.9f, 0.5f), 0x2f7a4a);
-    mb_box(&mb, v3(-0.45f, 1.2f, -0.56f), v3(-0.12f, 1.45f, -0.5f), 0xF2CD37);
-    mb_box(&mb, v3(0.12f, 1.2f, -0.56f), v3(0.45f, 1.45f, -0.5f), 0xF2CD37);
-    mb_box(&mb, v3(-0.4f, 0.55f, -0.56f), v3(0.4f, 0.75f, -0.5f), 0x10301c);
-    for (int k = 0; k < 5; k++) mb_box(&mb, v3(-0.55f + k * 0.25f, 1.9f, -0.08f), v3(-0.42f + k * 0.25f, 2.5f + (k & 1) * 0.2f, 0.08f), k & 1 ? 0xC91A09 : 0xF2CD37);
+    sh_turn(&mb, v3(0, 0, 0), 8, 0.78f, 0.7f, 0.22f, 0x6E706A, 1); /* a foot of stone, a round-bellied figure */
+    sh_turn(&mb, v3(0, 0.22f, 0), 8, 0.5f, 0.64f, 0.5f, 0x357050, 0);
+    sh_turn(&mb, v3(0, 0.72f, 0), 8, 0.64f, 0.56f, 0.4f, 0x3E7E5A, 0);
+    sh_turn(&mb, v3(0, 1.12f, 0), 8, 0.62f, 0.6f, 0.62f, 0x357050, 0);
+    sh_turn(&mb, v3(0, 1.74f, 0), 8, 0.6f, 0.4f, 0.2f, 0x3E7E5A, 1);
+    for (int d = -1; d <= 1; d += 2) {
+        sh_rod(&mb, v3(0.24f * d, 1.46f, -0.5f), v3(0.24f * d, 1.46f, -0.64f), 0.17f, 0.15f, 8, 0xD9A52B, 0); /* gold eyes */
+        sh_rod(&mb, v3(0.24f * d, 1.46f, -0.64f), v3(0.24f * d, 1.46f, -0.66f), 0.06f, 0.06f, 6, 0x10241A, 0);
+        sh_rod(&mb, v3(0.62f * d, 0.95f, -0.05f), v3(0.2f * d, 0.6f, -0.62f), 0.13f, 0.1f, 6, 0x3E7E5A, 0); /* arms on its belly */
+        sh_rod(&mb, v3(0.58f * d, 1.35f, 0), v3(0.74f * d, 1.35f, 0), 0.16f, 0.12f, 6, 0xD9A52B, 0); /* ear rings */
+    }
+    sh_rod(&mb, v3(0, 1.5f, -0.52f), v3(0, 1.26f, -0.7f), 0.08f, 0.12f, 5, 0x3E7E5A, 1); /* nose */
+    mb_box(&mb, v3(-0.34f, 1.06f, -0.62f), v3(0.34f, 1.18f, -0.5f), 0x10241A);
+    for (int k = 0; k < 5; k++) { /* feathers, fanned */
+        f32 t = -0.7f + 0.35f * k, l = 0.95f - 0.1f * fabsf((f32)k - 2.0f), c = sinf(t), h = cosf(t), w = 0.13f;
+        const f32 f[5][2] = {{c * 0.2f, 1.8f + h * 0.05f}, {c * l * 0.7f + h * w, 1.85f + h * l * 0.7f - c * w}, {c * l, 1.9f + h * l}, {c * l * 0.7f - h * w, 1.85f + h * l * 0.7f + c * w}, {c * 0.2f - 0.01f, 1.8f + h * 0.05f}};
+        sh_prof(&mb, f, 4, -0.03f, 0.03f, k & 1 ? 0xA8261C : 0xD9A52B, 0);
+    }
     return mb_finish(&mb, "magic idol");
 }
 static Model *cage_model(Arena *a, int open) { /* a wooden cage of bars (open: the front bars gone) */
     MeshBuilder mb;
     if (!mb_begin(&mb, a, 6.5f)) return NULL; /* (extent: the roof is at 5.6) */
-    mb_box(&mb, v3(-1.6f, 0, -1.6f), v3(1.6f, 0.3f, 1.6f), 0x5a3a20);
-    mb_box(&mb, v3(-1.7f, 5.3f, -1.7f), v3(1.7f, 5.6f, 1.7f), 0x5a3a20);
+    for (int k = 0; k < 4; k++) { /* a floor and a roof of boards, logs round their edges, corner posts */
+        f32 x = -1.6f + 0.8f * k, cx = (k & 1) ? 1.55f : -1.55f, cz = (k & 2) ? 1.55f : -1.55f;
+        mb_box(&mb, v3(x + 0.02f, 0, -1.6f), v3(x + 0.78f, 0.28f, 1.6f), k & 1 ? 0x5E3F26 : 0x6E4A2C);
+        mb_box(&mb, v3(x + 0.02f, 5.35f, -1.6f), v3(x + 0.78f, 5.55f, 1.6f), k & 1 ? 0x5E3F26 : 0x6E4A2C);
+        sh_turn(&mb, v3(cx, 0, cz), 7, 0.17f, 0.15f, 5.9f, 0x4E3520, 1);
+    }
+    for (int h = 0; h < 2; h++)
+        for (int d = -1; d <= 1; d += 2) {
+            f32 y = h ? 5.45f : 0.2f;
+            sh_rod(&mb, v3(-1.85f, y, 1.6f * d), v3(1.85f, y, 1.6f * d), 0.17f, 0.17f, 6, 0x744C28, 1);
+            sh_rod(&mb, v3(1.6f * d, y + 0.12f, -1.85f), v3(1.6f * d, y + 0.12f, 1.85f), 0.17f, 0.17f, 6, 0x744C28, 1);
+        }
     for (int side = 0; side < 4; side++)
         for (int k = 0; k < 5; k++) {
             if (open && side == 0) continue;
             f32 t = -1.45f + k * 0.725f;
             f32 x = side < 2 ? t : (side == 2 ? -1.5f : 1.5f), z = side < 2 ? (side == 0 ? -1.5f : 1.5f) : t;
-            mb_box(&mb, v3(x - 0.09f, 0.3f, z - 0.09f), v3(x + 0.09f, 5.3f, z + 0.09f), 0x3a2414);
+            if (k & 3) sh_rod(&mb, v3(x, 0.25f, z), v3(x, 5.4f, z), 0.1f, 0.08f, 5, 0x4E3520, 0); /* (the outermost: the corner posts) */
         }
     return mb_finish(&mb, open ? "cage (open)" : "cage");
 }
@@ -115,9 +143,12 @@ void trophies_init(Arena *a, const char *root) {
         g_plus = mb_finish(&mb, "plus");
     }
     if (mb_begin(&mb, a, 2.0f)) { /* a star: two crossed squares (a chunky LEGO star) */
-        mb_box(&mb, v3(-0.45f, -0.45f, -0.1f), v3(0.45f, 0.45f, 0.1f), 0xF2CD37);
-        mb_quad(&mb, v3(0, -0.64f, -0.12f), v3(-0.64f, 0, -0.12f), v3(0, 0.64f, -0.12f), v3(0.64f, 0, -0.12f), 0xF2CD37, 1.0f);
-        mb_quad(&mb, v3(0.64f, 0, 0.12f), v3(0, 0.64f, 0.12f), v3(-0.64f, 0, 0.12f), v3(0, -0.64f, 0.12f), 0xF2CD37, 1.0f);
+        for (int k = 0; k < 10; k++) {
+            f32 a0 = 1.5707963f + 0.62831853f * k, a1 = a0 + 0.62831853f, r0 = (k & 1) ? 0.3f : 0.68f, r1 = (k & 1) ? 0.68f : 0.3f;
+            Vec3 p = v3(cosf(a0) * r0, sinf(a0) * r0, 0), q = v3(cosf(a1) * r1, sinf(a1) * r1, 0);
+            mb_quad(&mb, v3(0, 0, 0.18f), p, q, v3(0, 0, 0.18f), 0xD9A52B, (k & 1) ? 1.0f : 0.82f); /* (its middle raised) */
+            mb_quad(&mb, v3(0, 0, -0.18f), q, p, v3(0, 0, -0.18f), 0xD9A52B, (k & 1) ? 0.82f : 1.0f);
+        }
         g_star = mb_finish(&mb, "star");
     }
     g_captive_ok = actor_init(&g_captive, a, root, "menudata/circuit7/rr1.brm", "zz_");

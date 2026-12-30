@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "turret.h"
+#include "../asset/shapes.h"
 #include "builds.h"
 #include "keys.h"
 #include "police.h"
@@ -64,26 +65,31 @@ static const Sound *synth(Arena *a, int n, int hiss) {
 void turret_init(Arena *a) {
     MeshBuilder mb;
     mb_begin(&mb, a, 4.0f); /* the gun, pivot at the origin, along +x */
-    mb_box(&mb, v3(-1.4f, -0.55f, -0.65f), v3(0.6f, 0.55f, 0.65f), 0x2a2a2e);   /* housing */
-    mb_box(&mb, v3(-1.0f, -1.1f, -0.75f), v3(0.0f, -0.55f, 0.75f), 0x2f6a2a);   /* ammo box */
-    mb_box(&mb, v3(-2.2f, -0.15f, -0.9f), v3(-1.4f, 0.15f, -0.7f), 0x1b1b1b);   /* handles */
-    mb_box(&mb, v3(-2.2f, -0.15f, 0.7f), v3(-1.4f, 0.15f, 0.9f), 0x1b1b1b);
-    mb_box(&mb, v3(-2.4f, -0.2f, -0.95f), v3(-2.2f, 0.2f, 0.95f), 0x1b1b1b);
-    mb_box(&mb, v3(-0.6f, 0.55f, -0.1f), v3(0.2f, 0.85f, 0.1f), 0xc89a10);       /* a brass sight */
+    {
+        static const f32 bx[5][2] = {{-1.05f, -0.95f}, {-0.85f, -1.15f}, {0.0f, -1.1f}, {0.05f, -0.4f}, {-1.05f, -0.4f}};
+        sh_rod(&mb, v3(-1.4f, 0, 0), v3(0.45f, 0, 0), 0.56f, 0.6f, 10, 0x3A3C3E, 1);   /* housing */
+        sh_rod(&mb, v3(0.4f, 0, 0), v3(0.65f, 0, 0), 0.6f, 0.44f, 10, 0x2A2C2E, 0);
+        sh_rod(&mb, v3(-0.55f, 0, 0), v3(-0.4f, 0, 0), 0.64f, 0.64f, 10, 0xC79A3A, 1);
+        sh_prof(&mb, bx, 5, -0.7f, 0.7f, 0x4A5A36, 0);   /* ammo box */
+        for (int d = -1; d <= 1; d += 2) { /* two handles */
+            sh_rod(&mb, v3(-1.3f, 0, 0.3f * d), v3(-2.2f, 0, 0.8f * d), 0.1f, 0.1f, 6, 0x2A2C2E, 0);
+            sh_rod(&mb, v3(-2.2f, -0.25f, 0.8f * d), v3(-2.25f, 0.4f, 0.8f * d), 0.14f, 0.14f, 7, 0x5E3F26, 1);
+        }
+        sh_rod(&mb, v3(-0.2f, 0.55f, 0), v3(-0.2f, 0.8f, 0), 0.05f, 0.05f, 5, 0xC79A3A, 0); /* a brass ring sight */
+        for (int k = 0; k < 8; k++) {
+            f32 a0 = 0.7853982f * k, a1 = a0 + 0.7853982f;
+            sh_rod(&mb, v3(-0.2f, 0.96f + 0.17f * sinf(a0), 0.17f * cosf(a0)), v3(-0.2f, 0.96f + 0.17f * sinf(a1), 0.17f * cosf(a1)), 0.035f, 0.035f, 4, 0xC79A3A, 0);
+        }
+    }
     g_body = mb_finish(&mb, "turret minigun");
     mb_begin(&mb, a, 4.0f); /* six barrels round the x axis (they spin) */
-    for (int k = 0; k < 6; k++) {
-        f32 an = k * 1.0471976f, y = sinf(an) * 0.36f, z = cosf(an) * 0.36f;
-        mb_box(&mb, v3(0.6f, y - 0.1f, z - 0.1f), v3(3.6f, y + 0.1f, z + 0.1f), 0x55555d);
-    }
-    mb_box(&mb, v3(1.6f, -0.52f, -0.52f), v3(1.8f, 0.52f, 0.52f), 0x1b1b1b);
-    mb_box(&mb, v3(3.3f, -0.52f, -0.52f), v3(3.5f, 0.52f, 0.52f), 0x1b1b1b);
+    sh_barrels(&mb, 0.6f, 3.6f, 0, 0.35f, 0.11f, 1.6f, 3.25f);
     g_barrels = mb_finish(&mb, "turret barrels");
     mb_begin(&mb, a, 6.0f);
     mb_box(&mb, v3(-4.4f, -0.3f, -2.0f), v3(0.0f, -0.02f, -0.2f), 0x7a4c22);
     g_board = mb_finish(&mb, "turret board");
     mb_begin(&mb, a, 2.0f); /* a puff of steam */
-    mb_box(&mb, v3(-0.5f, -0.5f, -0.5f), v3(0.5f, 0.5f, 0.5f), 0xf0f0f0);
+    sh_ball(&mb, v3(0, 0, 0), 0.55f, 0.5f, 7, 0xf0f0f0);
     for (int i = 0; i < mb.nv; i++) mb.v[i].rgba[3] = 120;
     g_puff = mb_finish(&mb, "steam");
     g_brrt = synth(a, 2600, 0);

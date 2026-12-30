@@ -1,4 +1,7 @@
 #include "combat.h"
+#include "../asset/shapes.h"
+#include "trophies.h"
+#include "../asset/signfont.h"
 #include "safe.h"
 #include "gym.h"
 #include "keys.h"
@@ -145,42 +148,94 @@ void combat_init(Combat *c, Arena *a, const char *root) {
     }
     /* pistol, barrel along +x, grip down; about a minifig hand big */
     mb_begin(&mb, a, 2.0f);
-    mb_box(&mb, v3(-0.3f, 0.0f, -0.17f), v3(1.3f, 0.36f, 0.17f), 0x3a3a40);   /* barrel + slide */
-    mb_box(&mb, v3(1.3f, 0.08f, -0.1f), v3(1.45f, 0.28f, 0.1f), 0x1b1b1b);    /* muzzle */
-    mb_box(&mb, v3(-0.3f, -0.75f, -0.15f), v3(0.15f, 0.0f, 0.15f), 0x6a3a18); /* wooden grip */
-    mb_box(&mb, v3(0.15f, -0.3f, -0.05f), v3(0.45f, -0.25f, 0.05f), 0x3a3a40); /* trigger guard */
+    { /* an old flintlock: a round barrel in a wooden stock, brass at the muzzle and the butt, the cock on top */
+        static const f32 st[5][2] = {{0.85f, 0.0f}, {0.85f, 0.14f}, {-0.3f, 0.2f}, {-0.38f, 0.02f}, {-0.1f, -0.1f}};
+        static const f32 ck[4][2] = {{-0.16f, 0.3f}, {0.0f, 0.3f}, {-0.1f, 0.62f}, {-0.24f, 0.56f}};
+        sh_prof(&mb, st, 5, -0.13f, 0.13f, 0x744C28, 0);
+        sh_grip(&mb, 0.05f, 0.12f, 0x744C28);
+        sh_rod(&mb, v3(-0.4f, -0.68f, 0), v3(-0.18f, -0.74f, 0), 0.17f, 0.17f, 6, 0xC79A3A, 1);
+        sh_rod(&mb, v3(-0.3f, 0.2f, 0), v3(1.36f, 0.2f, 0), 0.15f, 0.115f, 8, 0x4A4D50, 1);
+        sh_rod(&mb, v3(1.3f, 0.2f, 0), v3(1.45f, 0.2f, 0), 0.12f, 0.17f, 8, 0xC79A3A, 0);
+        sh_rod(&mb, v3(1.45f, 0.2f, 0), v3(1.455f, 0.2f, 0), 0.08f, 0.08f, 6, 0x101112, 0);
+        sh_prof(&mb, ck, 4, -0.05f, 0.05f, 0x2E3032, 0);
+        sh_rod(&mb, v3(0.1f, -0.08f, 0), v3(0.34f, -0.24f, 0), 0.035f, 0.035f, 4, 0xC79A3A, 0);
+        sh_rod(&mb, v3(0.34f, -0.24f, 0), v3(0.48f, -0.02f, 0), 0.035f, 0.035f, 4, 0xC79A3A, 0);
+    }
     g_pistol = mb_finish(&mb, "pistol");
     mb_begin(&mb, a, 3.0f); /* laser gun: grey body, a long barrel, green emitter and power cells, along +x */
-    mb_box(&mb, v3(-0.4f, -0.05f, -0.2f), v3(1.4f, 0.45f, 0.2f), 0xA0A5A9);
-    mb_box(&mb, v3(1.4f, 0.12f, -0.1f), v3(2.5f, 0.32f, 0.1f), 0x6C6E68);
-    mb_box(&mb, v3(2.5f, 0.06f, -0.16f), v3(2.75f, 0.38f, 0.16f), 0x30ff60);
-    mb_box(&mb, v3(0.2f, 0.45f, -0.12f), v3(0.9f, 0.62f, 0.12f), 0x30ff60);
-    mb_box(&mb, v3(-0.3f, -0.8f, -0.15f), v3(0.15f, -0.05f, 0.15f), 0x1b1b1b);
+    {
+        static const f32 bd[6][2] = {{1.3f, 0.06f}, {1.5f, 0.2f}, {1.3f, 0.42f}, {-0.3f, 0.48f}, {-0.55f, 0.3f}, {-0.35f, -0.04f}};
+        sh_prof(&mb, bd, 6, -0.18f, 0.18f, 0x8C8E8C, 0);
+        sh_grip(&mb, 0.0f, 0.13f, 0x232325);
+        sh_rod(&mb, v3(1.35f, 0.22f, 0), v3(2.5f, 0.22f, 0), 0.13f, 0.09f, 8, 0x4A4D50, 0);
+        for (int k = 0; k < 3; k++) sh_rod(&mb, v3(1.6f + 0.28f * k, 0.22f, 0), v3(1.68f + 0.28f * k, 0.22f, 0), 0.2f, 0.2f, 8, 0x8C8E8C, 1); /* cooling rings */
+        sh_rod(&mb, v3(2.45f, 0.22f, 0), v3(2.6f, 0.22f, 0), 0.1f, 0.2f, 8, 0x4A4D50, 0);
+        sh_ball(&mb, v3(2.62f, 0.22f, 0), 0.14f, 0.14f, 7, 0x4CE070);
+        sh_rod(&mb, v3(-0.1f, 0.58f, 0), v3(0.95f, 0.58f, 0), 0.13f, 0.13f, 7, 0x4CE070, 1); /* the power cell */
+        for (int k = 0; k < 2; k++) sh_rod(&mb, v3(-0.18f + 1.05f * k, 0.58f, 0), v3(-0.04f + 1.05f * k, 0.58f, 0), 0.16f, 0.16f, 7, 0x4A4D50, 1);
+    }
     g_laser_gun = mb_finish(&mb, "laser gun");
     mb_begin(&mb, a, 4.0f); /* the pirate musket: a long black barrel on a brown stock, along +x */
-    mb_box(&mb, v3(-1.2f, -0.35f, -0.16f), v3(0.6f, 0.2f, 0.16f), 0x6a3a18);
-    mb_box(&mb, v3(0.6f, 0.0f, -0.1f), v3(3.4f, 0.22f, 0.1f), 0x1b1b1b);
-    mb_box(&mb, v3(3.3f, -0.04f, -0.13f), v3(3.5f, 0.26f, 0.13f), 0xF2CD37); /* brass muzzle */
-    mb_box(&mb, v3(-0.2f, -0.75f, -0.12f), v3(0.15f, -0.3f, 0.12f), 0x6a3a18);
+    {
+        static const f32 bt[5][2] = {{-0.25f, -0.2f}, {-0.1f, 0.14f}, {-0.45f, 0.12f}, {-1.25f, -0.08f}, {-1.3f, -0.52f}};
+        static const f32 fs[4][2] = {{2.2f, -0.02f}, {2.2f, 0.1f}, {-0.25f, 0.14f}, {-0.25f, -0.2f}};
+        static const f32 ck[4][2] = {{-0.1f, 0.2f}, {0.08f, 0.2f}, {-0.02f, 0.54f}, {-0.18f, 0.48f}};
+        sh_prof(&mb, bt, 5, -0.13f, 0.13f, 0x744C28, 0);
+        sh_prof(&mb, fs, 4, -0.11f, 0.11f, 0x80552C, 0);
+        sh_rod(&mb, v3(-0.2f, 0.17f, 0), v3(3.4f, 0.13f, 0), 0.13f, 0.09f, 7, 0x3A3C3E, 0);
+        for (int k = 0; k < 2; k++) sh_rod(&mb, v3(0.9f + 1.0f * k, 0.1f, 0), v3(1.02f + 1.0f * k, 0.1f, 0), 0.17f, 0.17f, 7, 0xC79A3A, 1); /* brass bands */
+        sh_rod(&mb, v3(3.25f, 0.13f, 0), v3(3.5f, 0.13f, 0), 0.1f, 0.2f, 8, 0xC79A3A, 0);
+        sh_rod(&mb, v3(3.5f, 0.13f, 0), v3(3.505f, 0.13f, 0), 0.11f, 0.11f, 6, 0x101112, 0);
+        sh_prof(&mb, ck, 4, -0.05f, 0.05f, 0x2E3032, 0);
+        sh_rod(&mb, v3(-0.15f, -0.2f, 0), v3(0.05f, -0.4f, 0), 0.035f, 0.035f, 4, 0xC79A3A, 0);
+        sh_rod(&mb, v3(0.05f, -0.4f, 0), v3(0.3f, -0.14f, 0), 0.035f, 0.035f, 4, 0xC79A3A, 0);
+    }
     g_musket = mb_finish(&mb, "musket");
     mb_begin(&mb, a, 3.0f); /* slime gun: green, a fat nozzle and a bubble tank on top */
-    mb_box(&mb, v3(-0.4f, -0.05f, -0.22f), v3(1.3f, 0.45f, 0.22f), 0x4b9f4a);
-    mb_box(&mb, v3(1.3f, 0.0f, -0.18f), v3(1.9f, 0.4f, 0.18f), 0x237841);
-    mb_box(&mb, v3(0.0f, 0.45f, -0.18f), v3(0.8f, 0.95f, 0.18f), 0xa5ca18);
-    mb_box(&mb, v3(-0.3f, -0.8f, -0.15f), v3(0.15f, -0.05f, 0.15f), 0x1b1b1b);
+    {
+        static const f32 bd[6][2] = {{1.2f, 0.0f}, {1.35f, 0.2f}, {1.2f, 0.42f}, {-0.3f, 0.46f}, {-0.5f, 0.25f}, {-0.35f, -0.04f}};
+        sh_prof(&mb, bd, 6, -0.19f, 0.19f, 0x2C6238, 0);
+        sh_grip(&mb, 0.0f, 0.13f, 0x232325);
+        sh_rod(&mb, v3(1.2f, 0.2f, 0), v3(1.6f, 0.2f, 0), 0.17f, 0.15f, 8, 0x4A4D50, 0);
+        sh_rod(&mb, v3(1.6f, 0.2f, 0), v3(1.95f, 0.2f, 0), 0.15f, 0.29f, 8, 0x4A4D50, 0); /* a trumpet */
+        sh_rod(&mb, v3(1.95f, 0.2f, 0), v3(1.96f, 0.2f, 0), 0.22f, 0.22f, 8, 0x9CC83A, 0);
+        sh_turn(&mb, v3(0.35f, 0.42f, 0), 8, 0.2f, 0.2f, 0.12f, 0x4A4D50, 0);
+        sh_ball(&mb, v3(0.35f, 0.82f, 0), 0.36f, 0.34f, 9, 0x9CC83A); /* the tank */
+        sh_turn(&mb, v3(0.35f, 1.12f, 0), 7, 0.13f, 0.1f, 0.12f, 0x4A4D50, 1);
+    }
     g_slimegun = mb_finish(&mb, "slime gun");
     mb_begin(&mb, a, 3.0f); /* freeze gun: white and ice blue, a frosty tip */
-    mb_box(&mb, v3(-0.4f, -0.05f, -0.2f), v3(1.4f, 0.45f, 0.2f), 0xF4F4F4);
-    mb_box(&mb, v3(1.4f, 0.08f, -0.12f), v3(2.2f, 0.36f, 0.12f), 0x9ec4f0);
-    mb_box(&mb, v3(2.2f, 0.02f, -0.18f), v3(2.45f, 0.42f, 0.18f), 0xd8ecff);
-    mb_box(&mb, v3(-0.3f, -0.8f, -0.15f), v3(0.15f, -0.05f, 0.15f), 0x0055BF);
+    {
+        static const f32 bd[6][2] = {{1.2f, 0.02f}, {1.4f, 0.2f}, {1.2f, 0.42f}, {-0.3f, 0.46f}, {-0.5f, 0.25f}, {-0.35f, -0.04f}};
+        sh_prof(&mb, bd, 6, -0.18f, 0.18f, 0xE8E6DC, 0);
+        sh_grip(&mb, 0.0f, 0.13f, 0x24508C);
+        sh_rod(&mb, v3(1.3f, 0.21f, 0), v3(2.15f, 0.21f, 0), 0.14f, 0.1f, 8, 0x8C8E8C, 0);
+        sh_rod(&mb, v3(2.05f, 0.21f, 0), v3(2.25f, 0.21f, 0), 0.12f, 0.24f, 8, 0x24508C, 0);
+        for (int k = 0; k < 5; k++) { /* ice grown out of the nozzle */
+            f32 an = 1.2566f * k, r = k ? 0.13f : 0.0f;
+            sh_rod(&mb, v3(2.2f, 0.21f + sinf(an) * r, cosf(an) * r), v3(k ? 2.5f : 2.72f, 0.21f + sinf(an) * r * 2.0f, cosf(an) * r * 2.0f), 0.085f, 0.005f, 4, k & 1 ? 0xB8DCF0 : 0xD8ECF8, 0);
+        }
+        sh_rod(&mb, v3(-0.15f, 0.6f, 0), v3(0.85f, 0.6f, 0), 0.17f, 0.17f, 8, 0x8CC0E0, 1); /* the cold bottle */
+        sh_ball(&mb, v3(0.85f, 0.6f, 0), 0.17f, 0.17f, 8, 0x8CC0E0);
+        sh_rod(&mb, v3(-0.3f, 0.6f, 0), v3(-0.12f, 0.6f, 0), 0.08f, 0.12f, 6, 0x4A4D50, 1);
+    }
     g_freezegun = mb_finish(&mb, "freeze gun");
     mb_begin(&mb, a, 3.0f); /* flamethrower (round 47): red tank on top, a long black nozzle with a brass tip, along +x */
-    mb_box(&mb, v3(-0.4f, -0.05f, -0.2f), v3(1.0f, 0.4f, 0.2f), 0x3a3a40);
-    mb_box(&mb, v3(-0.3f, 0.4f, -0.26f), v3(0.9f, 0.95f, 0.26f), 0xC91A09);
-    mb_box(&mb, v3(1.0f, 0.1f, -0.1f), v3(2.4f, 0.3f, 0.1f), 0x1b1b1b);
-    mb_box(&mb, v3(2.4f, 0.04f, -0.15f), v3(2.65f, 0.36f, 0.15f), 0xF2CD37);
-    mb_box(&mb, v3(-0.3f, -0.8f, -0.15f), v3(0.15f, -0.05f, 0.15f), 0x1b1b1b);
+    {
+        static const f32 bd[5][2] = {{1.0f, 0.02f}, {1.1f, 0.3f}, {-0.3f, 0.4f}, {-0.5f, 0.2f}, {-0.35f, -0.04f}};
+        sh_prof(&mb, bd, 5, -0.17f, 0.17f, 0x4A4D50, 0);
+        sh_grip(&mb, 0.0f, 0.13f, 0x232325);
+        for (int s = -1; s <= 1; s += 2) { /* two red bottles, side by side */
+            sh_rod(&mb, v3(-0.3f, 0.6f, 0.18f * s), v3(0.7f, 0.6f, 0.18f * s), 0.19f, 0.19f, 8, 0xA8261C, 1);
+            sh_ball(&mb, v3(0.7f, 0.6f, 0.18f * s), 0.19f, 0.19f, 8, 0xA8261C);
+            sh_rod(&mb, v3(0.85f, 0.6f, 0.18f * s), v3(1.0f, 0.4f, 0.06f * s), 0.06f, 0.06f, 5, 0xC79A3A, 0);
+        }
+        sh_rod(&mb, v3(1.0f, 0.2f, 0), v3(2.4f, 0.2f, 0), 0.1f, 0.08f, 7, 0x2E3032, 0);
+        sh_rod(&mb, v3(1.25f, 0.2f, 0), v3(1.75f, 0.2f, 0), 0.16f, 0.16f, 7, 0x744C28, 1); /* a wooden hold */
+        sh_rod(&mb, v3(2.35f, 0.2f, 0), v3(2.65f, 0.2f, 0), 0.1f, 0.21f, 8, 0xC79A3A, 0);
+        sh_rod(&mb, v3(2.65f, 0.2f, 0), v3(2.655f, 0.2f, 0), 0.15f, 0.15f, 7, 0x101112, 0);
+        sh_rod(&mb, v3(2.0f, 0.02f, 0), v3(2.6f, 0.02f, 0), 0.03f, 0.03f, 4, 0xC79A3A, 0); /* the pilot light's pipe */
+    }
     g_flamegun = mb_finish(&mb, "flamethrower");
     mb_begin(&mb, a, 1.6f); /* a slime puddle (round 41: a thick layer of gel): a low dome on top, sides going down 1 into the
                              * ground (scaled per puddle to reach under the lowest point), bright green, see-through, wobbly rim */
@@ -200,12 +255,14 @@ void combat_init(Combat *c, Arena *a, const char *root) {
     }
     g_slime = mb_finish(&mb, "slime");
     mb_begin(&mb, a, 1.0f);
-    mb_box(&mb, v3(-0.5f, -0.5f, -0.5f), v3(0.5f, 0.5f, 0.5f), 0x60e030);
+    sh_ball(&mb, v3(0, 0, 0), 0.5f, 0.45f, 7, 0x60C838);
     g_blob = mb_finish(&mb, "slime blob");
     mb_begin(&mb, a, 1.0f); /* a green bottle with a white rag in its neck (held in the hand: y up from the fist) */
-    mb_box(&mb, v3(-0.22f, 0.0f, -0.22f), v3(0.22f, 0.6f, 0.22f), 0x2f8a3a);
-    mb_box(&mb, v3(-0.1f, 0.6f, -0.1f), v3(0.1f, 0.85f, 0.1f), 0x2f8a3a);
-    mb_box(&mb, v3(-0.08f, 0.85f, -0.08f), v3(0.08f, 1.05f, 0.08f), 0xe8e0d0);
+    sh_turn(&mb, v3(0, 0, 0), 8, 0.22f, 0.23f, 0.48f, 0x2C6238, 0);
+    sh_turn(&mb, v3(0, 0.48f, 0), 8, 0.23f, 0.09f, 0.16f, 0x357442, 0);
+    sh_turn(&mb, v3(0, 0.64f, 0), 6, 0.08f, 0.08f, 0.2f, 0x2C6238, 1);
+    sh_turn(&mb, v3(0, 0.8f, 0), 6, 0.1f, 0.05f, 0.12f, 0xE8E6DC, 0);
+    sh_rod(&mb, v3(0, 0.86f, 0), v3(0.14f, 1.06f, 0.04f), 0.07f, 0.015f, 4, 0xE8E6DC, 0);
     g_bottle = mb_finish(&mb, "molotov");
     mb_begin(&mb, a, 6.0f); /* an ice block (see-through) round a frozen person (extent > its 4.6 height!) */
     mb.alpha_rgb = 1;
@@ -225,13 +282,19 @@ void combat_init(Combat *c, Arena *a, const char *root) {
     }
     g_ice = mb_finish(&mb, "ice block");
     mb_begin(&mb, a, 4.0f); /* the sword (like the car-builder's sword brick): blade along +x */
-    mb_box(&mb, v3(0.15f, 0.0f, -0.06f), v3(2.9f, 0.36f, 0.06f), 0xd0d4dc);   /* blade */
-    mb_box(&mb, v3(0.15f, 0.15f, -0.08f), v3(2.7f, 0.21f, 0.08f), 0xa0a4ac);  /* fuller (the groove) */
-    mb_box(&mb, v3(2.9f, 0.06f, -0.05f), v3(3.15f, 0.3f, 0.05f), 0xd0d4dc);   /* point */
-    mb_box(&mb, v3(3.15f, 0.13f, -0.04f), v3(3.3f, 0.23f, 0.04f), 0xd0d4dc);
-    mb_box(&mb, v3(-0.05f, -0.32f, -0.14f), v3(0.15f, 0.68f, 0.14f), 0xF2CD37); /* gold crossguard */
-    mb_box(&mb, v3(-0.8f, 0.06f, -0.1f), v3(-0.05f, 0.3f, 0.1f), 0x5a3418);   /* leather grip */
-    mb_box(&mb, v3(-1.05f, 0.0f, -0.13f), v3(-0.8f, 0.36f, 0.13f), 0xF2CD37);  /* pommel */
+    {
+        static const f32 bl[5][2] = {{0.15f, 0.0f}, {2.75f, 0.03f}, {3.3f, 0.18f}, {2.75f, 0.33f}, {0.15f, 0.36f}};
+        static const f32 fu[4][2] = {{0.15f, 0.13f}, {2.4f, 0.16f}, {2.4f, 0.2f}, {0.15f, 0.23f}};
+        sh_prof(&mb, bl, 5, -0.045f, 0.045f, 0xC4C8CC, 0);
+        sh_prof(&mb, fu, 4, -0.055f, 0.055f, 0x8C8E92, 0); /* the groove */
+        for (int s = -1; s <= 1; s += 2) { /* the guard, bent towards the blade, a knob at each end */
+            sh_rod(&mb, v3(0.05f, 0.18f, 0), v3(0.2f, 0.18f + 0.5f * s, 0), 0.11f, 0.07f, 6, 0xC79A3A, 0);
+            sh_ball(&mb, v3(0.2f, 0.18f + 0.52f * s, 0), 0.1f, 0.1f, 6, 0xC79A3A);
+        }
+        sh_rod(&mb, v3(0.05f, 0.18f, 0), v3(-0.82f, 0.18f, 0), 0.1f, 0.12f, 7, 0x5E3F26, 0);
+        for (int k = 0; k < 3; k++) sh_rod(&mb, v3(-0.15f - 0.24f * k, 0.18f, 0), v3(-0.2f - 0.24f * k, 0.18f, 0), 0.13f, 0.13f, 7, 0x3E2A1A, 1);
+        sh_ball(&mb, v3(-0.92f, 0.18f, 0), 0.17f, 0.17f, 7, 0xC79A3A);
+    }
     g_knife = mb_finish(&mb, "sword");
     /* 21-12: LR's Spear brick without its holder, the knights'/king's/Basil's shield bricks without their block */
     g_spear = carbuild_brick_cut(a, "Spear", "brown", 1, 1.0f);
@@ -251,14 +314,16 @@ void combat_init(Combat *c, Arena *a, const char *root) {
                                    * each side, held in both hands): body round the origin, blade along +x; the blade = the ice
                                    * buggy's saw texture (racec1r3/ippsaw), made orange and see-through */
         mb.alpha_rgb = 1;
-        const u32 B = 0xFF0055BF, DB = 0xFF003C8A, O = 0xFFFE8A18;
-        mb_box(&mb, v3(-0.75f, -0.32f, -0.3f), v3(0.85f, 0.32f, 0.3f), B);     /* the body */
-        mb_box(&mb, v3(-1.15f, -0.18f, -0.18f), v3(-0.75f, 0.18f, 0.18f), DB); /* the back stub */
+        const u32 B = 0xFF24508C, DB = 0xFF1A3860, O = 0xFFE08A28;
+        static const f32 bd[6][2] = {{0.9f, -0.2f}, {0.9f, 0.2f}, {0.5f, 0.36f}, {-0.6f, 0.36f}, {-0.9f, 0.05f}, {-0.6f, -0.32f}};
+        sh_prof(&mb, bd, 6, -0.28f, 0.28f, B, 0);
+        sh_rod(&mb, v3(-0.8f, 0, 0), v3(-1.15f, 0, 0), 0.2f, 0.16f, 7, DB, 0); /* the exhaust */
+        sh_rod(&mb, v3(-0.15f, 0.36f, 0), v3(-0.15f, 0.5f, 0), 0.14f, 0.12f, 7, DB, 0);
         for (int s2 = -1; s2 <= 1; s2 += 2) { /* the two grips, out to the sides, with knobs at the ends */
-            mb_box(&mb, v3(-0.13f, -0.13f, s2 > 0 ? 0.3f : -1.05f), v3(0.13f, 0.13f, s2 > 0 ? 1.05f : -0.3f), B);
-            mb_box(&mb, v3(-0.2f, -0.2f, s2 > 0 ? 1.05f : -1.2f), v3(0.2f, 0.2f, s2 > 0 ? 1.2f : -1.05f), DB);
+            sh_rod(&mb, v3(0, 0, 0.25f * s2), v3(0, 0, 1.08f * s2), 0.13f, 0.13f, 7, B, 0);
+            sh_rod(&mb, v3(0, 0, 1.05f * s2), v3(0, 0, 1.2f * s2), 0.2f, 0.17f, 7, DB, 1);
         }
-        mb_box(&mb, v3(0.85f, -0.22f, -0.22f), v3(1.25f, 0.22f, 0.22f), O);     /* the blade's mount */
+        sh_rod(&mb, v3(0.85f, 0, 0), v3(1.25f, 0, 0), 0.25f, 0.18f, 8, O, 0);     /* the blade's mount */
         mb_texture(&mb, texcache_get_mapped("gamedata/racec1r3/ippsaw.brt", saw_orange));
         Vec3 q[4] = {v3(1.1f, -0.62f, 0), v3(4.2f, -0.62f, 0), v3(4.2f, 0.62f, 0), v3(1.1f, 0.62f, 0)};
         f32 uv[8] = {1, 0, 0, 0, 0, 1, 1, 1}; /* (the texture: the round tip at u 0, the mount at u 1) */
@@ -271,23 +336,30 @@ void combat_init(Combat *c, Arena *a, const char *root) {
         g_saw = mb_finish(&mb, "chainsaw");
     }
     mb_begin(&mb, a, 3.0f); /* dynamite belt: red sticks round the waist on a black belt, a timer with a red light */
-    mb_box(&mb, v3(-0.75f, -0.1f, -1.12f), v3(0.75f, 0.25f, 1.12f), 0x1b1b1b);
+    mb_box(&mb, v3(-0.75f, -0.1f, -1.12f), v3(0.75f, 0.25f, 1.12f), 0x232325);
     for (int k = 0; k < 5; k++) {
         f32 z = -0.9f + k * 0.45f;
-        mb_box(&mb, v3(0.72f, -0.45f, z - 0.17f), v3(0.98f, 0.75f, z + 0.17f), 0xC91A09); /* front */
-        mb_box(&mb, v3(0.72f, 0.75f, z - 0.03f), v3(0.8f, 0.95f, z + 0.03f), 0xF4F4F4);   /* fuse */
-        mb_box(&mb, v3(-0.98f, -0.45f, z - 0.17f), v3(-0.72f, 0.75f, z + 0.17f), 0xC91A09); /* back */
+        sh_turn(&mb, v3(0.85f, -0.45f, z), 7, 0.19f, 0.19f, 1.2f, 0xA8261C, 1); /* front */
+        sh_rod(&mb, v3(0.85f, 0.75f, z), v3(0.95f, 1.0f, z + 0.06f), 0.03f, 0.02f, 4, 0xE8E6DC, 0); /* fuse */
+        sh_turn(&mb, v3(-0.85f, -0.45f, z), 7, 0.19f, 0.19f, 1.2f, 0xA8261C, 1); /* back */
     }
-    mb_box(&mb, v3(0.98f, 0.0f, -0.3f), v3(1.12f, 0.45f, 0.3f), 0x3a3a40);   /* the timer */
-    mb_box(&mb, v3(1.12f, 0.17f, -0.2f), v3(1.15f, 0.32f, -0.02f), 0xff2010); /* its light */
-    mb_box(&mb, v3(1.12f, 0.17f, 0.02f), v3(1.15f, 0.32f, 0.2f), 0x30ff40);
+    mb_box(&mb, v3(0.98f, 0.0f, -0.3f), v3(1.12f, 0.45f, 0.3f), 0x4A4D50);   /* the timer */
+    sh_rod(&mb, v3(1.1f, 0.24f, -0.13f), v3(1.16f, 0.24f, -0.13f), 0.1f, 0.08f, 6, 0xE03020, 0); /* its lights */
+    sh_rod(&mb, v3(1.1f, 0.24f, 0.13f), v3(1.16f, 0.24f, 0.13f), 0.1f, 0.08f, 6, 0x4CE070, 0);
     g_tnt = mb_finish(&mb, "dynamite belt");
     mb_begin(&mb, a, 3.0f); /* bazooka: a green tube on the shoulder, along +x */
-    mb_box(&mb, v3(-1.4f, -0.35f, -0.35f), v3(2.2f, 0.35f, 0.35f), 0x2f5a2a);
-    mb_box(&mb, v3(2.2f, -0.45f, -0.45f), v3(2.6f, 0.45f, 0.45f), 0x1b1b1b);
-    mb_box(&mb, v3(-1.8f, -0.42f, -0.42f), v3(-1.4f, 0.42f, 0.42f), 0x1b1b1b);
-    mb_box(&mb, v3(0.1f, -1.0f, -0.12f), v3(0.4f, -0.35f, 0.12f), 0x3a3a3a); /* grip */
-    mb_box(&mb, v3(0.2f, 0.35f, -0.1f), v3(0.8f, 0.6f, 0.1f), 0x1b1b1b);    /* sight */
+    {
+        static const f32 si[4][2] = {{0.2f, 0.3f}, {0.8f, 0.3f}, {0.72f, 0.62f}, {0.3f, 0.62f}};
+        static const f32 gr[4][2] = {{0.42f, -0.3f}, {0.1f, -0.3f}, {-0.04f, -1.0f}, {0.24f, -1.0f}};
+        sh_rod(&mb, v3(-1.45f, 0, 0), v3(2.25f, 0, 0), 0.34f, 0.34f, 10, 0x4A5A36, 0);
+        sh_rod(&mb, v3(2.2f, 0, 0), v3(2.6f, 0, 0), 0.36f, 0.48f, 10, 0x2E3032, 0); /* the muzzle flares, a dark hole */
+        sh_rod(&mb, v3(2.6f, 0, 0), v3(2.605f, 0, 0), 0.36f, 0.36f, 10, 0x0C0D0E, 0);
+        sh_rod(&mb, v3(-1.4f, 0, 0), v3(-1.8f, 0, 0), 0.34f, 0.46f, 10, 0x2E3032, 0);
+        sh_rod(&mb, v3(-1.8f, 0, 0), v3(-1.805f, 0, 0), 0.32f, 0.32f, 10, 0x0C0D0E, 0);
+        for (int k = 0; k < 2; k++) sh_rod(&mb, v3(-0.6f + 1.9f * k, 0, 0), v3(-0.45f + 1.9f * k, 0, 0), 0.38f, 0.38f, 10, 0xC2A878, 1); /* two bands */
+        sh_prof(&mb, gr, 4, -0.11f, 0.11f, 0x2E3032, 0); /* grip */
+        sh_prof(&mb, si, 4, -0.08f, 0.08f, 0x2E3032, 0); /* sight */
+    }
     g_bazooka = mb_finish(&mb, "bazooka");
     /* blood pool: dark red soft disc */
     mb_begin(&mb, a, 1.2f);
@@ -340,20 +412,28 @@ void combat_init(Combat *c, Arena *a, const char *root) {
         mb_quad(&mb, v3(0, 0, -T), v3(o1.x, o1.y, -T), v3(o0.x, o0.y, -T), v3(0, 0, -T), 0xF2CD37, 0.9f);
         mb_quad(&mb, v3(o0.x, o0.y, -T), v3(o0.x, o0.y, T), v3(o1.x, o1.y, T), v3(o1.x, o1.y, -T), 0xb89020, 1.0f);
     }
-    mb_box(&mb, v3(-0.25f, -0.25f, -0.2f), v3(0.25f, 0.25f, 0.2f), 0xffe890); /* stamped centre */
+    sh_rod(&mb, v3(0, 0, -0.19f), v3(0, 0, 0.19f), 0.42f, 0.42f, 8, 0xE8C860, 1); /* stamped centre */
     g_coin = mb_finish(&mb, "coin");
     /* bow: a bent stave (along y) with a string, held at the grip; arrow: shaft along +x */
     mb_begin(&mb, a, 3.0f);
-    for (int k = 0; k < 6; k++) {
-        f32 y0 = -2.4f + k * 0.8f, y1 = y0 + 0.8f, x0 = 0.5f * (1.0f - (y0 * y0) / 5.8f), x1 = 0.5f * (1.0f - (y1 * y1) / 5.8f);
-        mb_box(&mb, v3(MIN(x0, x1) - 0.12f, y0, -0.12f), v3(MAX(x0, x1) + 0.12f, y1, 0.12f), 0x6a3a18);
+    {
+        static const f32 bx[9] = {-0.62f, -0.42f, 0.02f, 0.34f, 0.44f, 0.34f, 0.02f, -0.42f, -0.62f}, by[9] = {-2.5f, -2.3f, -1.5f, -0.6f, 0, 0.6f, 1.5f, 2.3f, 2.5f};
+        for (int k = 0; k < 8; k++) { /* thickest at the grip, the tips bent back */
+            f32 r0 = 0.15f - 0.034f * fabsf(by[k]), r1 = 0.15f - 0.034f * fabsf(by[k + 1]);
+            sh_rod(&mb, v3(bx[k], by[k], 0), v3(bx[k + 1], by[k + 1], 0), r0, r1, 6, 0x744C28, 0);
+        }
+        sh_rod(&mb, v3(0.36f, -0.34f, 0), v3(0.36f, 0.34f, 0), 0.18f, 0.18f, 6, 0x3E2A1A, 1); /* leather round the grip */
+        sh_rod(&mb, v3(-0.44f, -2.3f, 0), v3(-0.44f, 2.3f, 0), 0.025f, 0.025f, 4, 0xE8E6DC, 0);
     }
-    mb_box(&mb, v3(-0.04f, -2.3f, -0.04f), v3(0.04f, 2.3f, 0.04f), 0xe8e0d0);
     g_bow = mb_finish(&mb, "bow");
     mb_begin(&mb, a, 3.0f);
-    mb_box(&mb, v3(-1.6f, -0.06f, -0.06f), v3(1.2f, 0.06f, 0.06f), 0x8a6038);
-    mb_box(&mb, v3(1.2f, -0.14f, -0.14f), v3(1.6f, 0.14f, 0.14f), 0x808080);   /* tip */
-    mb_box(&mb, v3(-1.6f, -0.25f, -0.02f), v3(-1.0f, 0.25f, 0.02f), 0xC91A09); /* feathers */
+    sh_rod(&mb, v3(-1.6f, 0, 0), v3(1.25f, 0, 0), 0.055f, 0.055f, 5, 0xA07848, 1);
+    sh_rod(&mb, v3(1.15f, 0, 0), v3(1.65f, 0, 0), 0.15f, 0.005f, 4, 0x8C8E8C, 1); /* tip */
+    for (int k = 0; k < 3; k++) { /* three feathers */
+        f32 an = 1.5708f + 2.0944f * k, y = sinf(an), z = cosf(an);
+        Vec3 p[4] = {v3(-1.05f, y * 0.04f, z * 0.04f), v3(-1.3f, y * 0.26f, z * 0.26f), v3(-1.72f, y * 0.26f, z * 0.26f), v3(-1.58f, y * 0.04f, z * 0.04f)};
+        mb_quad(&mb, p[0], p[1], p[2], p[3], k ? 0xE8E6DC : 0xA8261C, 1.0f), mb_quad(&mb, p[3], p[2], p[1], p[0], k ? 0xE8E6DC : 0xA8261C, 0.9f);
+    }
     g_arrow = mb_finish(&mb, "arrow");
     /* marker: a fat arrow pointing down (shaft + head), double sided */
     mb_begin(&mb, a, 3.0f);
@@ -366,32 +446,27 @@ void combat_init(Combat *c, Arena *a, const char *root) {
     g_marker = mb_finish(&mb, "marker");
     { /* minigun: six barrels round a drum, a handle on top, along +x */
         mb_begin(&mb, a, 4.0f);
-        mb_box(&mb, v3(-1.2f, -0.6f, -0.6f), v3(0.4f, 0.6f, 0.6f), 0x2a2a2e);
-        for (int k = 0; k < 6; k++) {
-            f32 an = k * 1.047f, y = sinf(an) * 0.38f, z = cosf(an) * 0.38f;
-            mb_box(&mb, v3(0.4f, y - 0.1f, z - 0.1f), v3(3.0f, y + 0.1f, z + 0.1f), 0x505058);
-        }
-        mb_box(&mb, v3(2.4f, -0.55f, -0.55f), v3(2.7f, 0.55f, 0.55f), 0x1b1b1b);
-        mb_box(&mb, v3(-0.6f, 0.6f, -0.12f), v3(0.2f, 1.2f, 0.12f), 0x1b1b1b);
-        mb_box(&mb, v3(-1.0f, -1.4f, -0.4f), v3(-0.2f, -0.6f, 0.4f), 0x2f6a2a); /* ammo box */
+        static const f32 bk[5][2] = {{-1.0f, -0.55f}, {-0.1f, -0.55f}, {-0.1f, -1.25f}, {-0.85f, -1.4f}, {-1.05f, -1.2f}};
+        f32 ab[5][2];
+        for (int k = 0; k < 5; k++) ab[k][0] = bk[4 - k][0], ab[k][1] = bk[4 - k][1]; /* (anticlockwise) */
+        sh_rod(&mb, v3(-1.2f, 0, 0), v3(0.35f, 0, 0), 0.56f, 0.6f, 10, 0x3A3C3E, 1);
+        sh_rod(&mb, v3(0.3f, 0, 0), v3(0.55f, 0, 0), 0.6f, 0.46f, 10, 0x2A2C2E, 0);
+        sh_rod(&mb, v3(-1.2f, 0, 0), v3(-1.42f, 0, 0), 0.42f, 0.28f, 8, 0x2A2C2E, 0);
+        sh_rod(&mb, v3(-0.5f, 0, 0), v3(-0.38f, 0, 0), 0.62f, 0.62f, 10, 0xC79A3A, 1);
+        sh_barrels(&mb, 0.4f, 3.0f, 0, 0.36f, 0.11f, 1.35f, 2.6f);
+        sh_rod(&mb, v3(-0.75f, 0.5f, 0), v3(-0.65f, 1.1f, 0), 0.09f, 0.09f, 6, 0x2A2C2E, 0); /* the handle */
+        sh_rod(&mb, v3(0.25f, 0.5f, 0), v3(0.15f, 1.1f, 0), 0.09f, 0.09f, 6, 0x2A2C2E, 0);
+        sh_rod(&mb, v3(-0.72f, 1.1f, 0), v3(0.22f, 1.1f, 0), 0.13f, 0.13f, 7, 0x5E3F26, 1);
+        sh_prof(&mb, ab, 5, -0.36f, 0.36f, 0x4A5A36, 0); /* ammo box */
         g_minigun = mb_finish(&mb, "minigun");
     }
-    { /* green ammo crate worn on the back, "AMMO" in yellow pixel letters on the back face (-x) */
+    { /* green ammo crate worn on the back, "AMMO" in yellow on the back face (-x) */
         mb_begin(&mb, a, 3.0f);
-        mb_box(&mb, v3(-0.9f, -1.2f, -1.3f), v3(0.9f, 1.2f, 1.3f), 0x2f6a2a);
-        mb_box(&mb, v3(-0.95f, 1.05f, -1.35f), v3(0.95f, 1.25f, 1.35f), 0x1e4a1c); /* lid */
+        mb_box(&mb, v3(-0.9f, -1.2f, -1.3f), v3(0.9f, 1.2f, 1.3f), 0x4A5A36);
+        mb_box(&mb, v3(-0.95f, 1.05f, -1.35f), v3(0.95f, 1.25f, 1.35f), 0x38462A); /* lid */
         mb_box(&mb, v3(-0.1f, 0.9f, -1.5f), v3(0.6f, 1.1f, -1.3f), 0x1b1b1b);    /* straps */
         mb_box(&mb, v3(-0.1f, 0.9f, 1.3f), v3(0.6f, 1.1f, 1.5f), 0x1b1b1b);
-        static const char *glyph[4][5] = {{"010", "101", "111", "101", "101"}, {"101", "111", "111", "101", "101"},
-                                          {"101", "111", "111", "101", "101"}, {"111", "101", "101", "101", "111"}}; /* A M M O */
-        f32 px = 0.17f;
-        for (int L = 0; L < 4; L++)
-            for (int r = 0; r < 5; r++)
-                for (int col = 0; col < 3; col++)
-                    if (glyph[L][r][col] == '1') {
-                        f32 z = -1.05f + (L * 4 + col) * px * 0.95f, y = 0.55f - r * px; /* (left to right seen from behind: -z .. +z) */
-                        mb_box(&mb, v3(-0.98f, y - px, z), v3(-0.9f, y, z + px), 0xF2CD37);
-                    }
+        sign_text(&mb, SF_SANS, "AMMO", v3(-0.92f, 0.05f, 0), v3(0, 0, 1), v3(0, 1, 0), 0.75f, 2.2f, 0xD9A52B);
         g_ammobox = mb_finish(&mb, "ammo box");
     }
     g_chest = model_load(a, root, "gamedata/racec1r1/titches.brm"); /* LEGO Racers' treasure chest (the dungeon's reward - 22-12: the world's are money safes) */
@@ -404,10 +479,10 @@ void combat_init(Combat *c, Arena *a, const char *root) {
         mb_box(&mb, v3(-0.1f, 0.9f, 0.95f), v3(0.5f, 1.1f, 1.1f), 0x3a3a3a);
         g_spkpack = mb_finish(&mb, "speaker pack");
         mb_begin(&mb, a, 2.0f); /* a speaker cone facing -x: rim, cone, dust cap (x 0 = the cabinet's face) */
-        mb_box(&mb, v3(-0.06f, -0.62f, -0.62f), v3(0.0f, 0.62f, 0.62f), 0x6a6a70);
-        mb_box(&mb, v3(-0.14f, -0.5f, -0.5f), v3(-0.04f, 0.5f, 0.5f), 0x2a2a2e);
-        mb_box(&mb, v3(-0.24f, -0.3f, -0.3f), v3(-0.12f, 0.3f, 0.3f), 0x3c3c42);
-        mb_box(&mb, v3(-0.32f, -0.13f, -0.13f), v3(-0.2f, 0.13f, 0.13f), 0xb0b0b8);
+        sh_rod(&mb, v3(0, 0, 0), v3(-0.1f, 0, 0), 0.62f, 0.6f, 12, 0x6A6C70, 0);
+        sh_rod(&mb, v3(-0.1f, 0, 0), v3(-0.16f, 0, 0), 0.54f, 0.46f, 12, 0x232325, 0);
+        sh_rod(&mb, v3(-0.16f, 0, 0), v3(-0.2f, 0, 0), 0.36f, 0.3f, 10, 0x3A3C3E, 0);
+        sh_ball(&mb, v3(-0.2f, 0, 0), 0.15f, 0.15f, 8, 0xA8AAAC);
         g_spkcone = mb_finish(&mb, "speaker cone");
     }
     g_fire = sphere(a, 0xe0ff7010, 0xd0fff060, "fireball");
@@ -1536,6 +1611,15 @@ void combat_gas(Vec3 p, f32 r, f32 t, f32 a) {
 }
 
 void combat_draw(Combat *c, const Actor *hero, int on_foot, const Peds *ps, f32 time) {
+    if (TESTENV("BRW_RACK")) { /* test: the models side by side in the air from x,y,z on (screenshots) */
+        const Model *r[] = {g_pistol, g_musket, g_laser_gun, g_slimegun, g_freezegun, g_flamegun, g_bazooka, g_minigun, g_knife, g_saw, g_bow, g_arrow, g_bottle, g_tnt, g_ammobox, g_spkcone, g_coin, trophies_model(0), trophies_model(1), trophies_model(2), trophies_model(3)};
+        f32 x = 0, y = 0, z = 0;
+        sscanf(TESTENV("BRW_RACK"), "%f,%f,%f", &x, &y, &z);
+        for (int k = 0; k < (int)(sizeof r / sizeof *r); k++) {
+            Mat4 t = m4_translate(v3(x + (f32)(k % 7) * 5.6f, y - (f32)(k / 7) * 4.6f, z)), o = m4_rot_y(k % 7 == 1 && k < 7 ? 0.3f : 0.5f), xf = m4_mul(&t, &o);
+            if (r[k]) r_draw_model(r[k], &xf);
+        }
+    }
     draw_fx(c);
     extern const World *g_combat_world;
     extern Vec3 g_atmos_eye; /* (atmos.c: this frame's eye - things on the Ice Planet are hidden from below it) */

@@ -1,5 +1,6 @@
 /* MC PIRAT, the burger bar - see burger.h */
 #include "burger.h"
+#include "../asset/shapes.h"
 #include "combat.h"
 #include "dragon.h"
 #include "speech.h"
@@ -41,25 +42,10 @@ void burger_init(Arena *a) {
     if (g_bun) return;
     MeshBuilder mb;
     if (!mb_begin(&mb, a, 1.0f)) return;
-    const f32 r = 0.42f;
-    mb_box(&mb, v3(-r, 0, -r), v3(r, r * 0.3f, r), 0xD9913A);
-    mb_box(&mb, v3(-r * 1.05f, r * 0.3f, -r * 1.05f), v3(r * 1.05f, r * 0.55f, r * 1.05f), 0x5a3418);
-    mb_box(&mb, v3(-r * 1.1f, r * 0.55f, -r * 1.1f), v3(r * 1.1f, r * 0.65f, r * 1.1f), 0xF2CD37);
-    mb_box(&mb, v3(-r * 1.15f, r * 0.65f, -r * 1.15f), v3(r * 1.15f, r * 0.75f, r * 1.15f), 0x4b9f4a);
-    mb_box(&mb, v3(-r, r * 0.75f, -r), v3(r, r * 1.15f, r), 0xD9913A);
-    mb_box(&mb, v3(-r * 0.75f, r * 1.15f, -r * 0.75f), v3(r * 0.75f, r * 1.35f, r * 0.75f), 0xD9913A);
+    sh_burger(&mb, v3(0, 0, 0), 0.42f);
     g_bun = mb_finish(&mb, "burger");
     if (!mb_begin(&mb, a, 2.0f)) return; /* an ice cream: a cone (four sides), three scoops */
-    for (int k = 0; k < 6; k++) {
-        f32 a0 = 1.0471976f * k, a1 = a0 + 1.0471976f, uv[6] = {0};
-        Vec3 t[3] = {v3(cosf(a0) * 0.36f, 0.45f, sinf(a0) * 0.36f), v3(cosf(a1) * 0.36f, 0.45f, sinf(a1) * 0.36f), v3(0, -0.55f, 0)};
-        u32 c = (k & 1) ? 0xD9A050 : 0xC08838, cc[3] = {c, c, 0x9a6828};
-        mb_tri(&mb, t, uv, cc);
-    }
-    mb_box(&mb, v3(-0.42f, 0.4f, -0.42f), v3(0.42f, 0.85f, 0.42f), 0xFF8AC0);
-    mb_box(&mb, v3(-0.36f, 0.85f, -0.36f), v3(0.36f, 1.2f, 0.36f), 0xFFF4D8);
-    mb_box(&mb, v3(-0.28f, 1.2f, -0.28f), v3(0.28f, 1.5f, 0.28f), 0x6a3c20);
-    mb_box(&mb, v3(-0.1f, 1.5f, -0.1f), v3(0.1f, 1.7f, 0.1f), 0xC91A09);
+    sh_ice_cream(&mb, v3(0, -0.55f, 0), 1.0f);
     g_ice = mb_finish(&mb, "ice cream");
 }
 

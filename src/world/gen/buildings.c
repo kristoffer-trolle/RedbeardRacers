@@ -447,24 +447,50 @@ static void islander_camp(MeshBuilder *mb) {
     mb_texture(mb, 0);
     mb_quad(mb, v3(-3, by, -2.1f), v3(-3, by + 7, -2.1f), v3(3, by + 7, -2.1f), v3(3, by, -2.1f), 0x100804, 1.0f); /* doorway */
     /* the stone face on top: head block, brow, eyes, nose, grinning mouth, horns */
-    solid(mb, v3(0, 0, 0), art_tex(ART_W_STONE), v3(-8, by + 10, -1), v3(8, by + 24, 9), stone, 7.0f); /* (19-12 (3): stone, not flat grey) */
-    mb_texture(mb, 0);
-    mb_box(mb, v3(-8.5f, by + 19, -1.8f), v3(8.5f, by + 20.5f, 0), 0x6a6a64);
-    mb_box(mb, v3(-6, by + 16, -1.6f), v3(-2.5f, by + 18.5f, -1), 0x101010);
-    mb_box(mb, v3(2.5f, by + 16, -1.6f), v3(6, by + 18.5f, -1), 0x101010);
-    mb_box(mb, v3(-1.2f, by + 13.5f, -2.2f), v3(1.2f, by + 17, -1), 0x7a7a74);
-    mb_box(mb, v3(-5, by + 11.2f, -1.6f), v3(5, by + 12.8f, -1), 0xe8e0d0);
+    cbox(v3(-8, by + 10, -1), v3(8, by + 24, 9));
+    { /* a carved head: its corners cut off, narrower at the chin and the crown */
+        static const f32 fx[8] = {-5.2f, 5.2f, 8, 8, 5.2f, -5.2f, -8, -8}, fz[8] = {-1, -1, 1.8f, 6.2f, 9, 9, 6.2f, 1.8f};
+        static const f32 y[5] = {10, 12.5f, 20, 23, 24.4f}, k[5] = {0.9f, 1.0f, 1.0f, 0.88f, 0.62f}, sh[8] = {0.95f, 0.88f, 0.8f, 0.74f, 0.7f, 0.68f, 0.7f, 0.86f};
+        mb_texture(mb, art_tex(ART_W_STONE));
+        for (int r = 0; r < 4; r++)
+            for (int q = 0; q < 8; q++) {
+                int n = (q + 1) & 7;
+                f32 l = sqrtf((fx[n] - fx[q]) * (fx[n] - fx[q]) + (fz[n] - fz[q]) * (fz[n] - fz[q])) / 7.0f;
+                Vec3 a = v3(fx[q] * k[r], by + y[r], 4 + (fz[q] - 4) * k[r]), b = v3(fx[n] * k[r], by + y[r], 4 + (fz[n] - 4) * k[r]);
+                Vec3 c = v3(fx[q] * k[r + 1], by + y[r + 1], 4 + (fz[q] - 4) * k[r + 1]), d = v3(fx[n] * k[r + 1], by + y[r + 1], 4 + (fz[n] - 4) * k[r + 1]);
+                mb_quad_uv(mb, a, c, d, b, 0, -y[r] / 7.0f, l, -y[r + 1] / 7.0f, stone, sh[q] + (r == 3 ? 0.12f : 0));
+            }
+        mb_texture(mb, 0);
+        for (int q = 1; q < 7; q++) mb_quad(mb, v3(fx[0] * 0.62f, by + 24.4f, 4 + (fz[0] - 4) * 0.62f), v3(fx[q + 1] * 0.62f, by + 24.4f, 4 + (fz[q + 1] - 4) * 0.62f), v3(fx[q] * 0.62f, by + 24.4f, 4 + (fz[q] - 4) * 0.62f), v3(fx[0] * 0.62f, by + 24.4f, 4 + (fz[0] - 4) * 0.62f), stone, 1.0f);
+    }
+    for (int sd = -1; sd <= 1; sd += 2) { /* a heavy brow, round eyes deep under it, ear stones */
+        rod(mb, v3(sd * 0.4f, by + 18.9f, -1.5f), v3(sd * 6.2f, by + 20.3f, -0.7f), 0.9f, 0.7f, 7, 0x74746C);
+        rod(mb, v3(sd * 3.4f, by + 17.2f, -0.9f), v3(sd * 3.4f, by + 17.2f, -1.25f), 1.5f, 1.35f, 10, 0x5E5E58);
+        rod(mb, v3(sd * 3.4f, by + 17.2f, -1.25f), v3(sd * 3.4f, by + 17.2f, -1.3f), 1.1f, 1.1f, 10, 0x101010);
+        rod(mb, v3(sd * 3.4f, by + 17.2f, -1.3f), v3(sd * 3.4f, by + 17.2f, -1.36f), 0.4f, 0.4f, 7, 0xD9A52B);
+        rod(mb, v3(sd * 7.6f, by + 16.5f, 4), v3(sd * 9.2f, by + 16.5f, 4), 1.9f, 1.5f, 8, 0x74746C);
+    }
+    rod(mb, v3(0, by + 18.6f, -1.1f), v3(0, by + 14.6f, -2.0f), 0.7f, 1.3f, 7, 0x7E7E76); /* the nose */
+    mb_quad(mb, v3(4.6f, by + 11.2f, -1.25f), v3(4.6f, by + 13.2f, -1.25f), v3(-4.6f, by + 13.2f, -1.25f), v3(-4.6f, by + 11.2f, -1.25f), 0x1A1210, 1.0f);
+    mb_quad(mb, v3(-4.6f, by + 11.2f, -1.25f), v3(-4.6f, by + 13.2f, -1.25f), v3(4.6f, by + 13.2f, -1.25f), v3(4.6f, by + 11.2f, -1.25f), 0x1A1210, 1.0f);
+    for (int k = 0; k < 7; k++) /* teeth, from above and below by turns */
+        rod(mb, v3(-3.9f + 1.3f * k, by + (k & 1 ? 11.1f : 13.3f), -1.35f), v3(-3.9f + 1.3f * k, by + (k & 1 ? 12.7f : 11.7f), -1.4f), 0.55f, 0.12f, 5, 0xE8E6DC);
     for (int sd = -1; sd <= 1; sd += 2) /* horns */
         rod(mb, v3(sd * 7.6f, by + 20.6f, 4), v3(sd * 11.0f, by + 22.6f, 4), 1.5f, 1.1f, 8, 0xE8E6DC), rod(mb, v3(sd * 10.8f, by + 22.3f, 4), v3(sd * 13.4f, by + 27.0f, 4), 1.1f, 0.05f, 8, 0xE8E6DC);
     for (int k = 0; k < 5; k++) /* white feathers on the crown */
-        mb_box(mb, v3(-4 + k * 2.0f - 0.3f, by + 24, 3), v3(-4 + k * 2.0f + 0.3f, by + 28 + (k & 1) * 1.5f, 4), 0xE8E6DC);
-    /* palm leaves over the hut */
-    for (int k = 0; k < 6; k++) {
-        f32 a = k * 1.047f, ca = cosf(a), sa = sinf(a);
-        Vec3 c0 = v3(ca * 4, by + 10.5f, 4 + sa * 4), tip = v3(ca * 16, by + 7.5f, 4 + sa * 16);
-        Vec3 sd = v3(-sa * 3.5f, 0, ca * 3.5f);
-        mb_quad(mb, v3_add(c0, sd), v3_add(tip, v3_scale(sd, 0.3f)), v3_sub(tip, v3_scale(sd, 0.3f)), v3_sub(c0, sd), 0x2C6238, 1.0f);
+    { /* (fanned out, pointed) */
+        f32 t = (f32)(k - 2) * 0.32f, l = 5.6f - 0.5f * fabsf((f32)k - 2.0f), sn = sinf(t), c = cosf(t), w = 0.75f, x0 = (f32)(k - 2) * 1.5f;
+        const f32 f[4][2] = {{x0, by + 23.8f}, {x0 + sn * l * 0.6f + c * w, by + 24 + c * l * 0.6f - sn * w}, {x0 + sn * l, by + 24 + c * l}, {x0 + sn * l * 0.6f - c * w, by + 24 + c * l * 0.6f + sn * w}};
+        sh_prof(mb, f, 4, 3.3f, 3.6f, k & 1 ? 0xA8261C : 0xE8E6DC, 0);
     }
+    /* palm leaves over the hut: two layers of big leaves hanging out over the walls */
+    mb_texture(mb, art_tex(ART_BUSH));
+    for (int k = 0; k < 18; k++) {
+        f32 a = (f32)k * 0.698f + (k >= 9 ? 0.35f : 0), ca = cosf(a), sa = sinf(a), l = k >= 9 ? 8.5f : 11.5f;
+        Vec3 c0 = v3(ca * 6.0f, by + (k >= 9 ? 12.4f : 11.4f), 4 + sa * 4.0f);
+        leaf_card(mb, c0, v3(-sa * 4.6f, 0, ca * 4.6f), v3(ca * l, -3.6f, sa * l * 0.85f), rgb_k(0x4C6E34, k >= 9 ? 0.8f : 0.6f), rgb_k(0x5E7E3A, k >= 9 ? 1.15f : 1.0f));
+    }
+    mb_texture(mb, 0);
     /* shields beside the door, drums, camp fire */
     for (int sd = -1; sd <= 1; sd += 2) {
         art_decal(mb, ART_SHIELD, v3(sd * 6, by + 5.0f, -2.2f), v3(-1, 0, 0), 3.4f, 5.6f); /* (19-12 (3): painted shields, tools/art/tribal_shield.png) */
@@ -1901,14 +1927,16 @@ static void clock_face(MeshBuilder *mb, f32 cx, f32 cy, f32 z, f32 r, int f, f32
 }
 /* an hourglass standing on y0: gold ends, glass bulbs (pale), sand in the lower one */
 static void hourglass(MeshBuilder *mb, f32 x, f32 y0, f32 z, f32 s) {
-    mb_box(mb, v3(x - 0.7f * s, y0, z - 0.7f * s), v3(x + 0.7f * s, y0 + 0.25f * s, z + 0.7f * s), 0xd8a830);
-    mb_box(mb, v3(x - 0.7f * s, y0 + 2.75f * s, z - 0.7f * s), v3(x + 0.7f * s, y0 + 3.0f * s, z + 0.7f * s), 0xd8a830);
-    mb_box(mb, v3(x - 0.5f * s, y0 + 0.25f * s, z - 0.5f * s), v3(x + 0.5f * s, y0 + 1.25f * s, z + 0.5f * s), 0xe0b860); /* sand below */
-    mb_box(mb, v3(x - 0.18f * s, y0 + 1.25f * s, z - 0.18f * s), v3(x + 0.18f * s, y0 + 1.75f * s, z + 0.18f * s), 0xc8e0f0);
-    mb_box(mb, v3(x - 0.5f * s, y0 + 1.75f * s, z - 0.5f * s), v3(x + 0.5f * s, y0 + 2.75f * s, z + 0.5f * s), 0xc8e0f0);
-    mb_box(mb, v3(x - 0.3f * s, y0 + 1.75f * s, z - 0.3f * s), v3(x + 0.3f * s, y0 + 2.05f * s, z + 0.3f * s), 0xe0b860); /* the last sand above */
-    for (int k = 0; k < 4; k++) /* gold posts at the corners */
-        mb_box(mb, v3(x + ((k & 1) ? 0.55f : -0.7f) * s, y0, z + ((k & 2) ? 0.55f : -0.7f) * s), v3(x + ((k & 1) ? 0.7f : -0.55f) * s, y0 + 3.0f * s, z + ((k & 2) ? 0.7f : -0.55f) * s), 0xd8a830);
+    for (int k = 0; k < 2; k++) turned_at(mb, v3(x, y0 + 2.75f * s * k, z), 8, 0.72f * s, 0.72f * s, 0.25f * s, 0x744C28, 1);
+    turned_at(mb, v3(x, y0 + 0.25f * s, z), 8, 0.5f * s, 0.46f * s, 0.5f * s, 0xD8B468, 0); /* sand below, in a heap */
+    turned_at(mb, v3(x, y0 + 0.75f * s, z), 8, 0.46f * s, 0.1f * s, 0.55f * s, 0xE4C480, 0);
+    turned_at(mb, v3(x, y0 + 1.3f * s, z), 6, 0.1f * s, 0.12f * s, 0.35f * s, 0xBCD4DC, 0);
+    turned_at(mb, v3(x, y0 + 1.65f * s, z), 8, 0.12f * s, 0.42f * s, 0.45f * s, 0xD8B468, 0); /* the last sand above */
+    turned_at(mb, v3(x, y0 + 2.1f * s, z), 8, 0.44f * s, 0.5f * s, 0.65f * s, 0xBCD4DC, 0);
+    for (int k = 0; k < 3; k++) { /* brass posts */
+        f32 a = 2.0944f * k + 0.5f;
+        rod(mb, v3(x + cosf(a) * 0.6f * s, y0 + 0.2f * s, z + sinf(a) * 0.6f * s), v3(x + cosf(a) * 0.6f * s, y0 + 2.8f * s, z + sinf(a) * 0.6f * s), 0.07f * s, 0.07f * s, 5, 0xC79A3A);
+    }
 }
 static void clock_shop(MeshBuilder *mb, u32 rgb, int fl) {
     const f32 X = 16, Z = 11, H = 11, T = 0.8f, D = 4.0f;
@@ -2194,17 +2222,8 @@ static void billboard(MeshBuilder *mb) {
     if (g_cxf->m[8] * 0.81f - g_cxf->m[10] * 0.59f < 0) g_w->bill_yaw += 3.14159265f; /* (the board's front - its text - to the street corner) */
     g_w->bill_on = 1;
 }
-static void big_burger(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* a LEGO-ish burger, bottom at y, r = half width */
-    mb_box(mb, v3(x - r, y, z - r), v3(x + r, y + r * 0.3f, z + r), 0xD9913A);                              /* the bottom bun */
-    mb_box(mb, v3(x - r * 1.05f, y + r * 0.3f, z - r * 1.05f), v3(x + r * 1.05f, y + r * 0.55f, z + r * 1.05f), 0x5a3418); /* the patty */
-    mb_box(mb, v3(x - r * 1.1f, y + r * 0.55f, z - r * 1.1f), v3(x + r * 1.1f, y + r * 0.62f, z + r * 1.1f), 0xD9A52B);  /* cheese */
-    mb_box(mb, v3(x - r * 1.15f, y + r * 0.62f, z - r * 1.15f), v3(x + r * 1.15f, y + r * 0.7f, z + r * 1.15f), 0x4b9f4a); /* lettuce */
-    mb_box(mb, v3(x - r * 1.05f, y + r * 0.7f, z - r * 1.05f), v3(x + r * 1.05f, y + r * 0.78f, z + r * 1.05f), 0xA8261C); /* tomato */
-    mb_box(mb, v3(x - r, y + r * 0.78f, z - r), v3(x + r, y + r * 1.15f, z + r), 0xD9913A);                 /* the top bun ... */
-    mb_box(mb, v3(x - r * 0.75f, y + r * 1.15f, z - r * 0.75f), v3(x + r * 0.75f, y + r * 1.35f, z + r * 0.75f), 0xD9913A); /* ... rounded */
-    static const f32 sp[6][2] = {{-0.5f, -0.4f}, {0.1f, -0.55f}, {0.5f, -0.2f}, {-0.3f, 0.3f}, {0.35f, 0.4f}, {-0.6f, 0.05f}};
-    for (int k = 0; k < 6; k++) /* sesame */
-        mb_box(mb, v3(x + sp[k][0] * r - r * 0.06f, y + r * 1.35f, z + sp[k][1] * r - r * 0.04f), v3(x + sp[k][0] * r + r * 0.06f, y + r * 1.4f, z + sp[k][1] * r + r * 0.04f), 0xF4F0E0);
+static void big_burger(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* bottom at y, r = half width */
+    sh_burger(mb, v3(x, y, z), r);
 }
 static void big_taco(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* a folded shell standing on its round side, filled; r = half its length */
     static const u32 fill[5] = {0x4b9f4a, 0xA8261C, 0xD9A52B, 0x6a3c20, 0x4b9f4a};
@@ -2216,15 +2235,20 @@ static void big_taco(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 r) { /* a folded 
     }
 }
 static void taco_cactus(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 h) { /* in a clay pot */
-    const u32 G1 = 0x3a8a3a, G2 = 0x2f7432;
-    mb_box(mb, v3(x - 0.8f, y, z - 0.8f), v3(x + 0.8f, y + 1.3f, z + 0.8f), 0xB8602c);
-    mb_box(mb, v3(x - 0.95f, y + 1.1f, z - 0.95f), v3(x + 0.95f, y + 1.5f, z + 0.95f), 0xC87038);
-    mb_box(mb, v3(x - 0.5f, y + 1.4f, z - 0.5f), v3(x + 0.5f, y + h, z + 0.5f), G1);
-    mb_box(mb, v3(x + 0.5f, y + h * 0.5f, z - 0.3f), v3(x + 1.5f, y + h * 0.5f + 0.6f, z + 0.3f), G2);
-    mb_box(mb, v3(x + 0.95f, y + h * 0.5f + 0.6f, z - 0.3f), v3(x + 1.5f, y + h * 0.85f, z + 0.3f), G2);
-    mb_box(mb, v3(x - 1.4f, y + h * 0.62f, z - 0.3f), v3(x - 0.5f, y + h * 0.62f + 0.6f, z + 0.3f), G2);
-    mb_box(mb, v3(x - 1.4f, y + h * 0.62f + 0.6f, z - 0.3f), v3(x - 0.85f, y + h * 0.95f, z + 0.3f), G2);
-    mb_box(mb, v3(x - 0.25f, y + h, z - 0.25f), v3(x + 0.25f, y + h + 0.3f, z + 0.25f), 0xF478B4);
+    const u32 G1 = 0x3E7E3E, G2 = 0x357036;
+    turned_at(mb, v3(x, y, z), 8, 0.65f, 0.9f, 1.2f, 0xB0623A, 0);
+    turned_at(mb, v3(x, y + 1.15f, z), 8, 1.0f, 1.0f, 0.3f, 0xC07448, 0), turned_at(mb, v3(x, y + 1.3f, z), 8, 0.85f, 0.85f, 0.05f, 0x4A3424, 1);
+    turned_at(mb, v3(x, y + 1.3f, z), 7, 0.48f, 0.55f, h - 1.6f, G1, 0), sh_ball(mb, v3(x, y + h - 0.32f, z), 0.55f, 0.42f, 7, G1);
+    for (int d = -1; d <= 1; d += 2) { /* an arm on each side: out, up, a round end */
+        f32 a = h * (d > 0 ? 0.5f : 0.62f), t = h * (d > 0 ? 0.85f : 0.95f);
+        rod(mb, v3(x + 0.3f * d, y + a, z), v3(x + 1.2f * d, y + a + 0.25f, z), 0.27f, 0.3f, 6, G2);
+        rod(mb, v3(x + 1.15f * d, y + a + 0.1f, z), v3(x + 1.2f * d, y + t, z), 0.31f, 0.28f, 6, G2);
+        sh_ball(mb, v3(x + 1.2f * d, y + t, z), 0.28f, 0.28f, 6, G2);
+    }
+    for (int k = 0; k < 5; k++) { /* a flower on top */
+        f32 a = 1.2566f * k;
+        sh_ball(mb, v3(x + cosf(a) * 0.17f, y + h + 0.12f, z + sinf(a) * 0.17f), 0.13f, 0.08f, 5, 0xD070A0);
+    }
     cbox(v3(x - 0.9f, y, z - 0.9f), v3(x + 0.9f, y + h, z + 0.9f));
 }
 /* the SPICY TACO stand: an open kiosk with a counter to the street, a striped awning, a giant taco on its roof, cactuses. The queue

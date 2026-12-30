@@ -6,6 +6,7 @@
 #include <stdlib.h>
 
 #include "builds.h"
+#include "../asset/shapes.h"
 #include "radiostation.h"
 #include "party.h"
 #include "police.h"
@@ -117,9 +118,7 @@ void builds_init(Arena *a, const char *root) {
     {
         MeshBuilder bm;
         mb_begin(&bm, a, 2.0f);
-        mb_box(&bm, v3(-0.45f, -0.45f, -0.45f), v3(0.45f, 0.45f, 0.45f), 0x1b1b1b);
-        mb_box(&bm, v3(-0.55f, -0.3f, -0.3f), v3(0.55f, 0.3f, 0.3f), 0x1b1b1b);
-        mb_box(&bm, v3(-0.3f, -0.55f, -0.3f), v3(0.3f, 0.55f, 0.3f), 0x1b1b1b);
+        sh_ball(&bm, v3(0, 0, 0), 0.56f, 0.56f, 9, 0x2E3032);
         g_ball = mb_finish(&bm, "cannon ball");
     }
     memset(g_cb, 0, sizeof g_cb);
@@ -211,23 +210,27 @@ void builds_init(Arena *a, const char *root) {
     {
         MeshBuilder rm; /* a long rifle along +x (held in the right hand) */
         mb_begin(&rm, a, 4.0f);
-        mb_box(&rm, v3(-1.0f, -0.25f, -0.1f), v3(0.3f, 0.12f, 0.1f), 0x5a3418);
-        mb_box(&rm, v3(0.0f, 0.02f, -0.07f), v3(3.0f, 0.16f, 0.07f), 0x2a2a2e);
-        mb_box(&rm, v3(0.2f, 0.16f, -0.06f), v3(1.0f, 0.3f, 0.06f), 0x1b1b1b); /* the scope */
+        static const f32 st[5][2] = {{0.6f, -0.08f}, {0.6f, 0.08f}, {-0.3f, 0.1f}, {-1.05f, 0.0f}, {-1.1f, -0.4f}};
+        sh_prof(&rm, st, 5, -0.09f, 0.09f, 0x744C28, 0);
+        sh_rod(&rm, v3(-0.2f, 0.1f, 0), v3(3.0f, 0.1f, 0), 0.09f, 0.055f, 7, 0x3A3C3E, 0);
+        sh_rod(&rm, v3(2.75f, 0.1f, 0), v3(3.05f, 0.1f, 0), 0.09f, 0.09f, 7, 0x2A2C2E, 1);
+        sh_rod(&rm, v3(0.1f, 0.3f, 0), v3(1.0f, 0.3f, 0), 0.075f, 0.075f, 7, 0x2A2C2E, 1); /* the scope */
+        sh_rod(&rm, v3(1.0f, 0.3f, 0), v3(1.2f, 0.3f, 0), 0.075f, 0.12f, 7, 0x2A2C2E, 0);
+        sh_rod(&rm, v3(1.2f, 0.3f, 0), v3(1.205f, 0.3f, 0), 0.09f, 0.09f, 7, 0x6E94A8, 0);
+        for (int k = 0; k < 2; k++) sh_rod(&rm, v3(0.3f + 0.5f * k, 0.1f, 0), v3(0.3f + 0.5f * k, 0.28f, 0), 0.04f, 0.04f, 4, 0x2A2C2E, 0);
         g_rifle = mb_finish(&rm, "sniper rifle");
     }
     {
         MeshBuilder gm; /* 20-12: a big minigun along +x, its grip at the origin (the gantry pirate's) */
         mb_begin(&gm, a, 4.0f);
-        mb_box(&gm, v3(-1.1f, -0.45f, -0.45f), v3(0.7f, 0.45f, 0.45f), 0x2a2a2e); /* the body (its swivel at the origin) */
-        mb_box(&gm, v3(-0.6f, -0.6f, -0.55f), v3(0.3f, 0.3f, -0.45f), 0xc8a018); /* a brass ammo box on its side */
-        mb_box(&gm, v3(-1.1f, -0.12f, -0.7f), v3(-0.95f, 0.12f, 0.7f), 0x1b1b1b); /* the handlebar at the back, both grips */
-        for (int sd = -1; sd <= 1; sd += 2) mb_box(&gm, v3(-1.5f, -0.1f, sd * 0.7f - 0.1f), v3(-0.95f, 0.1f, sd * 0.7f + 0.1f), 0x1b1b1b);
-        for (int k = 0; k < 6; k++) {
-            f32 an = k * 1.047f, y = sinf(an) * 0.28f, z = cosf(an) * 0.28f;
-            mb_box(&gm, v3(0.7f, y - 0.08f, z - 0.08f), v3(3.6f, y + 0.08f, z + 0.08f), 0x55555d);
+        sh_rod(&gm, v3(-1.1f, 0, 0), v3(0.55f, 0, 0), 0.44f, 0.48f, 9, 0x3A3C3E, 1); /* the body (its swivel at the origin) */
+        sh_rod(&gm, v3(0.5f, 0, 0), v3(0.75f, 0, 0), 0.48f, 0.34f, 9, 0x2A2C2E, 0);
+        sh_rod(&gm, v3(-0.15f, -0.1f, -0.42f), v3(-0.15f, -0.1f, -0.75f), 0.4f, 0.4f, 9, 0xC79A3A, 1); /* a brass ammo drum on its side */
+        for (int sd = -1; sd <= 1; sd += 2) { /* a handle on each side at the back */
+            sh_rod(&gm, v3(-1.0f, 0, 0.25f * sd), v3(-1.45f, 0, 0.6f * sd), 0.08f, 0.08f, 5, 0x2A2C2E, 0);
+            sh_rod(&gm, v3(-1.45f, -0.22f, 0.6f * sd), v3(-1.5f, 0.3f, 0.6f * sd), 0.11f, 0.11f, 6, 0x5E3F26, 1);
         }
-        for (int r = 0; r < 2; r++) mb_box(&gm, v3(r ? 3.3f : 1.6f, -0.4f, -0.4f), v3(r ? 3.45f : 1.75f, 0.4f, 0.4f), 0x3a3a40); /* the rings */
+        sh_barrels(&gm, 0.7f, 3.6f, 0, 0.27f, 0.09f, 1.6f, 3.25f);
         g_mgun = mb_finish(&gm, "gantry minigun");
     }
 }

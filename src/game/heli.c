@@ -1,4 +1,5 @@
 #include "heli.h"
+#include "../asset/shapes.h"
 #include "../audio/audio.h"
 #include "../asset/meshbuild.h"
 #include "../render/render.h"
@@ -14,27 +15,39 @@ void heli_init(HeliModels *h, Arena *a) {
     MeshBuilder mb;
     h->frame = h->blades = h->tail = NULL;
     if (mb_begin(&mb, a, 14.0f)) { /* model x = forward, y = up, z = side (as the cars) */
-        mb_box(&mb, v3(-0.3f, 3.2f, -0.3f), v3(0.3f, ROTOR_Y, 0.3f), 0x6a6a6a);               /* mast */
-        mb_box(&mb, v3(-12.0f, 2.4f, -0.45f), v3(-3.0f, 3.2f, 0.45f), 0xF4F4F4);             /* tail boom */
-        mb_box(&mb, v3(-9.0f, 2.45f, -0.5f), v3(-6.0f, 3.15f, 0.5f), 0xC91A09);              /* red band */
-        mb_box(&mb, v3(-12.6f, 2.0f, -0.25f), v3(-11.2f, 5.6f, 0.25f), 0xC91A09);            /* fin */
-        mb_box(&mb, v3(-4.0f, 2.2f, -0.6f), v3(-2.6f, 3.4f, 0.6f), 0x9a9a9a);                /* boom mount */
+        static const f32 fin[5][2] = {{-11.2f, 2.9f}, {-12.3f, 5.7f}, {-13.2f, 5.7f}, {-12.7f, 2.4f}, {-12.0f, 2.2f}};
+        static const f32 fl[4][2] = {{-10.6f, 0}, {-11.2f, 1.9f}, {-11.9f, 1.9f}, {-11.7f, 0}}; /* (a half of the tail plane) */
+        f32 fr[4][2];
+        for (int k = 0; k < 4; k++) fr[k][0] = fl[3 - k][0], fr[k][1] = -fl[3 - k][1];
+        sh_rod(&mb, v3(0, 3.0f, 0), v3(0, ROTOR_Y, 0), 0.45f, 0.22f, 8, 0x6A6C70, 0);          /* mast */
+        sh_rod(&mb, v3(-2.6f, 2.75f, 0), v3(-4.2f, 2.8f, 0), 0.75f, 0.58f, 9, 0x8C8E8C, 1);     /* boom mount */
+        sh_rod(&mb, v3(-4.0f, 2.8f, 0), v3(-12.2f, 2.95f, 0), 0.55f, 0.24f, 8, 0xE8E6DC, 0);    /* tail boom */
+        sh_rod(&mb, v3(-6.4f, 2.84f, 0), v3(-8.4f, 2.88f, 0), 0.49f, 0.42f, 8, 0xA8261C, 0);    /* red band */
+        sh_prof(&mb, fin, 5, -0.14f, 0.14f, 0xA8261C, 0);                                       /* fin */
+        sh_prof(&mb, fl, 4, 2.85f, 3.0f, 0xA8261C, 1), sh_prof(&mb, fr, 4, 2.85f, 3.0f, 0xA8261C, 1);
         h->frame = mb_finish(&mb, "heli frame");
     }
     if (mb_begin(&mb, a, 12.0f)) {
-        mb_box(&mb, v3(-0.8f, -0.2f, -0.8f), v3(0.8f, 0.45f, 0.8f), 0xC91A09);               /* hub */
-        mb_box(&mb, v3(-10.0f, 0.0f, -0.5f), v3(10.0f, 0.2f, 0.5f), 0x1b1b1b);               /* blades */
-        mb_box(&mb, v3(-0.5f, 0.0f, -10.0f), v3(0.5f, 0.2f, 10.0f), 0x1b1b1b);
-        for (int k = 0; k < 4; k++) { /* yellow tips */
-            f32 sx = k == 0 ? 1 : k == 1 ? -1 : 0, sz = k == 2 ? 1 : k == 3 ? -1 : 0;
-            mb_box(&mb, v3(sx * 8.8f - (sz ? 0.55f : 0.0f) - (sx < 0 ? 1.2f : 0), 0.02f, sz * 8.8f - (sx ? 0.55f : 0.0f) - (sz < 0 ? 1.2f : 0)),
-                   v3(sx * 8.8f + (sz ? 0.55f : 0.0f) + (sx > 0 ? 1.2f : 0), 0.22f, sz * 8.8f + (sx ? 0.55f : 0.0f) + (sz > 0 ? 1.2f : 0)), 0xF2CD37);
+        sh_turn(&mb, v3(0, -0.25f, 0), 9, 0.75f, 0.85f, 0.45f, 0x8C8E8C, 0), sh_turn(&mb, v3(0, 0.2f, 0), 9, 0.85f, 0.3f, 0.35f, 0xA8261C, 1); /* hub */
+        for (int k = 0; k < 4; k++) { /* four blades, narrow at the root, yellow tips */
+            f32 c = k == 0 ? 1 : k == 2 ? -1 : 0, s = k == 1 ? 1 : k == 3 ? -1 : 0;
+            static const f32 x[4] = {0.6f, 2.2f, 8.8f, 10.0f}, w[4] = {0.18f, 0.55f, 0.55f, 0.4f};
+            for (int j = 0; j < 3; j++) {
+                Vec3 p[4] = {v3(c * x[j] - s * w[j], 0.12f, s * x[j] + c * w[j]), v3(c * x[j + 1] - s * w[j + 1], 0.12f, s * x[j + 1] + c * w[j + 1]),
+                             v3(c * x[j + 1] + s * w[j + 1], 0.04f, s * x[j + 1] - c * w[j + 1]), v3(c * x[j] + s * w[j], 0.04f, s * x[j] - c * w[j])};
+                u32 cc = j == 2 ? 0xD9A52B : 0x2E3032;
+                mb_quad(&mb, p[0], p[1], p[2], p[3], cc, 1.0f), mb_quad(&mb, p[3], p[2], p[1], p[0], cc, 0.7f);
+            }
         }
         h->blades = mb_finish(&mb, "heli rotor");
     }
     if (mb_begin(&mb, a, 3.0f)) { /* tail rotor: in the x-y plane, turns about z */
-        mb_box(&mb, v3(-2.0f, -0.25f, -0.1f), v3(2.0f, 0.25f, 0.1f), 0x1b1b1b);
-        mb_box(&mb, v3(-0.25f, -2.0f, -0.1f), v3(0.25f, 2.0f, 0.1f), 0x1b1b1b);
+        for (int k = 0; k < 2; k++) { /* two bars across each other */
+            f32 q[4][2] = {{-0.2f, -2.0f}, {0.2f, -2.0f}, {0.2f, 2.0f}, {-0.2f, 2.0f}}, t[4][2];
+            for (int j = 0; j < 4; j++) t[j][0] = k ? q[j][0] : -q[j][1], t[j][1] = k ? q[j][1] : q[j][0];
+            sh_prof(&mb, t, 4, -0.05f, 0.05f, 0x2E3032, 0);
+        }
+        sh_rod(&mb, v3(0, 0, -0.16f), v3(0, 0, 0.16f), 0.3f, 0.3f, 7, 0x8C8E8C, 1);
         h->tail = mb_finish(&mb, "heli tail rotor");
     }
 }
