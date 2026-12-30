@@ -41,7 +41,7 @@ enum { M_OFF, M_LOOK, M_FETCH, M_BOARD, M_RIDE };
 static struct {
     int st, who, last, trips, gold, was_in;
     f32 t, limit, clock, ask, in_t, look_t;
-    int was_in;
+    int song_on; /* in a taxi, so its song was started */
     Vec3 at, zone;         /* where the passenger waits / is going; the place on the road to stop */
     int walker; f32 walk_t; Vec3 walk_to; /* the one who just got out, on his way to the shop's door */
     int route_n;
@@ -320,9 +320,9 @@ void taximode_input(Play *p, Input *in) {
 void taximode_update(Play *p, f32 dt) {
     Peds *ps = p->peds;
     int on = in_taxi(p);
-    if (on && !M.was_in) radio_song("taxi_0", SONG_LOOP); /* every taxi plays its song, missions or not (the radio button: the radio instead) */
-    else if (!on && M.was_in) radio_song(NULL, 0);
-    M.was_in = on;
+    if (on && !M.song_on) radio_song("taxi_0", SONG_LOOP); /* every taxi plays its song, missions or not (the radio button: the radio instead) */
+    else if (!on && M.song_on) radio_song(NULL, 0);
+    M.song_on = on;
     M.in_t = on ? M.in_t + dt : 0;
     if (M.ask > 0) M.ask -= dt;
     if (M.walker >= 0) { /* to the shop's door, then he goes his own way */
