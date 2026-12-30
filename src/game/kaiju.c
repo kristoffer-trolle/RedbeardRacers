@@ -72,15 +72,33 @@ static void plate(MeshBuilder *mb, Vec3 o, f32 x, f32 y, f32 z, f32 s, f32 lean)
     }
     sh_prof(mb, (const f32(*)[2])q, 4, o.z + z - s * 0.13f, o.z + z + s * 0.13f, RED, 0);
 }
+/* one unbroken tube through m points (x, y, radius) in the plane z = 0: neighbours share their ring, so no seams open where it bends */
+static void tube(MeshBuilder *mb, Vec3 o, const f32 (*c)[3], int m, int n, u32 rgb, u32 rgb2) {
+    for (int i = 0; i + 1 < m; i++)
+        for (int k = 0; k < n; k++) {
+            Vec3 q[4];
+            f32 a[2] = {6.2831853f * (f32)k / (f32)n, 6.2831853f * (f32)(k + 1) / (f32)n};
+            for (int e = 0; e < 4; e++) {
+                int j = i + (e == 1 || e == 2), lo = MAX(j - 1, 0), hi = MIN(j + 1, m - 1);
+                f32 g = a[e >> 1];
+                Vec3 t = v3_norm(v3(c[hi][0] - c[lo][0], c[hi][1] - c[lo][1], 0)); /* (across: t turned a quarter) */
+                q[e] = at3(o, c[j][0] + t.y * cosf(g) * c[j][2], c[j][1] - t.x * cosf(g) * c[j][2], -sinf(g) * c[j][2]);
+            }
+            mb_quad(mb, q[0], q[1], q[2], q[3], i & 1 ? rgb2 : rgb, 0.8f + 0.06f * cosf((a[0] + a[1]) * 0.5f));
+        }
+}
 static void body(MeshBuilder *mb, Vec3 o, int d) {
     int n = d ? SIDES(d) + 1 : 5;
     static const f32 c[6][3] = {{-2.0f, -3.5f, 5.4f}, {-0.6f, 1.0f, 7.4f}, {1.2f, 6.5f, 7.2f}, {3.0f, 12.5f, 6.0f}, {5.2f, 17.0f, 4.3f}, {7.6f, 21.5f, 3.4f}};
-    for (int i = 0; i < 5; i++) {
+    f32 back[6][3], belly[6][3];
+    int m = 0;
+    for (int i = 0; i < 6; i++) {
         if (!d && i == 1) continue;
-        const f32 *a = c[!d && i == 2 ? 1 : i], *b = c[i + 1];
-        sh_rod(mb, at3(o, a[0], a[1], 0), at3(o, b[0], b[1], 0), a[2], b[2], n, i & 1 && d > 1 ? 0x376339 : GREEN, i == 0);
-        if (d) sh_rod(mb, at3(o, a[0] + a[2] * 0.42f, a[1] - 0.3f, 0), at3(o, b[0] + b[2] * 0.42f, b[1] - 0.3f, 0), a[2] * 0.72f, b[2] * 0.72f, n, SAND, 0); /* the belly */
+        memcpy(back[m], c[i], sizeof back[m]);
+        belly[m][0] = c[i][0] + c[i][2] * 0.42f, belly[m][1] = c[i][1] - 0.3f, belly[m][2] = c[i][2] * 0.72f, m++;
     }
+    tube(mb, o, (const f32(*)[3])back, m, n, GREEN, d > 1 ? 0x376339 : GREEN);
+    if (d) tube(mb, o, (const f32(*)[3])belly, m, n, SAND, SAND);
     if (d > 1) for (int i = 1; i < 5; i++) /* its folds */
         for (int k = 0; k < 2; k++) {
             f32 u = k * 0.5f, x = c[i][0] + (c[i + 1][0] - c[i][0]) * u, y = c[i][1] + (c[i + 1][1] - c[i][1]) * u, r = c[i][2] + (c[i + 1][2] - c[i][2]) * u;

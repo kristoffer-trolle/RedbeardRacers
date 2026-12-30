@@ -10,7 +10,7 @@
 #define KAIJU_FIRST 3900.0
 #define KAIJU_EVERY 3600.0
 #define KAIJU_HP 900
-#define KAIJU_GOLD 25
+#define KAIJU_GOLD 50
 
 void kaiju_init(Arena *a, const char *root);
 void kaiju_update(Play *p, f32 dt);
