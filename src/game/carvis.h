@@ -47,7 +47,7 @@ int carvis_count(void); /* (the ripped cars only - traffic picks from these) */
 /* round 70: cars built in the car builder (carbuild.c): vis CARVIS_CUSTOM + slot, prefix "u<slot>", the standard chassis' wheels, seat
  * and lift (carvis_custom_base) and Redbeard as the driver, with the built body. set: (re)made from body (in arena a, which the slot owns), returns the vis; clear: gone. */
 #define CARVIS_CUSTOM 32
-#define CARVIS_NCUSTOM 9
+#define CARVIS_NCUSTOM 10
 const char *carvis_custom_base(void);
 int carvis_custom_set(int slot, Model *body, Arena *a);
 void carvis_custom_clear(int slot);
@@ -61,6 +61,8 @@ void carvis_custom_wheels(int slot, int w);
 #define CARVIS_TANK_SLOT (CARVIS_NCUSTOM - 1)
 #define CARVIS_POLICE_SLOT (CARVIS_NCUSTOM - 2) /* (never a car builder slot: CB_SLOTS <= 6) */
 #define CARVIS_AMBULANCE_SLOT (CARVIS_NCUSTOM - 3) /* 16-12 (CB_SLOTS <= 6) */
+#define CARVIS_TAXI_SLOT (CARVIS_NCUSTOM - 4)
+void carvis_custom_seat(int slot, f32 dx); /* the driver's seat this much further forward */
 Vec3 carvis_seat(const CarVis *cv, const Mat4 *world); /* 16-12: the driver's seat (mount) in the world */
 Mat4 carvis_body_xf(const CarVis *cv, const Mat4 *world); /* where the body is drawn (lifted onto the wheels) */
 CarVis *carvis_get(int i);

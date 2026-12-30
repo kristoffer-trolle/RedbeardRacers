@@ -68,7 +68,7 @@ static int send(Play *p, int q, Vec3 to) {
     if (vis < 0) return 0;
     for (int i = 0; i < t->n; i++) {
         const TrafficCar *c = &t->cars[i];
-        if (!c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->resc || c->goal_on || c->eaten_t > 0) continue;
+        if (!c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->resc || c->taxi || c->goal_on || c->eaten_t > 0) continue;
         if (c->road == p->w->ip_lroad || c->model == t->cr_model) continue;
         f32 d = v3_dist_xz(c->pos, p->me);
         if (d > bd) bd = d, best = i;

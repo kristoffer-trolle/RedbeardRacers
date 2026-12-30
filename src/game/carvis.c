@@ -643,6 +643,9 @@ void carvis_draw_ex(const CarVis *cv, const Model *body, const CarVis *drv, cons
     }
 }
 
+void carvis_custom_seat(int slot, f32 dx) {
+    if (slot >= 0 && slot < CARVIS_NCUSTOM && g_cust_on[slot]) g_cust[slot].mount.x += dx;
+}
 Vec3 carvis_seat(const CarVis *cv, const Mat4 *world) {
     Mat4 lift = m4_translate(v3(0, cv->lift + CAR_DRAW_LIFT, 0)), m = m4_mul(world, &lift);
     return m4_point(&m, cv->mount);

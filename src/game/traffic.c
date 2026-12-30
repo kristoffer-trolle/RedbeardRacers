@@ -161,7 +161,7 @@ int traffic_goto(Traffic *t, const World *w, int i, Vec3 goal) {
     }
     if (bg < 0) { if (TESTENV("BRW_LOGAMB")) LOG("traffic %d: no road within 65 of %.0f %.1f %.0f", i, goal.x, goal.y, goal.z); return 0; }
     TrafficCar *c = &t->cars[i];
-    int sl = c->resc ? c->resc + 5 : c->tank > 1 ? c->tank + 2 : c->tank ? 2 : c->gov == 2 ? 3 : c->gov ? 1 : 0;
+    int sl = c->taxi ? TAXI_GOAL(c->taxi) : c->resc ? c->resc + 5 : c->tank > 1 ? c->tank + 2 : c->tank ? 2 : c->gov == 2 ? 3 : c->gov ? 1 : 0;
     for (int k = 0; k < w->nlroad; k++)
         if (bg >= w->lroad[k].first && bg < w->lroad[k].first + w->lroad[k].n) t->groad[sl] = k, t->gs[sl] = (f32)(bg - w->lroad[k].first);
     t->goal[sl] = w->lane[bg];
@@ -988,7 +988,7 @@ void traffic_recycle(Traffic *t, const World *w, Vec3 player, Vec3 cam_fwd) {
             crowd += od < 120.0f * 120.0f;
         }
         if (close || crowd >= 5) continue;
-        if (t->allow_cr && t->cr_model >= 0 && n.model != t->cr_model && !n.amb && !n.gov && (rnd() % 3) == 0) { /* a pirate in Redbeard's racer */
+        if (t->allow_cr && t->cr_model >= 0 && n.model != t->cr_model && !n.amb && !n.gov && !n.taxi && (rnd() % 3) == 0) { /* a pirate in Redbeard's racer */
             int taken = 0;
             for (int j = 0; j < t->n; j++) taken |= t->cars[j].active && t->cars[j].model == t->cr_model;
             if (!taken) n.model = t->cr_model;
@@ -1029,6 +1029,8 @@ void traffic_draw(const Traffic *t, const Mat4 *vp, Vec3 eye, f32 max_dist) {
             carvis_draw_ex(cv, carvis_flash_body(c->model), c->driver || c->eaten_t > 0 ? NULL : cv, NULL, &m);
         else if (c->driver || c->amb || c->eaten_t > 0) /* the driver got out: an empty car (the ambulance: its driver is a figure, ambulance.c) */
             carvis_draw(carvis_get(c->model), &m, 0);
+        else if (c->taxi && carvis_find(TAXI_DRIVER) >= 0)
+            carvis_draw_as(carvis_get(c->model), carvis_get(carvis_find(TAXI_DRIVER)), &m);
         else if (c->model == t->cr_model && t->pirate_drv >= 0) /* Redbeard's racer, a pirate at the wheel */
             carvis_draw_as(carvis_get(c->model), carvis_get(t->pirate_drv), &m);
         else
@@ -1048,6 +1050,7 @@ void traffic_blue_lamps(const Traffic *t, Vec3 eye, f32 now) {
 
 const char *traffic_driver(const Traffic *t, int k) {
     if (k < 0 || k >= t->n) return "";
+    if (t->cars[k].taxi) return TAXI_DRIVER;
     if (t->cars[k].model == t->cr_model && t->pirate_drv >= 0) return carvis_get(t->pirate_drv)->prefix;
     const CarVis *cv = carvis_get(t->cars[k].model);
     if (cv && !strcmp(cv->prefix, "ip")) return "cc"; /* (the ice buggy: Commander Cold drives it) */

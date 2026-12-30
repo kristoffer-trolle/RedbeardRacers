@@ -156,7 +156,7 @@ static int make_car(Play *p, Lord *L) {
     int near = plat_getenv("BRW_GOV_NEAR") != NULL;
     for (int i = 0; i < t->n; i++) {
         TrafficCar *c = &t->cars[i];
-        if (!c->active || !c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->resc || c->goal_on) continue;
+        if (!c->active || !c->on_lane || c->patrol || c->driver || c->shot || c->burn_t > 0 || c->frozen_t > 0 || c->amb || c->gov || c->tank || c->resc || c->taxi || c->goal_on) continue;
         if (c->road == w->ip_lroad || c->model == t->cr_model || (!near && v3_dist_xz(c->pos, p->me) < 170.0f)) continue;
         if (near && !traffic_place_near(t, w, i, p->me, 35.0f, 80.0f, p->cam_fwd)) continue;
         c->civ = (s16)(c->model + 1), c->gov = (u8)(KIND(L) + 1), c->model = L->vis, c->hp = GOV_HP;

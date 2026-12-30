@@ -361,7 +361,7 @@ void actor_animate(Actor *a, f32 dt) {
      * their legs hardly moved); above walking speed: running */
     f32 amt = a->speed < 0.3f ? 0.0f : a->speed < WALK_SPEED ? CLAMP(a->speed / 6.0f, 0.0f, 1.0f) : CLAMP(a->speed / WALK_SPEED, 1.0f, 1.3f);
     if (a->tick_off == 0) a->tick_off = 0.05f + frand() * 0.9f; /* (its own beat) */
-    int plain = g_plain || !a->feet_fixed, busy = amt > 0 || !a->on_ground || a->cheer > 0.01f || a->punch > 0.01f || a->swim > 0.01f || a->hold2 > 0.01f;
+    int plain = g_plain || !a->feet_fixed, busy = amt > 0 || !a->on_ground || a->cheer > 0.01f || a->wave > 0.01f || a->punch > 0.01f || a->swim > 0.01f || a->hold2 > 0.01f;
     f32 fps = amt > 1.05f ? ANIM_FPS_RUN : busy ? ANIM_FPS : ANIM_FPS_IDLE;
     int tick = (int)floorf(a->anim_time * fps + a->tick_off), now_ = a->punch > a->held_punch + 0.4f || fabsf(a->aim - a->held_aim) > 0.6f || (amt > 0 && a->held_amt <= 0);
     if (now_) a->pk_flags = 0; /* (a blow, the pistol up, the first step: not at the next tick - now) */
@@ -375,7 +375,7 @@ void actor_animate(Actor *a, f32 dt) {
         }
         a->held_amt = amt;
         a->held_time = a->anim_time + 1e-3f;
-        a->held_aim = a->aim, a->held_punch = a->punch, a->held_cheer = a->cheer; /* (arms too: in steps) */
+        a->held_aim = a->aim, a->held_punch = a->punch, a->held_cheer = a->cheer, a->held_wave = a->wave; /* (arms too: in steps) */
         if ((a->look_t -= 1.0f / fps) <= 0) { /* standing about: a look round now and then */
             a->look_t = 1.5f + frand() * 3.5f;
             a->look_to = a->speed < 0.5f && frand() < 0.6f ? (frand() - 0.5f) * 1.3f : 0.0f;
@@ -449,6 +449,8 @@ void actor_animate(Actor *a, f32 dt) {
             if (a->b_shoulder[s] >= 0)
                 p[a->b_shoulder[s]].rot = q_mul(q_axis_angle(axis, a->held_cheer * (2.7f + 0.3f * sinf(t * 14.0f + s * 2.0f))),
                                                 q_axis_angle(v3(1, 0, 0), s ? 1.4f : -1.4f));
+    if (a->held_wave > 0.01f && a->b_shoulder[1] >= 0)
+        p[a->b_shoulder[1]].rot = q_mul(q_axis_angle(axis, a->held_wave * (2.6f + 0.45f * sinf(t * 11.0f))), q_axis_angle(v3(1, 0, 0), 1.4f));
     if (a->swim > 0.01f) /* crawl: the arms go round one after the other, the legs flutter */
         for (int s = 0; s < 2; s++) {
             f32 sp = t * 4.5f + s * 3.14159265f;
@@ -932,7 +934,7 @@ static int whiten_verts(Model *m, Arena *ar) {
 
 /* rr1's torso: the sides, the back and the top all sample one texel of the chest texture (1.2,15.2 of 32) - here they get the
  * chest's own rows by their height (column u), so a print's horizontal line goes on all the way round */
-int actor_print_all(Actor *a, Arena *ar) {
+int actor_print_all(Actor *a, Arena *ar, int parts) {
     static BonePose pose[MAX_BONES];
     static Mat4 bw[MAX_BONES];
     actor_retexture_tex(a, ar, "\x01", 1); /* (our own copy of a->model) */
@@ -949,8 +951,8 @@ int actor_print_all(Actor *a, Arena *ar) {
     int n = 0;
     for (u16 p = 0; p < h->nparts; p++) {
         const char *tex = m->mats[m->parts[p].mat].tex;
-        int chest = strstr(tex, "rr_chst") != NULL;
-        if (!chest && !strstr(tex, "rr_leg")) continue;
+        int chest = strstr(tex, "_chst") != NULL;
+        if (!(chest ? parts & 1 : strstr(tex, "rr_leg") || strstr(tex, "leg_peg") ? parts & 2 : 0)) continue;
         for (u32 t = m->parts[p].first; t < m->parts[p].first + m->parts[p].count; t++) {
             const BrmVert *q = &m->verts[m->idx[t]];
             f32 tu = q->uv[0] * us, tv = q->uv[1] * us;
@@ -1317,6 +1319,7 @@ void actor_draw_tilted(Actor *a, f32 roll, f32 lift) {
             if (a->swim > 0.01f || a->sit) th = -1.15f;
             if (s == 1 && (a->held_aim > 0.01f || a->held_punch > 0.01f)) th = -1.15f + 1.2f * MAX(a->held_aim, a->held_punch);
             if (a->held_cheer > 0.01f) th = -1.15f + a->held_cheer * 2.9f;
+            if (s == 1 && a->held_wave > 0.01f) th = 1.4f + 0.4f * sinf(a->held_time * 11.0f);
             if (!a->on_ground && !a->swim) th = 1.6f;
             Vec3 o = v3(ub[b].m[12], ub[b].m[13], ub[b].m[14]); /* round the shoulder (the bone's origin), about the side axis */
             f32 c = cosf(th), sn = sinf(th);

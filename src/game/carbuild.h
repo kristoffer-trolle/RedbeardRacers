@@ -33,6 +33,7 @@ int carbuild_make(int slot, const CbDesign *d); /* builds the body; returns its 
 const CbDesign *carbuild_design(int slot);
 int carbuild_make_police(void); /* 14-12: the police car (CarVis "po", carvis.h CARVIS_POLICE_SLOT); its vis or -1 */
 int carbuild_make_tank(void); /* the military's tank (CarVis "tk", CARVIS_TANK_SLOT) with its turret; its vis or -1 */
+int carbuild_make_taxi(void); /* the taxis (CarVis "tx", CARVIS_TAXI_SLOT); its vis or -1 */
 int carbuild_make_ambulance(void); /* 16-12: the ambulance (CarVis "am", CARVIS_AMBULANCE_SLOT); its vis or -1 */
 int carbuild_slot_of(int vis); /* -1: not a built car */
 

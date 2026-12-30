@@ -1109,7 +1109,7 @@ static void peds_init_kinds(Peds *ps, Arena *a, const char *root) {
         if (k >= 0) {
             actor_retexture_tex(&ps->kind[k], a, "rr_chst", peds_body_texture(0, BODY_CAMO));
             actor_retexture_tex(&ps->kind[k], a, "rr_leg", peds_legs_camo());
-            if (!actor_print_all(&ps->kind[k], a)) LOG("soldier: no camouflage on the arms");
+            if (!actor_print_all(&ps->kind[k], a, 3)) LOG("soldier: no camouflage on the arms");
             give_head(&ps->kind[k], "ls");
             ps->kind[k].cap = actor_cap_model(a, CAP_CAMO);
             g_kvoice[k] = VG_POL;
@@ -1675,6 +1675,8 @@ static int nearest_walk(const World *w, Vec3 p) {
     }
     return best;
 }
+
+void peds_rejoin_walk(Peds *ps, const World *w, int i) { ps->p[i].wi = nearest_walk(w, ps->p[i].a.pos); }
 
 static void reset_ped(Ped *pd, const Actor *kind) {
     pd->a = *kind; /* copy: shares model + skeleton, own pose */
@@ -3030,7 +3032,7 @@ static u8 g_prev_sel[DES_ROWS], g_prev_ok;
 static const struct { const char *tex, *name; } k_des_hair[] = {
     {"gh_hair", "BROWN HAIR"}, {"gh_hair2", "BLACK HAIR"}, {"gh_hair1", "WHITE HAIR"}, {"mh_hair", "SHORT BLACK HAIR"},
     {"mh_hair1", "SHORT WHITE HAIR"}, {"mh_hair2", "SHORT BROWN HAIR"}, {"il_hair", "ISLANDER HAIR"}, {"ch_hat", "COWBOY HAT"},
-    {"mj_hat", "WIZARD HAT"}, {"mm_hat", "MECHANIC'S CAP"}, {"bk_hat", "BLACK KNIGHT HELMET"}, {"helmet01", "HELMET 1"},
+    {"mj_hat", "WIZARD HAT"}, {"mm_hat", "NOOB'S CAP"}, {"bk_hat", "BLACK KNIGHT HELMET"}, {"helmet01", "HELMET 1"},
     {"helmet02", "HELMET 2"}, {"helmet03", "HELMET 3"}, {"helmetvv", "VOLTAGE HELMET"}, {"helmetrr", "RACING HELMET"}, {"helmet2", "BLACKTRON HELMET"},
     {"#knit", "BLUE BEANIE"}}; /* (#knit, 19-12: Ben Gunn's blue knit cap - des_hair_tex; 24-12: the rest are the driver builder's own
     * parts - actor_part_hat - rr1's helmet in the part's texture only if a part is missing) */
@@ -3038,7 +3040,7 @@ static const struct { const char *tex, *name; } k_des_hair[] = {
 /* round 69: caps (actor_cap_model) - first in the hat lists, red first (the default colour) */
 static const struct { u32 rgb; const char *name; } k_des_cap[] = {
     {0xC81E1E, "RED CAP"}, {0x1E50B8, "BLUE CAP"}, {0x2A8A3A, "GREEN CAP"}, {0xF2CD37, "YELLOW CAP"}, {0x222226, "BLACK CAP"},
-    {0xF0F0EC, "WHITE CAP"}, {CAP_DANNEBROG, "DANISH FLAG CAP"}, {CAP_HEADSET, "HEADSET"}, {CAP_MUTANT, "MUTANT MOHAWK"}};
+    {0xF0F0EC, "WHITE CAP"}, {CAP_DANNEBROG, "DANISH FLAG CAP"}, {CAP_HEADSET, "HEADSET"}, {CAP_MUTANT, "MUTANT MOHAWK"}, {CAP_CAMO, "SOLDIER'S CAP"}};
     /* (19-12: Radio Bricks' headset, the Blacktron mutant's mohawk + breathing mask - head space, as the caps) */ /* (17-12: Skuddi's red cap with the Danish flag) */
 #define NCAP ((int)(sizeof k_des_cap / sizeof *k_des_cap))
 static Model *g_cap[NCAP];
@@ -3054,7 +3056,7 @@ static const struct { const char *pre, *name; } k_des_face[] = {
     {"bk", "BLACK KNIGHT"}, {"rk", "THE KING"}, {"rh", "ROBIN HOOD"}, {"kk", "KING KAHUKA"}, {"tc", "THE CHIEF"}, {"il", "THE ISLANDER"},
     {"pm", "THE PHARAOH"}, {"ww", "THE WITCH"}, {"sb", "SAM SINISTER"}, {"gm", "GYPSY MOTH"}, {"ad", "ALIEN"}, {"ap", "ASTRONAUT"},
     {"nh", "SPACE PILOT"}, {"cc", "ICE MAN"}, {"rr", "ROCKET RACER"}, {"vv", "VERONICA"}, {"sk", "SKELETON"},
-    {"#hd", "BLACKTRON"}, {"#bg", "BEN GUNN"}, {"#by", "BABY"}, {"#mu", "MUTANT"}, {"#go", "GOLD GOBLIN"}, {"#zo", "ZOMBIE"}, {"#dp", "THE SIMPLETON"}}; /* (#: our drawn faces - des_face_tex; 19-12) */
+    {"#hd", "BLACKTRON"}, {"#bg", "BEN GUNN"}, {"#by", "BABY"}, {"#mu", "MUTANT"}, {"#go", "GOLD GOBLIN"}, {"#zo", "ZOMBIE"}, {"#dp", "NOOB"}}; /* (#: our drawn faces - des_face_tex; 19-12) */
 #define NDES_FACE ((int)(sizeof k_des_face / sizeof *k_des_face))
 static const struct { const char *pre, *name; } k_des_chest[] = {
     {"bj", "PIRATE CAPTAIN"}, {"cr", "REDBEARD"}, {"rh", "LEATHER JACKET"}, {"sb", "BLACK AND RED"}, {"al", "RED COAT"}, {"gb", "GOVERNOR"},
@@ -3070,7 +3072,8 @@ static const struct { u32 rgb; int print; const char *name; } k_des_print[] = {
     {0xF478B4, BODY_PLAIN, "PINK SHIRT"}, {0x8CD028, BODY_PLAIN, "LIME SHIRT"}, {0x6E4020, BODY_PLAIN, "BROWN SHIRT"},
     {0x8A8E94, BODY_PLAIN, "GREY SHIRT"}, {0x222226, BODY_FIST, "FIST@shirt"},
     {0xF0F0EC, BODY_RAINBOW, "RAINBOW"}, {0x1E50B8, BODY_IMPERIAL, "IMPERIAL"}, {0xC81E1E, BODY_STAR, "STAR"},
-    {0, BODY_BLACKTRON, "BLACKTRON"}, {0xF4F4F4, BODY_CROSS, "AMBULANCE"}, {0, BODY_BLACKTRON_MUT, "MUTANT"}, {0, BODY_ZOMBIE, "ZOMBIE"}}; /* (19-12; MUTANT: + the
+    {0, BODY_BLACKTRON, "BLACKTRON"}, {0xF4F4F4, BODY_CROSS, "AMBULANCE"}, {0, BODY_BLACKTRON_MUT, "MUTANT"}, {0, BODY_ZOMBIE, "ZOMBIE"}, {0, BODY_CAMO, "SOLDIER"},
+    {0x0055BF, BODY_PLAIN, "NOOB"}}; /* (19-12; MUTANT: + the
     * green arm side and the 2nd arm - actor_mutant_model) */
 #define NDES_PRINT ((int)(sizeof k_des_print / sizeof *k_des_print))
 static const struct { const char *tex, *name; } k_des_legs[] = {
@@ -3081,7 +3084,7 @@ static const struct { const char *tex, *name; } k_des_legs[] = {
     {"leg_dgbl", "GREY AND BLUE"}, {"leg_dgbk", "GREY AND BLACK"}, {"leg_bkbl", "BLACK AND BLUE"},
     {"leg_bkrd", "BLACK AND RED"}, {"leg_peg", "PEG LEG"}, {"ad_leg", "ALIEN"}, {"ap_leg", "ASTRONAUT"}, {"kk_leg", "KING KAHUKA"},
     {"pm_legs", "PHARAOH"}, {"rr_leg", "ROCKET RACER"}, {"tc_leg", "CHIEF"}, {"vv_leg", "VERONICA"}, {NULL, "WHITE, BLACK HIPS"}, {"skel", "SKELETON"},
-    {"#mut", "MUTANT"}}; /* (skel: skeleton_texes; #mut, 19-12: white, black hips, one leg green - actor_mutant_model) */
+    {"#mut", "MUTANT"}, {"#army", "SOLDIER"}}; /* (skel: skeleton_texes; #mut, 19-12: white, black hips, one leg green - actor_mutant_model) */
 #define NDES_LEGS ((int)(sizeof k_des_legs / sizeof *k_des_legs))
 /* the weapons in the menu -> Ped.armed (7.. round 62: the special guns, only Redbeard's own soldiers carry them) */
 static const struct { int armed; const char *name; } k_des_wpn[] = {
@@ -3110,6 +3113,7 @@ static u32 des_knit_tex(void) { /* Ben Gunn's blue knit cap (as his figure's) */
 static u32 des_legs_tex(int l) { /* the trousers that are not a file: a plain colour, or white with black hips */
     static u32 t[NDES_LEGS];
     const char *s = k_des_legs[l].tex;
+    if (s && !strcmp(s, "#army")) return peds_legs_camo();
     if (!s || s[0] != '#' || s[1] == 'm') return peds_legs_white_black();
     if (!t[l]) {
         u32 c = (u32)strtoul(s + 1, NULL, 16);
@@ -3122,6 +3126,12 @@ static u32 des_legs_tex(int l) { /* the trousers that are not a file: a plain co
 static int des_mutant_parts(int body, int legs) { /* which of the mutant's model parts (actor_mutant_model) a design wants */
     int b = body % (NDES_CHEST + NDES_PRINT), l = legs % NDES_LEGS;
     return (b >= NDES_CHEST && k_des_print[b - NDES_CHEST].print == BODY_BLACKTRON_MUT ? 1 : 0) | (k_des_legs[l].tex && !strcmp(k_des_legs[l].tex, "#mut") ? 2 : 0);
+}
+
+static int des_camo_parts(int body, int legs) { /* ... and which are camouflage: all the way round (actor_print_all) */
+    int b = body % (NDES_CHEST + NDES_PRINT);
+    const char *l = k_des_legs[legs % NDES_LEGS].tex;
+    return (b >= NDES_CHEST && k_des_print[b - NDES_CHEST].print == BODY_CAMO ? 1 : 0) | (l && !strcmp(l, "#army") ? 2 : 0);
 }
 
 /* ---- disguises: Redbeard in a gang's own clothes (hat, top and trousers all of its kind - mixed as he likes, the face does not
@@ -3367,6 +3377,8 @@ static int des_build(int s, const u8 *sel) {
             if (!part) k->helmet_over = 1.03f;
         }
     }
+    int cp = s <= CUSTOM_SLOTS ? des_camo_parts(sel[DES_BODY], sel[DES_LEGS]) : 0; /* (DRESS_MEM has no room for it) */
+    if (cp) actor_print_all(k, ar, cp);
     int mp = des_mutant_parts(sel[DES_BODY], sel[DES_LEGS]);
     if (mp) { Model *mm = actor_mutant_model(k, ar, 1, 0x9CD83A, 0x202020, mp); if (mm) k->model = mm; } /* 19-12: the mutant's arms / leg */
     k->head_s = sel[DES_MOD] % MOD_COUNT == MOD_SMALLHEAD ? 0.6f : 0.0f; /* round 66 */
@@ -3481,6 +3493,8 @@ static void out_build(int s, const u8 *sel) {
         else { snprintf(p, sizeof p, "menudata/partdb/%s.brt", t); tx = texcache_get(p); }
         if (!k->cap) k->cap = actor_helmet_model(ar, &g_rr1base, tx);
     }
+    int cp = des_camo_parts(sel[OUT_BODY], sel[OUT_LEGS]);
+    if (cp) actor_print_all(k, ar, cp);
     int mp = des_mutant_parts(sel[OUT_BODY], sel[OUT_LEGS]);
     if (mp) { Model *mm = actor_mutant_model(k, ar, 0, 0x9CD83A, 0x202020, mp); if (mm) k->model = mm; } /* 19-12: the mutant's arms / leg
         * (his left side: the right leg is his peg leg - green on it was nearly black) */
@@ -5383,7 +5397,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
         if (pd->hit_by_t > 0) pd->hit_by_t -= dt;
         if (pd->help_t > 0) pd->help_t -= dt;
         int behind = 0; /* far away behind the camera: nobody sees it go - its slot is reused in front of him */
-        if (pd->active && i < MAX_STREET && !pd->merc && !pd->demo && !pd->squad && !pd->has_goal && pd->state == PED_WALK) {
+        if (pd->active && i < MAX_STREET && !pd->merc && !pd->demo && !pd->squad && !pd->has_goal && !pd->seated && pd->state == PED_WALK) {
             Vec3 d = v3_sub(pd->a.pos, hero);
             f32 dd = d.x * d.x + d.z * d.z;
             behind = dd > 170.0f * 170.0f && (d.x * g_peds_view.x + d.z * g_peds_view.z) < -0.3f * sqrtf(dd);

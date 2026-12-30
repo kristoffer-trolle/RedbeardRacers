@@ -145,7 +145,7 @@ typedef struct {
     Vec3 zgoal; u8 zgoal_on; /* somewhere to go when there is nobody (zombie.c: a car standing still) */
     f32 sick_t, spew_t, imm_t; /* fish.c: a rotten fish (or the sight of what is left of one) in him - this long yet, till the next time, then nothing for a while */
     f32 taco_t, fart_t; /* taco.c: a spicy taco in him - this long yet, the next flame */
-    u8 tq;      /* taco.c, shopping.c: a customer: walks to `goal`, faces goal_yaw */
+    u8 tq;      /* taco.c, shopping.c, taxi.c (TQ_TAXI): a customer: walks to `goal`, faces goal_yaw */
     u8 buy;     /* shopping.c: what he bought (BUY_*) and still feels ... */
     f32 buy_t, buy_k, buy_pace; /* ... this long yet; how much of it shows (0-1); his own pace */
     u8 dress; /* the figure slot of the clothes he bought (peds_dress), 0: his own */
@@ -348,6 +348,8 @@ int peds_shop_shut(const Peds *ps, const World *w, Vec3 p); /* 1: p is in / at a
 void peds_spit_fire(Peds *ps, Vec3 a, Vec3 b, int by); /* everyone (not his pirates, not the sellers) along a flame from a to b catches fire; by: ped index, -1 = Redbeard */
 int peds_marcher(const Peds *ps, int i); /* an activist in a march (not its leader), nothing going on */
 int peds_ordinary(const Peds *ps, int i); /* one of the passers-by, whatever he is doing: also running away, on the ground, marching */
+#define TQ_TAXI 3
+void peds_rejoin_walk(Peds *ps, const World *w, int i); /* on along the pavement nearest to where he is */
 int peds_calm_walker(const Peds *ps, int i); /* an ordinary pedestrian on his way somewhere, nothing going on */
 u32 peds_zombie_face(int blink);
 int peds_spawn_noob(Peds *ps, const World *w, Vec3 hero); /* Ped.noob, on the pavement near Redbeard, coming his way; -1: no room */

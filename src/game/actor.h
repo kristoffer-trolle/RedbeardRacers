@@ -22,7 +22,7 @@ typedef struct {
     int tick;
     int by_phase; /* the next pose's legs follow walk_phase itself (the treadmill, set before every actor_animate) */
     int step; /* walking: which of the four poses of a stride (leg forward, hop, other leg, hop) */
-    f32 tick_off, held_phase, held_amt, held_time, look, look_to, look_t, held_aim, held_punch, held_cheer;
+    f32 tick_off, held_phase, held_amt, held_time, look, look_to, look_t, held_aim, held_punch, held_cheer, held_wave;
     /* round 68: the last pose's key - unchanged = bones[] are still right, the skeleton maths is skipped (most frames) */
     int pk_tick, pk_flags;
     f32 pk_hold2, pk_hip;
@@ -34,6 +34,7 @@ typedef struct {
     int feet_fixed; /* hip height corrected so the soles touch the ground */
     f32 aim;        /* 0..1: right arm raised straight forward (pistol) */
     f32 punch;      /* 0..1: right arm thrust (fist) */
+    f32 wave;       /* 0..1: the right arm up, waving to somebody */
     f32 cheer;      /* 0..1: both arms thrown up in the air (taunting) */
     int dance;      /* round 72: dancing (1..4 = the move), to dance_beat (beats, the party music's) */
     f32 dance_beat;
@@ -125,7 +126,7 @@ struct Model *actor_part_hat(Arena *ar, const char *root, const char *name); /* 
 struct Model *actor_part_head(Arena *ar, const char *root, const char *name); /* the head made for that part */
 int actor_part_hat_exists(const char *root, const char *name);
 int actor_torso_wrap(Actor *a, Arena *ar, f32 u); /* rr1: the chest print goes on round the sides and the back (column u of 32) */
-int actor_print_all(Actor *a, Arena *ar); /* rr1: the arms, the back and the legs' sides get the pattern of the chest / leg picture too (camouflage) */
+int actor_print_all(Actor *a, Arena *ar, int parts); /* parts: 1 the top, 2 the legs */ /* rr1: the arms, the back and the legs' sides get the pattern of the chest / leg picture too (camouflage) */
 int actor_wear_part(Actor *a, Arena *ar, const char *root, const char *name); /* hat -> cap, head -> the part's own; 0 = no part */
 struct Model *actor_headset_model(Arena *a); /* 16-12: a radio host's headset (in Actor.cap) */
 /* 16-12: a silver breastplate with shoulder pads and a gold cross, fitted round this figure's chest (its own vertices) - in the

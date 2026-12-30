@@ -72,6 +72,7 @@
 #include "fish.h"
 #include "noob.h"
 #include "shopping.h"
+#include "taxi.h"
 #include "race.h"
 #include "gunn.h"
 #include "safe.h"
@@ -494,10 +495,12 @@ static void enter_or_exit(Traffic *t, const World *w, Peds *ps) {
         /* the driver is thrown out on the other side */
         Vec3 side = v3_cross(tc->fwd, v3(0, 1, 0));
         if (v3_dot(side, v3_sub(G.hero.pos, tc->pos)) > 0) side = v3_scale(side, -1.0f);
+        const char *drv = traffic_driver(t, ti);
+        if (tc->taxi) taxi_hijacked(ps, t, w, ti, v3_add(tc->pos, v3_scale(side, 5.0f))); /* (the passenger; the driver as in any car) */
         if (tc->amb) ambulance_hijacked(ps, t, ti, v3_add(tc->pos, v3_scale(side, 3.0f))); /* 19-12: its white driver jumps out */
         else if (tc->tank) military_hijacked(ps, t, ti, v3_add(tc->pos, v3_scale(side, 6.0f)));
         else if (tc->gov) governor_hijacked(ps, t, ti, v3_add(tc->pos, v3_scale(side, 3.0f))); /* 22-12: the governor jumps out, pistol out */
-        else if (tc->eaten_t <= 0 && !tc->resc) peds_eject(ps, v3_add(tc->pos, v3_scale(side, 3.0f)), side, traffic_driver(t, ti)); /* (nobody in it) */
+        else if (tc->eaten_t <= 0 && !tc->resc) peds_eject(ps, v3_add(tc->pos, v3_scale(side, 3.0f)), side, drv); /* (nobody in it) */
         tc->active = 0;
         G.in_car = 1;
     }
@@ -650,6 +653,7 @@ int drive_run(GameCtx *g) {
     MEMMAP("plate_init");
     police_init(a);
     MEMMAP("police_init");
+    taxi_init();
     ambulance_init(); /* 16-12: the ambulance (its car of bricks) */
     MEMMAP("ambulance_init");
     military_init(a); /* the military's tank (bricks too) */
@@ -1365,6 +1369,15 @@ int drive_run(GameCtx *g) {
                     LOG("amb take test: in car %d, vis %d (ambulance %d)", G.in_car, G.vis, ambulance_vis());
                     break;
                 }
+        }
+        if (TESTENV("BRW_TAXI_TAKE") && !G.in_car) { /* test: he takes the first taxi with a passenger in it */
+            int ti = taxi_riding(&traffic);
+            if (ti >= 0) {
+                const TrafficCar *c = &traffic.cars[ti];
+                G.hero.pos = v3_add(c->pos, v3_scale(v3_cross(c->fwd, v3(0, 1, 0)), 4.0f));
+                enter_or_exit(&traffic, w, &peds);
+                LOG("taxi take test: in car %d, vis %d (taxi %d)", G.in_car, G.vis, taxi_vis());
+            }
         }
         crusher_update(&ctx, &in, dt); /* 21-12: the car crusher - the warning, the crushing (hands off meanwhile) */
         if (crusher_busy()) in.pressed = in.held = 0, in.lx = in.ly = in.gas = in.rev = 0;
@@ -2121,6 +2134,7 @@ int drive_run(GameCtx *g) {
             taco_update(&ctx, dt);
             fish_update(&ctx, dt);
             shopping_update(&ctx, dt);
+            taxi_update(&ctx, dt);
             noob_update(&ctx, dt);
             bosswait_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
@@ -2360,7 +2374,7 @@ int drive_run(GameCtx *g) {
                 if (on) obst[no++] = bl;
             }
             for (int i = 0; i < MAX_STREET; i++)
-                if (peds.p[i].active && peds.p[i].state == PED_WALK) obst[no++] = peds.p[i].a.pos;
+                if (peds.p[i].active && peds.p[i].state == PED_WALK && !peds.p[i].seated) obst[no++] = peds.p[i].a.pos;
             { /* 18-12: driving the police car - the siren goes and the traffic pulls over for him */
                 static int s_ch = -1;
                 int on = G.in_car && !G.heli && ((police_vis() >= 0 && G.vis == police_vis()) || (ambulance_vis() >= 0 && G.vis == ambulance_vis()) || TESTENV("BRW_TEST_SIREN")) && !G.paused && G.burn_t <= 0;
@@ -2870,6 +2884,7 @@ int drive_run(GameCtx *g) {
         }
         tornado_update(&ctx, dt);
         shopping_late(&ctx, dt);
+        taxi_late(&ctx);
         giga_update(&ctx, dt);   /* 16-12: GIGA Redbeard - his size, the stomping, the laughing */
         G.hero.metal_on = cmb.power == PU_METAL;
         g_combat_world = w;
@@ -3955,6 +3970,7 @@ int drive_run(GameCtx *g) {
                     target = v3_add(tc->pos, v3(0, 2.8f, 0));
                 }
             }
+            if (TESTENV("BRW_TAXICAM") && taxi_cam(&ctx, &eye, &target)) cam = eye;
             if (TESTENV("BRW_EYE")) { /* 20-12 (test): the camera at x,y,z looking at x,y,z (screenshots of the gold statue) */
                 f32 e[6];
                 if (sscanf(TESTENV("BRW_EYE"), "%f,%f,%f,%f,%f,%f", &e[0], &e[1], &e[2], &e[3], &e[4], &e[5]) == 6)

@@ -649,6 +649,12 @@ static const FixBrick k_ambulance[] = { /* a van: red below, white above, the ta
     {"L300100", 1, 3, 0, 1}, {"L300100", 1, 3, 2, 1}, {"L300100", 1, 3, 4, 1},
     {"XLAMP", 9, 5, 1, 0}, {"XLAMP", 9, 5, 4, 0},
 };
+static const FixBrick k_taxi[] = { /* a yellow open car: a bench behind the driver, the windscreen, a low bonnet */
+    {"S00031", 7, 0, 1, 2}, {"L300200", 7, 1, 0, 1}, {"L300200", 7, 1, 2, 1}, {"L300200", 7, 1, 4, 1}, /* the back */
+    {"L300400", 7, 4, 0, 0}, {"L300400", 7, 4, 4, 0}, {"L300100", 7, 5, 0, 1}, {"L300100", 7, 5, 4, 1}, /* the doors, on into the bonnet */
+    {"L300400", 7, 8, 2, 0}, {"S00020", 7, 9, 1, 0},
+    {"XWNDW6", 1, 6, 0, 0},
+};
 static void print_quad(MeshBuilder *mb, int art, const Vec3 p[4], f32 light) { /* a sticker: bottom left, top left, top right, bottom right */
     u32 t = art_tex(art), c = shade(0xffffff, light, 255), cc[4] = {c, c, c, c};
     static const f32 uv[8] = {0, 1, 0, 0, 1, 0, 1, 1};
@@ -666,6 +672,17 @@ static void police_print(MeshBuilder *mb) {
     const char *t = lang_has_cjk(lang_tr("POLICE")) ? "POLICE" : lang_tr("POLICE");
     for (int s = -1; s <= 1; s += 2) sign_text(mb, SF_SANS, t, v3(-0.2f, 1.8f, s * 3.03f), v3(s, 0, 0), v3(0, 1, 0), 0.7f, 2.8f, 0x232325);
 }
+static void taxi_print(MeshBuilder *mb) { /* its name on the doors, a row of black checks under it */
+    const char *t = lang_has_cjk(lang_tr("TAXI")) ? "TAXI" : lang_tr("TAXI");
+    for (int s = -1; s <= 1; s += 2) {
+        f32 z = s * 3.03f, l = s > 0 ? 0.95f : 0.85f;
+        sign_text(mb, SF_SANS, t, v3(-0.2f, 1.95f, z), v3(s, 0, 0), v3(0, 1, 0), 0.75f, 2.8f, 0x232325);
+        for (int k = 0; k < 14; k++) {
+            f32 x = -3.0f + 0.4f * (f32)k, y = 1.24f + (k & 1 ? 0.14f : 0.0f), a = s > 0 ? x : x + 0.4f, b = s > 0 ? x + 0.4f : x;
+            mb_quad(mb, v3(b, y, z), v3(b, y + 0.14f, z), v3(a, y + 0.14f, z), v3(a, y, z), 0x232325, l);
+        }
+    }
+}
 static void ambulance_print(MeshBuilder *mb) {
     for (int s = -1; s <= 1; s += 2) {
         print_on(mb, ART_AID, -1.05f, 4.5f, s * 3.03f, s, 1.5f, 1.5f);
@@ -676,12 +693,12 @@ static void ambulance_print(MeshBuilder *mb) {
     }
 }
 #define POLICE_MEM (160u << 10)
-static int make_fixed(Arena *pa, u8 **mem, const char *label, const FixBrick *fb, int nb, PrintFn print, int slot, const char *prefix) {
+static int make_fixed(Arena *pa, u8 **mem, const char *label, const FixBrick *fb, int nb, PrintFn print, int slot, const char *prefix, u32 size) {
     if (!L.ok) return -1;
     if (!*mem) {
-        *mem = (u8 *)arena_alloc(L.main, POLICE_MEM, 32);
+        *mem = (u8 *)arena_alloc(L.main, size, 32);
         if (!*mem) return -1;
-        arena_init(pa, *mem, POLICE_MEM, label);
+        arena_init(pa, *mem, size, label);
     }
     CbDesign d;
     memset(&d, 0, sizeof d);
@@ -697,18 +714,25 @@ static int make_fixed(Arena *pa, u8 **mem, const char *label, const FixBrick *fb
     Model *m = build_car(pa, &d, label, print);
     int vis = m ? carvis_custom_named(slot, m, pa, prefix, 1.2f, 1.2f, 1.0f) : -1;
     if (vis >= 0) carvis_custom_wheels(slot, 2), dress(slot, pa, &d); /* (black tyres, grey hubs) */
-    LOG("%s: %d bricks, %u verts, %d parts, %u KB of %u, vis %d", label, d.n, m ? m->h->nverts : 0, m ? m->h->nparts : 0, (unsigned)(arena_mark(pa) >> 10), POLICE_MEM >> 10, vis);
+    LOG("%s: %d bricks, %u verts, %d parts, %u KB of %u, vis %d", label, d.n, m ? m->h->nverts : 0, m ? m->h->nparts : 0, (unsigned)(arena_mark(pa) >> 10), (unsigned)(size >> 10), vis);
     return vis;
 }
 int carbuild_make_police(void) {
     static Arena pa;
     static u8 *mem;
-    return make_fixed(&pa, &mem, "police car", k_police, (int)(sizeof k_police / sizeof *k_police), police_print, CARVIS_POLICE_SLOT, "po");
+    return make_fixed(&pa, &mem, "police car", k_police, (int)(sizeof k_police / sizeof *k_police), police_print, CARVIS_POLICE_SLOT, "po", POLICE_MEM);
 }
 int carbuild_make_ambulance(void) {
     static Arena pa;
     static u8 *mem;
-    return make_fixed(&pa, &mem, "ambulance", k_ambulance, (int)(sizeof k_ambulance / sizeof *k_ambulance), ambulance_print, CARVIS_AMBULANCE_SLOT, "am");
+    return make_fixed(&pa, &mem, "ambulance", k_ambulance, (int)(sizeof k_ambulance / sizeof *k_ambulance), ambulance_print, CARVIS_AMBULANCE_SLOT, "am", POLICE_MEM);
+}
+int carbuild_make_taxi(void) {
+    static Arena pa;
+    static u8 *mem;
+    int vis = make_fixed(&pa, &mem, "taxi", k_taxi, (int)(sizeof k_taxi / sizeof *k_taxi), taxi_print, CARVIS_TAXI_SLOT, "tx", 112u << 10);
+    carvis_custom_seat(CARVIS_TAXI_SLOT, 1.2f); /* (up to the wheel: room for a passenger behind him) */
+    return vis;
 }
 
 /* The tank: bricks put down by hand (no chassis under it), the tracks and the gun drawn round them. x is forward, 1 = a stud. */
