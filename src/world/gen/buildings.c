@@ -56,8 +56,9 @@ static void flag(MeshBuilder *mb, f32 x, f32 z, f32 y, u32 c1, u32 c2) {
 }
 
 static u32 g_cannon_rgb = 0x5a3a20; /* carriage colour (red at the imperial fort) */
-static void cannon(MeshBuilder *mb, f32 x, f32 z, f32 y, int along_x) { /* cheeks on four little wheels, a cast barrel with rings */
-    Vec3 f = along_x ? v3(1, 0, 0) : v3(0, 0, 1), r = along_x ? v3(0, 0, 1) : v3(1, 0, 0), o = v3(x, y, z);
+/* dir: the barrel towards 0 = +z, 1 = +x, 2 = -z (a house's front); cheeks on four little wheels, a cast barrel with rings */
+static void cannon(MeshBuilder *mb, f32 x, f32 z, f32 y, int dir) {
+    Vec3 f = dir == 1 ? v3(1, 0, 0) : v3(0, 0, dir == 2 ? -1.0f : 1.0f), r = dir == 1 ? v3(0, 0, 1) : v3(1, 0, 0), o = v3(x, y, z);
 #define CP(F, U, R) v3_add(v3_add(o, v3(0, U, 0)), v3_add(v3_scale(f, F), v3_scale(r, R)))
     for (int s = -1; s <= 1; s += 2) {
         beam(mb, CP(-1.4f, 0.75f, s * 0.75f), CP(1.3f, 1.05f, s * 0.75f), 0.3f, g_cannon_rgb);
@@ -343,7 +344,7 @@ static Vec3 g_pol_cage; static int g_has_pol_cage; /* 18-12: the police station'
 static Vec3 g_fort_cage; static int g_has_fort_cage; /* round 50: the admirals' cage stands inside the fence */
 static Vec3 g_fort_c; static int g_has_fort_c; /* 21-12: the fort's middle (world) - no street pirate flags near it */
 static void admiral_fort(MeshBuilder *mb) {
-    const f32 S = 60, G = 9, WL = 22; /* WL: round 50 - this much of the front either side of the gate is a white castle wall */
+    const f32 S = 60, G = 9, WL = 22, GAP = 10; /* WL: this much of the front and the back either side of the gate is a white castle wall; GAP: then room for a cannon */
     u32 saved = t_wall;
     t_wall = t_house; /* LR's plaster with the yellow corner stones */
     if (g_cxf) { /* the fence: 10-unit pieces (smashable), in world space */
@@ -352,7 +353,7 @@ static void admiral_fort(MeshBuilder *mb) {
         for (int side = 0; side < 4; side++)
             for (int half = -1; half <= 1; half += 2) {
                 Vec3 a, b;
-                f32 a0 = half * S, a1 = half * (side == 0 ? G + WL : G);
+                f32 a0 = half * S, a1 = half * (side < 2 ? G + WL + GAP : G);
                 if (side == 0) { a = v3(a0, g_by, -S); b = v3(a1, g_by, -S); }
                 else if (side == 1) { a = v3(a0, g_by, S); b = v3(a1, g_by, S); }
                 else if (side == 2) { a = v3(-S, g_by, a0); b = v3(-S, g_by, a1); }
@@ -361,20 +362,25 @@ static void admiral_fort(MeshBuilder *mb) {
             }
         g_cxf = xf;
     }
-    { /* round 50: a short white castle wall with merlons either side of the main gate (the rest stays a fence) */
+    { /* a short white castle wall with merlons either side of the main gate and of the one at the back (the rest is a fence) */
         u32 tw = t_house; /* (LR's white plaster with the yellow corner stones, like the Sabre tower) */
         const f32 WH = 4.2f, T = 1.6f;
-        for (int sd = -1; sd <= 1; sd += 2) {
-            f32 x0 = sd < 0 ? -(G + WL) : G, x1 = sd < 0 ? -G : G + WL;
-            solid(mb, v3(0, 0, 0), tw, v3(x0, g_by - 1.0f, -S - T * 0.5f), v3(x1, g_by + WH, -S + T * 0.5f), 0xE8E6DC, 8.0f);
+        for (int q = 0; q < 4; q++) {
+            int sd = q & 1 ? 1 : -1;
+            f32 wz = q & 2 ? S : -S, x0 = sd < 0 ? -(G + WL) : G, x1 = sd < 0 ? -G : G + WL;
+            solid(mb, v3(0, 0, 0), tw, v3(x0, g_by - 1.0f, wz - T * 0.5f), v3(x1, g_by + WH, wz + T * 0.5f), 0xE8E6DC, 8.0f);
             for (f32 x = x0; x + 1.6f <= x1 + 0.01f; x += 3.2f) /* merlons */
-                tbox(mb, tw, v3(x, g_by + WH, -S - T * 0.5f), v3(x + 1.6f, g_by + WH + 1.4f, -S + T * 0.5f), 0xE8E6DC, 4.0f);
-            f32 tx = sd < 0 ? -(G + WL) : G + WL; /* a square tower where the wall ends */
-            solid(mb, v3(0, 0, 0), tw, v3(tx - 2.2f, g_by - 1.0f, -S - 2.2f), v3(tx + 2.2f, g_by + WH + 2.2f, -S + 2.2f), 0xE8E6DC, 8.0f);
+                tbox(mb, tw, v3(x, g_by + WH, wz - T * 0.5f), v3(x + 1.6f, g_by + WH + 1.4f, wz + T * 0.5f), 0xE8E6DC, 4.0f);
+            f32 tx = sd * (G + WL); /* a square tower where the wall ends */
+            solid(mb, v3(0, 0, 0), tw, v3(tx - 2.2f, g_by - 1.0f, wz - 2.2f), v3(tx + 2.2f, g_by + WH + 2.2f, wz + 2.2f), 0xE8E6DC, 8.0f);
             for (int c = 0; c < 4; c++) {
-                f32 cx = tx + ((c & 1) ? 1.0f : -2.2f), cz = -S + ((c & 2) ? 1.0f : -2.2f);
+                f32 cx = tx + ((c & 1) ? 1.0f : -2.2f), cz = wz + ((c & 2) ? 1.0f : -2.2f);
                 tbox(mb, tw, v3(cx, g_by + WH + 2.2f, cz), v3(cx + 1.2f, g_by + WH + 3.4f, cz + 1.2f), 0xE8E6DC, 4.0f);
             }
+            /* a cannon in the gap between the tower and the fence, pointing out */
+            g_cannon_rgb = 0xA8261C;
+            cannon(mb, sd * (G + WL + 2.2f + (GAP - 2.2f) * 0.5f), wz, g_by, q & 2 ? 0 : 2);
+            g_cannon_rgb = 0x5a3a20;
         }
     }
     for (int side = 0; side < 4; side++) /* white gate posts with a blue knob either side of each opening */
@@ -383,10 +389,6 @@ static void admiral_fort(MeshBuilder *mb) {
             mb_box(mb, v3(x - 0.6f, g_by, z - 0.6f), v3(x + 0.6f, g_by + 3.6f, z + 0.6f), 0xE8E6DC);
             mb_box(mb, v3(x - 0.7f, g_by + 3.6f, z - 0.7f), v3(x + 0.7f, g_by + 4.4f, z + 0.7f), 0x24508C);
         }
-    g_cannon_rgb = 0xA8261C; /* red cannon carriages either side of the main opening, pointing out */
-    cannon(mb, -G - 5, -S + 4, g_by, 0);
-    cannon(mb, G + 5, -S + 4, g_by, 0);
-    g_cannon_rgb = 0x5a3a20;
     t_wall = saved;
     /* round 50: no plaster houses inside the fence any more - the imperial guard house in the middle (the same
      * building as the one north of the fort), a ladder up its back, the admiral's hat on its roof */
@@ -402,6 +404,8 @@ static void admiral_fort(MeshBuilder *mb) {
     flag(mb, 0, -22, g_by + 2, 0x24508C, 0xE8E6DC);
     flag(mb, -G - 3, -S - 2, g_by + 2, 0xA8261C, 0xD9A52B);
     flag(mb, G + 3, -S - 2, g_by + 2, 0x24508C, 0xE8E6DC);
+    flag(mb, -G - 3, S + 2, g_by + 2, 0x24508C, 0xE8E6DC);
+    flag(mb, G + 3, S + 2, g_by + 2, 0xA8261C, 0xD9A52B);
     add_chest(v3(0, g_by + 0.1f, -26)); /* the admiral's treasure in front of the governor's house */
     if (g_cxf) { /* 21-12: LR's admiral flags (bricks.bpl sadm_flg) inside the fence: the corners and either side of the gate */
         g_fort_c = m4_point(g_cxf, v3(0, 0, 0)), g_has_fort_c = 1;
@@ -558,7 +562,7 @@ static void sabre_tower(MeshBuilder *mb) {
     ramp_z(mb, -X - 3.5f, 3.0f, Z + 18, by + 0.2f, -Z + 1, by + H + 0.6f);
     mb_box(mb, v3(-X - 7, by, -Z - 1), v3(-X - 6.2f, by + H + 0.6f, -Z), 0x5a3a20);
     flag(mb, X, -Z, by + H + 0.6f, 0x24508C, 0xE8E6DC);
-    cannon(mb, 9, -12, by, 0);
+    cannon(mb, 9, -14.5f, by, 2);
     for (int k = 0; k < 4; k++) /* cannon balls */
         mb_box(mb, v3(12 + (k & 1) * 0.9f, by, -11 + (k >> 1) * 0.9f), v3(12.8f + (k & 1) * 0.9f, by + 0.8f, -10.2f + (k >> 1) * 0.9f), 0x1b1b1b);
     add_post(v3(0, by + H + 0.6f, 0), 0, -1, POST_GANG, 13, 1);
@@ -803,8 +807,8 @@ static void guard_house(MeshBuilder *mb) {
         cbox(v3(0.5f, ty, 9), v3(15, hy, 11));
     }
     flag(mb, 12, 8, by + 22 + 2, 0xA8261C, 0xD9A52B);
-    cannon(mb, -8, -13.5f, by, 0);
-    cannon(mb, 8, -13.5f, by, 0);
+    cannon(mb, -8, -14.5f, by, 2);
+    cannon(mb, 8, -14.5f, by, 2);
 }
 
 static Model *g_stall[4]; /* the market stalls (built with the other breakable props in worldgen.c) */

@@ -3875,7 +3875,11 @@ int drive_run(GameCtx *g) {
                     f32 rd = v3_len(v3_sub(w->robin_radio, me));
                     if (rd < 70.0f) hiss = MAX(hiss, 0.5f * powf(1.0f - rd / 70.0f, 1.2f));
                 }
-                radio_update(dt, radiost_dead() ? 0.0f : rv, G.in_car && (in.pressed & BTN_R) != 0 && plat_ctrl() != CTRL_GC && plat_ctrl() != CTRL_3DS && plat_ctrl() != CTRL_N3DS, &news); /* (GC: L is the brake) */
+                static int dragon_song; /* on the dragon: its own song, over and over - never the radio (also when that is off the air) */
+                int dragon = G.in_car && G.heli == 2;
+                if (dragon != dragon_song) radio_song(dragon ? "moat" : NULL, 0), dragon_song = dragon;
+                if (dragon) rv = 0.42f, hiss = 0;
+                radio_update(dt, radiost_dead() && !dragon ? 0.0f : rv, G.in_car && !dragon && (in.pressed & BTN_R) != 0 && plat_ctrl() != CTRL_GC && plat_ctrl() != CTRL_3DS && plat_ctrl() != CTRL_N3DS, &news); /* (GC: L is the brake) */
                 ctx.me = me;
                 radiost_update(&ctx, dt, hiss);
             }
