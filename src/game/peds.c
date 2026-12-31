@@ -4748,6 +4748,19 @@ int peds_spawn_mob(Peds *ps, int kind, Vec3 p, f32 yaw, int hp, int armed, int b
     if (kind == 8) pd->a.draw_scale = 1.35f, pd->a.draw_wide = 1.0f;
     return slot;
 }
+int peds_spawn_fare(Peds *ps, const World *w, int king, Vec3 p, f32 yaw) {
+    int k = king ? g_kni0 : g_adm0, slot = free_street_slot(ps, p);
+    if (k < 0 || slot < 0) return -1;
+    Ped *pd = &ps->p[slot];
+    if (pd->active && pd->demo_gid) ps->dg[pd->demo_gid - 1].ok = 0;
+    reset_ped(pd, &ps->kind[k]);
+    pd->active = 1, pd->nohurt = 1;
+    pd->voice = king ? VG_KNG : VG_ADM;
+    pd->tq = TQ_TAXI;
+    pd->a.pos = pd->goal = p, pd->a.yaw = pd->goal_yaw = yaw;
+    peds_rejoin_walk(ps, w, slot);
+    return slot;
+}
 int peds_spawn_guide(Peds *ps, const char *driver, Vec3 p, f32 yaw) {
     int k = kind_of_driver(ps, driver);
     int slot = free_street_slot(ps, p);

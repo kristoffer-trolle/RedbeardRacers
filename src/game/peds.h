@@ -351,6 +351,7 @@ int peds_shop_shut(const Peds *ps, const World *w, Vec3 p); /* 1: p is in / at a
 void peds_spit_fire(Peds *ps, Vec3 a, Vec3 b, int by); /* everyone (not his pirates, not the sellers) along a flame from a to b catches fire; by: ped index, -1 = Redbeard */
 int peds_marcher(const Peds *ps, int i); /* an activist in a march (not its leader), nothing going on */
 int peds_ordinary(const Peds *ps, int i); /* one of the passers-by, whatever he is doing: also running away, on the ground, marching */
+int peds_spawn_fare(Peds *ps, const World *w, int king, Vec3 p, f32 yaw); /* taximode.c: the king (1) or an admiral (0) who waits for a taxi (TQ_TAXI) */
 #define TQ_TAXI 3
 void peds_rejoin_walk(Peds *ps, const World *w, int i); /* on along the pavement nearest to where he is */
 int peds_calm_walker(const Peds *ps, int i); /* an ordinary pedestrian on his way somewhere, nothing going on */

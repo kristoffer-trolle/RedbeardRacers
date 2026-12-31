@@ -5,6 +5,7 @@
 #include "../core/base.h"
 #include "../core/arena.h"
 
+#define NITRO_HELI 2.4f /* the helicopter's top speed with nitro, times its own (the car's: car.c) */
 #define NITRO_STREAK_FROM 80.0f /* speed where the streaks ("motion blur") start */
 
 const void *nitro_sound(Arena *a);                   /* a jet-like roar, a seamless loop (a Sound) */

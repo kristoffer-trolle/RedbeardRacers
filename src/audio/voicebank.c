@@ -32,6 +32,7 @@ struct VoiceSet {
     u32 room[VB_FILES]; /* the block each needs (snd_room: a BRA3 file's from its header) */
     int n;
     double asked;      /* when a line of it was last wanted */
+    int only;          /* != 0: this file (its number + 1) and no other */
     int want;          /* asked for with none in memory: the next read */
     u32 said;          /* bit per file (index into file[]): said since the set was last gone through */
     Slot slot[VB_SLOTS];
@@ -114,6 +115,14 @@ static int finish(Slot *sl, const u8 *d) {
 
 /* a file of the set not said yet and not in memory (all said: start the round again) */
 static int next_file(VoiceSet *v) {
+    if (v->only) {
+        for (int i = 0; i < v->n; i++) {
+            if (v->file[i] != v->only - 1) continue;
+            for (int k = 0; k < VB_SLOTS; k++) if (v->slot[k].state != S_EMPTY && v->slot[k].file == i) return -1;
+            return i;
+        }
+        return -1;
+    }
     for (int pass = 0; pass < 2; pass++) {
         int cand[VB_FILES], nc = 0;
         for (int i = 0; i < v->n; i++) {
@@ -230,7 +239,7 @@ const Sound *vb_pick(VoiceSet *v, u32 rnd) {
     v->asked = B.now;
     int c[VB_SLOTS], nc = 0;
     for (int k = 0; k < VB_SLOTS; k++)
-        if (v->slot[k].state == S_FRESH) c[nc++] = k;
+        if (v->slot[k].state == S_FRESH && (!v->only || v->file[v->slot[k].file] == v->only - 1)) c[nc++] = k;
     if (!nc) { v->want = 1; return NULL; }
     v->want = 0;
     Slot *sl = &v->slot[c[rnd % (u32)nc]];
@@ -238,6 +247,14 @@ const Sound *vb_pick(VoiceSet *v, u32 rnd) {
     sl->free_at = B.now + VB_HOLD + (sl->s.rate ? (double)sl->s.n / sl->s.rate / 0.6 : 0.0);
     v->said |= 1u << sl->file;
     return &sl->s;
+}
+
+void vb_only(VoiceSet *v, int file) {
+    if (!v || v->only == file + 1) return;
+    v->only = file + 1;
+    for (int k = 0; k < VB_SLOTS; k++) /* the ready lines that are another's: out (a ready line is never playing) */
+        if (v->slot[k].state == S_FRESH && v->file[v->slot[k].file] != file) pool_free(v->slot[k].off), v->slot[k].state = S_EMPTY;
+    v->want = 1, v->asked = B.now;
 }
 
 void vb_done(const Sound *s) {

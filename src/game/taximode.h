@@ -8,6 +8,7 @@
 #include "../platform/platform.h"
 
 void taximode_init(Arena *a);
+void taximode_voices(void);                  /* after vb_init: the passengers' lines */
 void taximode_input(Play *p, Input *in);     /* {TAUNT} in a taxi: start / stop (takes the press) */
 void taximode_update(Play *p, f32 dt);       /* before the people's own update */
 void taximode_late(Play *p);                 /* after the car has moved: the passenger in his seat */

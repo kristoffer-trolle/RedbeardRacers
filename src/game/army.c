@@ -34,7 +34,7 @@ static Vec3 rank_spot(int k) {
 }
 
 /* the castle: the middle of the knights' posts (group 11) up on the grass */
-static int castle_spot(const World *w, Vec3 *out) {
+int army_castle(const World *w, Vec3 *out) {
     Vec3 s = v3(0, 0, 0);
     int n = 0;
     for (int i = 0; i < w->nposts; i++)
@@ -78,7 +78,7 @@ void army_update(Play *p, f32 dt) {
     if (!R.on) {
         if (R.clock < R.next) return;
         Vec3 c;
-        if (!castle_spot(p->w, &c)) { R.next = R.clock + 60.0; return; }
+        if (!army_castle(p->w, &c)) { R.next = R.clock + 60.0; return; }
         while (R.next <= R.clock) R.next += ARMY_EVERY; /* (19-12: the next on the hour clock) */
         R.on = 1, R.figs = 0, R.left = ARMY_N;
         R.dir = v3_norm(v3(me.x - c.x, 0, me.z - c.z));

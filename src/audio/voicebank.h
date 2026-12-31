@@ -19,6 +19,7 @@ VoiceSet *vb_set(const char *fmt, int max);
 int vb_count(const VoiceSet *v); /* files of the set on disk (0 for NULL) */
 /* a fresh line (marked spent - it is replaced after it has played), or NULL if none is in memory right now */
 const Sound *vb_pick(VoiceSet *v, u32 rnd);
+void vb_only(VoiceSet *v, int file); /* from now on only this file of the set (its number): for a line that must be the right one - ask some time before */
 void vb_done(const Sound *s); /* the speech queue: this line has finished / was dropped - its memory can go now (any Sound: ignored if not ours) */
 void vb_update(double now); /* once a frame: frees spent lines, starts the next background read */
 void vb_urgent(VoiceSet *v); /* 17-12: v needs a line soon (a boss is out) - makes room for it if the pool is full (a vb_pick in vain does the same by itself: the line is there next time) */

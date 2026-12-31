@@ -1,5 +1,7 @@
 /* Redbeard's own taxi - see taximode.h */
 #include "taximode.h"
+#include "army.h"
+#include "dragon.h"
 #include "icons.h"
 #include "keys.h"
 #include "lang.h"
@@ -36,9 +38,12 @@
 #define REST_T 2.0f
 #define SONG_LOOP 8.0f     /* the song goes on from here when it has ended (after its shouted start) */
 
+enum { F_POOP, F_GUN, F_PARTY, F_BURGER, F_BANK, F_POLICE, F_BEACH, F_KING, F_ADMIRAL, NFARES }; /* the special fares */
 enum { M_OFF, M_LOOK, M_FETCH, M_BOARD, M_RIDE };
 static struct {
     int st, who, last, trips, gold, was_in;
+    int fare, fares, since, said; /* the special fare + 1 (0: an ordinary one), how many there were, ordinary trips since, bits: which */
+    f32 say_t, fart_t;            /* his line is still to be said (its file may be on its way) */
     f32 t, limit, clock, in_t, look_t;
     int song_on; /* in a taxi, so its song was started */
     Vec3 at, zone;         /* where the passenger waits / is going; the place on the road to stop */
@@ -48,13 +53,16 @@ static struct {
 } M;
 static u16 g_dist[MAX_ROUTE];  /* by road to the goal, from every lane sample */
 static Model *g_zone, *g_arrow;
-static VoiceSet *g_in, *g_out;
+static VoiceSet *g_in, *g_out, *g_fare;
 
+void taximode_voices(void) {
+    g_in = vb_set("voices_tts/txi_%d.bra", 1);
+    g_out = vb_set("voices_tts/txo_%d.bra", 1);
+    g_fare = vb_set("voices_tts/txs_%d.bra", NFARES);
+}
 void taximode_init(Arena *a) {
     memset(&M, 0, sizeof M);
     M.who = M.last = M.walker = -1;
-    g_in = vb_set("voices_tts/txi_%d.bra", 1);
-    g_out = vb_set("voices_tts/txo_%d.bra", 1);
     MeshBuilder mb;
     if (!g_zone && mb_begin(&mb, a, ZONE_R + 1.0f)) { /* a glowing ring on the road, its wall fading upwards */
         mb.alpha_rgb = 1;
@@ -80,9 +88,10 @@ static void msg(Play *p, const char *text, f32 t) {
     key_text(p->cmb->msg, (int)sizeof p->cmb->msg, text);
     p->cmb->msg_t = t;
 }
-static void line(Play *p, VoiceSet *v) { /* the passenger says it (to him: at once) */
+static int line(Play *p, VoiceSet *v) { /* the passenger says it (to him: at once) */
     const Sound *s = v ? vb_pick(v, (u32)p->frame) : NULL;
     if (s) speech_say(p->sfx, s, 1.9f, 1.0f, 0, M.who, 1);
+    return s != NULL;
 }
 
 /* ---- the way there: the road samples as a graph, how far each is from the goal ---- */
@@ -205,7 +214,116 @@ static void stop(Play *p, const char *why) {
     M.st = M_OFF, M.who = -1, M.in_t = 0;
 }
 
+/* ---- special fares: now and then somebody who must go to one certain place, and says why ---- */
+#define FARE_FIRST 2       /* so many ordinary trips before the first special fare, */
+#define FARE_GAP 2         /* ... and between two of them */
+#define FARE_PAY 3
+#define ROYAL_PAY 6        /* the king and the admiral: fetched far away */
+#define ROYAL_NEAR 130.0f  /* they stand there once he is this near */
+static const struct { const char *icon, *text; } k_fare[NFARES] = { /* (their lines: voices_tts/txs_<n>) */
+    {"[TOILET]", "[TOILET][WARN] I NEED TO POOP!"},
+    {"[BAZOOKA]", "[BAZOOKA] TO THE GUN SHOP!"},
+    {"[NOTE]", "[NOTE][STAR] TO DJ REDBEARD'S PARTY!"},
+    {"[BURGER]", "[BURGER] I NEED TEN BURGERS!"},
+    {"[SAFE]", "[SAFE][GOLD] TO THE BANK!"},
+    {"[POLICE]", "[POLICE][WARN] SOMEBODY STOLE MY TROUSERS!"},
+    {"[ISLAND]", "[ISLAND] TO THE BEACH FOR AN ICE CREAM!"},
+    {"[CROWN]", "[CROWN][ANCHOR] THE KING IS HAVING TEA WITH THE ADMIRALS!"},
+    {"[ANCHOR]", "[ANCHOR][CASTLE] THE ADMIRAL IS VISITING THE KING!"},
+};
+static int royal(int f) { return f == F_KING || f == F_ADMIRAL; }
+
+/* the places fare f may go to (n: which one); 0: no more. door: q is right in front of the door */
+static int fare_place(const World *w, int f, int n, Vec3 *q, int *door) {
+    static const s8 shop[NFARES] = {CUST_WC, CUST_GUN, -1, CUST_BURGER, -1, -1, CUST_ICE, -1, -1};
+    *door = 0;
+    if (shop[f] >= 0) {
+        for (int k = 0; k < w->ncustom; k++) if (w->custom[k].kind == shop[f] && !n--) { *q = w->custom[k].front, *door = 1; return 1; }
+        return 0;
+    }
+    if (f == F_PARTY) { /* the club; the party house in town when no road goes near that */
+        if (n == 0 && w->dj_on) { *q = w->dj_front; return 1; }
+        *q = w->party_c;
+        return n == (w->dj_on ? 1 : 0) && w->party_on;
+    }
+    if (n) return 0;
+    if (f == F_BANK) { *q = w->bank_c[0]; return w->bank_on; }
+    if (f == F_POLICE) { *q = w->pol_c; return w->pol_c.y != 0; }
+    if (f == F_KING) { *q = v3_add(w->fort_c, v3(0, 0, -85.0f)); return w->fort_on; }
+    return army_castle(w, q);
+}
+/* the road sample to stop at for q (0 far off), and on the pavement beside it */
+static int fare_kerb(const World *w, Vec3 q, int door, Vec3 *at) {
+    int g = door ? nearest_lane(w, q, 60.0f, 1) : -1;
+    if (!door) { /* (the castle and the club are up on hills: whatever its height) */
+        f32 bd = 130.0f * 130.0f;
+        for (int k = 0; k < w->nlane && k < MAX_ROUTE; k++) {
+            f32 l = v3_dist2_xz(w->lane[k], q);
+            if (l < bd && g_dist[k] != FAR_OFF) bd = l, g = k;
+        }
+    }
+    if (g < 0) return -1;
+    f32 d = v3_dist_xz(w->lane[g], q), k = MIN(d, 17.0f) / MAX(d, 0.1f);
+    *at = door ? q : v3(w->lane[g].x + (q.x - w->lane[g].x) * k, w->lane[g].y, w->lane[g].z + (q.z - w->lane[g].z) * k);
+    return g;
+}
+static void set_clock(f32 d) {
+    f32 slack = MAX(SLACK_LAST, SLACK_FIRST - SLACK_STEP * (f32)M.trips);
+    M.limit = M.clock = T_EXTRA + d / V_REF * slack;
+}
+/* where M.fare is going (g_dist: from here): the nearest of its places that is a real drive away */
+static int fare_goal(Play *p) {
+    const World *w = p->w;
+    int door, best = -1, fallback = 0;
+    f32 bd = 1e9f;
+    Vec3 q, at, to = v3(0, 0, 0);
+    for (int n = 0; fare_place(w, M.fare - 1, n, &q, &door); n++) {
+        int g = fare_kerb(w, q, door, &at);
+        if (g < 0) continue;
+        f32 d = (f32)g_dist[g], off = (d < 120.0f ? 5000.0f - d : d) + (M.fare - 1 == F_PARTY ? 9000.0f * (f32)n : 0.0f);
+        if (off < bd) bd = off, best = g, to = at, fallback = n;
+    }
+    if (best < 0) return 0;
+    f32 d = (f32)g_dist[best];
+    M.at = to;
+    if (!stop_at(w, to, 60.0f)) return 0;
+    set_clock(d);
+    LOG("taxi mode: special fare %d to place %d at %.0f %.0f, %.0f by road, %.0f s (f%d)", M.fare - 1, fallback, M.at.x, M.at.z, d, M.limit, p->frame);
+    return 1;
+}
+/* time for one? the king and the admiral wait at home, the others are whoever stands near by */
+static void next_fare(Play *p) {
+    const char *t = TESTENV("BRW_TAXIFARE"); /* test: this one, at once and every time */
+    if (M.fare || (!t && M.since < (M.fares ? FARE_GAP : FARE_FIRST))) return;
+    if (M.said == (1 << NFARES) - 1) M.said = 0;
+    int f = t ? atoi(t) % NFARES : (int)play_rnd(0, NFARES - 0.01f);
+    while (!t && (M.said >> f & 1)) f = (f + 1) % NFARES;
+    M.said |= 1 << f, M.fare = f + 1;
+    vb_only(g_fare, f); /* (his line is read while Redbeard is on his way) */
+}
+static int fetch_royal(Play *p) {
+    const World *w = p->w;
+    int door, king = M.fare - 1 == F_KING;
+    Vec3 q, at;
+    route(w, nearest_lane(w, p->me, 80.0f, 0));
+    if (!(king ? army_castle(w, &q) : fare_place(w, F_KING, 0, &q, &door)) || fare_kerb(w, q, 0, &at) < 0 || !stop_at(w, at, 60.0f)) return 0;
+    M.who = -1, M.at = at, M.st = M_FETCH, M.t = 0;
+    msg(p, king ? "[CROWN][CASTLE] FETCH THE KING AT THE CASTLE!" : "[ANCHOR][TAXI] FETCH THE ADMIRAL AT THE FORT!", 5.0f);
+    if (p->sfx->confirm) snd_play(p->sfx->confirm, 0.9f, 1.0f, 0, 0);
+    LOG("taxi mode: the %s waits at %.0f %.0f, %.0f away (f%d)", king ? "king" : "admiral", at.x, at.z, v3_dist_xz(at, p->me), p->frame);
+    return 1;
+}
+static void drop_fare(Play *p) { /* the king / the admiral: gone (he comes again when Redbeard is back) */
+    if (M.who >= 0) p->peds->p[M.who].active = 0, p->peds->p[M.who].tq = 0;
+    M.who = -1;
+}
+
 static int find_passenger(Play *p) {
+    next_fare(p);
+    if (M.fare && royal(M.fare - 1)) {
+        if (fetch_royal(p)) return 1;
+        M.fare = 0;
+    }
     Peds *ps = p->peds;
     const World *w = p->w;
     f32 bd = 1e9f, far = M.t > 6.0f ? 160.0f : 110.0f;
@@ -235,6 +353,11 @@ static int find_passenger(Play *p) {
 static int choose_goal(Play *p) {
     const World *w = p->w;
     route(w, nearest_lane(w, p->me, 80.0f, 0)); /* (how far every place is from here) */
+    if (M.fare) {
+        if (fare_goal(p)) return 1;
+        M.fare = 0;
+        route(w, nearest_lane(w, p->me, 80.0f, 0));
+    }
     f32 lo = 180.0f + 20.0f * (f32)MIN(M.trips, 12), hi = lo * 1.8f, bd = 1e9f;
     int best = -1;
     for (int n = 0; n < 40 && w->ncustom; n++) {
@@ -249,15 +372,16 @@ static int choose_goal(Play *p) {
     if (!stop_at(w, M.at, 45.0f)) return 0;
     int g = nearest_lane(w, p->me, 80.0f, 1);
     if (g < 0) return 0;
-    f32 d = (f32)g_dist[g], slack = MAX(SLACK_LAST, SLACK_FIRST - SLACK_STEP * (f32)M.trips);
-    M.limit = M.clock = T_EXTRA + d / V_REF * slack;
+    f32 d = (f32)g_dist[g];
+    set_clock(d);
     LOG("taxi mode: trip %d to shop %d at %.0f %.0f, %.0f by road, %.0f s (f%d)", M.trips + 1, best, M.at.x, M.at.z, d, M.limit, p->frame);
     return 1;
 }
+static int pay_of(void) { return !M.fare ? PAY : royal(M.fare - 1) ? ROYAL_PAY : FARE_PAY; }
 static int bonus(void) { f32 k = M.clock / M.limit; return k > FAST2 ? 2 : k > FAST1 ? 1 : 0; }
 
 static void arrived(Play *p) {
-    int extra = bonus(), pay = PAY + extra;
+    int extra = bonus(), pay = pay_of() + extra;
     Ped *pd = &p->peds->p[M.who];
     M.trips++;
     int streak = M.trips % STREAK == 0;
@@ -270,9 +394,13 @@ static void arrived(Play *p) {
     else snprintf(m, sizeof m, T("[OK] THERE! [GOLD] +%d GOLD"), pay);
     msg(p, m, 3.5f);
     if (p->sfx->coin) snd_play(p->sfx->coin, 1.0f, 1.0f, 0, 0);
-    if (extra) line(p, g_out);
+    if (extra && !M.fare) line(p, g_out);
+    if (M.fare) M.fares++, M.since = 0;
+    else M.since++;
     LOG("taxi mode: there after %.1f of %.0f s, +%d gold (extra %d%s) (f%d)", M.limit - M.clock, M.limit, pay, extra, streak ? ", streak" : "", p->frame);
     put_off(p, M.at);
+    if (M.fare && royal(M.fare - 1)) pd->nohurt = 1; /* (a guest among his enemies) */
+    M.fare = 0, M.say_t = 0;
     pd->tq = TQ_TAXI, pd->goal = M.at, pd->goal_yaw = pd->a.yaw;
     M.walker = M.who, M.walk_t = 14.0f, M.walk_to = M.at;
     look_again(p, REST_T);
@@ -286,6 +414,7 @@ void taximode_input(Play *p, Input *in) {
         in->pressed &= ~BTN_TAUNT;
         if (M.st == M_OFF) {
             M.trips = M.gold = 0, M.last = -1;
+            M.fare = M.fares = M.since = 0;
             look_again(p, 0.3f);
             if (p->sfx->confirm) snd_play(p->sfx->confirm, 0.9f, 1.0f, 0, 0);
             radio_song("taxi_0", SONG_LOOP);
@@ -337,11 +466,17 @@ void taximode_update(Play *p, f32 dt) {
         }
         return;
     }
+    if (M.st == M_FETCH && M.who < 0) { /* the king / the admiral: he comes out when the taxi is near */
+        f32 l = v3_dist_xz(p->me, M.at);
+        if (l < ROYAL_NEAR) M.who = peds_spawn_fare(ps, p->w, M.fare - 1 == F_KING, v3_add(M.at, v3(0, 0.6f, 0)), atan2f(-(p->me.z - M.at.z), p->me.x - M.at.x));
+        return;
+    }
     Ped *pd = &ps->p[M.who];
     if (!pd->active || pd->state != PED_WALK || pd->hp <= 0 || (M.st == M_RIDE ? !pd->seated : pd->tq != TQ_TAXI)) { /* frightened, shot, gone */
         LOG("taxi mode: lost passenger %d (active %d state %d tq %d)", M.who, pd->active, pd->state, pd->tq);
         if (pd->active) pd->a.wave = 0, pd->tq = 0;
         if (pd->active && M.st == M_RIDE) pd->nohurt = pd->seated = 0, pd->a.sit = 0;
+        M.fare = 0;
         look_again(p, 1.0f);
         return;
     }
@@ -350,6 +485,7 @@ void taximode_update(Play *p, f32 dt) {
         pd->goal = M.at, pd->goal_yaw = atan2f(-(c->pos.z - pd->a.pos.z), c->pos.x - pd->a.pos.x);
         pd->a.wave = v3_dist2_xz(pd->a.pos, M.at) < 9.0f ? 1.0f : 0.0f;
         if ((d < STOP_R || v3_dist_xz(c->pos, M.zone) < STOP_R - 3.0f) && fabsf(c->speed) < STOP_SPEED) pd->a.wave = 0, M.st = M_BOARD, M.t = 0;
+        else if (d > 220.0f && M.fare && royal(M.fare - 1)) drop_fare(p);
         else if (d > 220.0f) free_ped(ps, p->w, M.who), look_again(p, 0.3f); /* (he drove off: another one) */
     } else if (M.st == M_BOARD) {
         Vec3 at = door(p, pd->a.pos);
@@ -360,12 +496,20 @@ void taximode_update(Play *p, f32 dt) {
             pd->tq = 0, pd->seated = 1, pd->a.wave = 0;
             pd->nohurt = 1; /* (safe in the car: a brawl in the street knocked him out of it) */
             M.st = M_RIDE, M.t = 0;
-            line(p, g_in);
-            msg(p, "[CLOCK][TAXI] DRIVE FAST - FOLLOW THE ARROW!", 3.0f);
+            if (M.fare) msg(p, k_fare[M.fare - 1].text, 5.0f), M.say_t = 4.0f, M.fart_t = 5.0f;
+            else line(p, g_in), msg(p, "[CLOCK][TAXI] DRIVE FAST - FOLLOW THE ARROW!", 3.0f);
         }
     } else { /* on the way */
         f32 was = M.clock;
         M.clock -= dt;
+        if (M.say_t > 0 && ((M.say_t -= dt) <= 0 || line(p, g_fare))) {
+            LOG("taxi mode: special fare %d %s", M.fare - 1, M.say_t > 0 ? "says his line" : g_fare ? "has no line ready" : "has no lines");
+            M.say_t = 0;
+        }
+        if (M.fare - 1 == F_POOP && (M.fart_t -= dt) <= 0) { /* he can hardly hold it */
+            M.fart_t = play_rnd(4.0f, 8.0f);
+            if (dragon_fart()) snd_play(dragon_fart(), 1.2f, play_rnd(0.8f, 1.15f), 0, 0);
+        }
         if (M.clock < 5.0f && (int)M.clock != (int)was && p->sfx->confirm) snd_play(p->sfx->confirm, 0.5f, 1.6f, 0, 0);
         if ((v3_dist_xz(c->pos, M.zone) < STOP_R - 3.0f || v3_dist_xz(c->pos, M.at) < STOP_R) && fabsf(c->speed) < STOP_SPEED) arrived(p);
         else if (M.clock <= 0) {
@@ -399,7 +543,8 @@ void taximode_draw(const Play *p) {
     if ((M.st != M_FETCH && M.st != M_RIDE) || !in_taxi(p)) return;
     const Car *c = &p->pl->car;
     f32 t = (f32)p->now;
-    if (M.st == M_FETCH) combat_marker(v3_add(p->peds->p[M.who].a.pos, v3(0, 0.5f, 0)), t);
+    if (M.st == M_FETCH && M.who < 0) combat_marker_big(v3_add(M.zone, v3(0, 2.0f, 0)), t, 2.0f);
+    else if (M.st == M_FETCH) combat_marker(v3_add(p->peds->p[M.who].a.pos, v3(0, 0.5f, 0)), t);
     else combat_marker_big(v3_add(M.zone, v3(0, 2.0f, 0)), t, 2.0f);
     if (g_zone) {
         f32 k = 1.0f + 0.06f * sinf(t * 4.0f);
@@ -443,7 +588,7 @@ void taximode_hud(const Play *p, int sw, int sh, f32 sc) {
         return;
     }
     button_line("[TAXI][X] PRESS {TAUNT}: STOP THE MISSIONS", sw, sh * 0.83f, 1.0f, sc, 0xffffffff);
-    snprintf(buf, sizeof buf, "[TAXI] %d   [GOLD] %d", M.trips, M.gold);
+    snprintf(buf, sizeof buf, "%s%s[TAXI] %d   [GOLD] %d", M.fare && M.st != M_LOOK && (M.st == M_RIDE || royal(M.fare - 1)) ? k_fare[M.fare - 1].icon : "", M.fare && M.st != M_LOOK && (M.st == M_RIDE || royal(M.fare - 1)) ? "   " : "", M.trips, M.gold);
     f32 s = sc * 1.4f, tw = icon_text_width(buf, s), y = sh * 0.12f;
     f32 bw = 110 * sc, w = MAX(tw, M.st == M_RIDE ? bw + 74 * sc : 0);
     r_quad2d((sw - w) * 0.5f - 5 * sc, y - 3 * sc, w + 10 * sc, 10 * s + (M.st == M_RIDE ? 20 : 6) * sc, 0, 0, 0, 0, 0, 0x70);
@@ -459,6 +604,6 @@ void taximode_hud(const Play *p, int sw, int sh, f32 sc) {
     r_quad2d(x + bw * FAST1, by - sc, sc, 9 * sc, 0, 0, 0, 0, 0, 0xffffffff);
     snprintf(buf, sizeof buf, "[CLOCK] %d", (int)ceilf(M.clock));
     icon_text_draw(buf, x + bw + 9 * sc, by - 1 * sc, sc, 0xffffffff);
-    snprintf(buf, sizeof buf, "[GOLD] %d", PAY + b);
+    snprintf(buf, sizeof buf, "[GOLD] %d", pay_of() + b);
     icon_text_draw(buf, x - icon_text_width(buf, sc) - 9 * sc, by - 1 * sc, sc, 0xffffffff);
 }

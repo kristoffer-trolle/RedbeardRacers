@@ -10,6 +10,8 @@
 #include "play.h"
 #include "shadow.h"
 
+int army_castle(const World *w, Vec3 *out); /* the middle of the knights' castle (0: none) */
+
 #define ARMY_N 12 /* (19-12 (3): too hard - 20 -> 16 -> 12, 3 rows of 4; the king is no. 5) */
 #define ARMY_HP(k) ((k) == ARMY_KING ? 5 : (k) % 3 ? 4 : 5) /* (pistol shots) every third knight and the king take one more: 53 in all */
 #define ARMY_KING 5      /* the king: in the middle of the ranks (row 1 of 3, 4 across - 19-12: was no. 9 of 20), bigger, glowing gold */

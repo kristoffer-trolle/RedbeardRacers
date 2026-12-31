@@ -407,6 +407,7 @@ static u32 lerp_rgb(u32 a, u32 b, f32 t) {
 }
 
 static f32 g_gdoor; /* round 70: the workshop's door, 0 shut .. 1 open */
+#define NITRO_ON (G.nitro && G.heli <= 1) /* the car's or the helicopter's (not the dragon's, not the spaceship's) */
 static f32 g_car_thr; /* round 69: the throttle this frame (the nitro's flames and roar) */
 
 static int nearest_parked(Vec3 p, f32 range) {
@@ -956,6 +957,7 @@ int drive_run(GameCtx *g) {
     MEMMAP("title_init");
     shadow_init(a); /* 17-12: Shadow Redbeard's beam */
     MEMMAP("shadow_init");
+    taximode_voices();
     brine_init(a); /* 17-12: Basil-Brine's lines */
     governor_init(a, w); /* 22-12: Governor Broadside's car */
     MEMMAP("brine_init");
@@ -1562,6 +1564,7 @@ int drive_run(GameCtx *g) {
             if (k >= 0 && frame_no == 200) peds_hurt(&peds, k, 99, v3(1, 0, 0), 0);
         }
         if (TESTENV("BRW_TEST_SHOP") && cmb.shop_kind == 4) { /* Octan test: buy, then get in */
+            if (frame_no == 99 && TESTENV("BRW_TEST_NITRO") && atoi(TESTENV("BRW_TEST_NITRO")) == 2 && G.nparked) G.parked[0].heli = 1; /* (2: for the helicopter) */
             if (frame_no == 100 && cmb.shop_open) { if (TESTENV("BRW_TEST_NITRO")) cmb.shop_sel = 2; in.pressed |= BTN_X; } /* (nitro test: the 3rd line) */
             if (frame_no == 125 && !G.in_car) G.hero.pos = v3_add(G.hero.pos, v3(3.0f, 0, 0)); /* step towards the car */
             if (frame_no == 130 && !G.in_car) in.pressed |= BTN_X;
@@ -1903,7 +1906,7 @@ int drive_run(GameCtx *g) {
                 f32 bd = 45.0f * 45.0f;
                 for (int k = 0; k < G.nparked; k++) {
                     Vec3 d = v3_sub(G.parked[k].pos, G.hero.pos);
-                    if (v3_dot(d, d) < bd && !G.parked[k].heli && !G.parked[k].burning) { bd = v3_dot(d, d); best = k; }
+                    if (v3_dot(d, d) < bd && G.parked[k].heli <= 1 && !G.parked[k].burning) { bd = v3_dot(d, d); best = k; }
                 }
                 cmb.msg_t = 3.0f;
                 if (best < 0) snprintf(cmb.msg, sizeof cmb.msg, "[CAR][FUEL] PARK YOUR CAR AT THE GAS STATION");
@@ -1912,7 +1915,7 @@ int drive_run(GameCtx *g) {
                 else {
                     cmb.gold -= NITRO_PRICE;
                     G.parked[best].nitro = 1;
-                    snprintf(cmb.msg, sizeof cmb.msg, "[FIRE][CAR][OK] NITRO! THE CAR IS 5 TIMES FASTER!");
+                    snprintf(cmb.msg, sizeof cmb.msg, "%s", G.parked[best].heli ? T("[FIRE][HELI][OK] NITRO! THE HELICOPTER FLIES MUCH FASTER!") : T("[FIRE][CAR][OK] NITRO! THE CAR IS 5 TIMES FASTER!"));
                     combat_magic(&cmb, v3_add(G.parked[best].pos, v3(0, 2.5f, 0)));
                     if (X.coin) snd_play(X.coin, 0.7f, 1.0f, 0, 0);
                     cmb.shop_open = 0;
@@ -2305,7 +2308,7 @@ int drive_run(GameCtx *g) {
             G.car.pad_mul = G.heli ? 0.0f : boostpad_player_mul(); /* 19-12: a speed pad */
             for (int s = 0; s < steps; s++) {
                 if (G.heli) /* the Octan helicopter: {A} climbs, {B} descends */
-                    heli_fly(&G.car, w, ci.throttle, ci.steer, (in.held & BTN_A) != 0, (in.held & hb_btn) != 0, G.heli == 3 ? SHIP_SPEED_MUL : 1.0f, dt / steps);
+                    heli_fly(&G.car, w, ci.throttle, ci.steer, (in.held & BTN_A) != 0, (in.held & hb_btn) != 0, G.heli == 3 ? SHIP_SPEED_MUL : NITRO_ON ? NITRO_HELI : 1.0f, dt / steps);
                 else
                     car_update(&G.car, w, &ci, dt / steps);
                 g_car_thr = ci.throttle;
@@ -2323,6 +2326,7 @@ int drive_run(GameCtx *g) {
                     c->speed = c->vy = 0;
                 } else good = *c, good_ok = 1;
             }
+            if (TESTENV("BRW_LOGFLY") && frame_no % 60 == 0) LOG("fly: heli %d nitro %d speed %.0f height %.0f", G.heli, G.nitro, G.car.speed, G.car.pos.y);
             G.rotor += dt * (G.heli ? (G.car.on_ground && G.car.speed < 1.0f && !(in.held & BTN_A) ? 14.0f : 30.0f) : 0.0f);
         } else {
             f32 fwd = autowalk && (!TESTENV("BRW_AUTOWALK_AT") || frame_no >= atoi(TESTENV("BRW_AUTOWALK_AT"))) ? 1.0f : in.ly; /* (BRW_AUTOWALK_AT: start later) */
@@ -3226,7 +3230,7 @@ int drive_run(GameCtx *g) {
             }
             { /* round 69: the nitro roar - on the gas, louder and higher the faster (a whoosh when it kicks in) */
                 f32 want = 0;
-                if (G.in_car && G.nitro && !G.heli && G.car.speed > 1.0f)
+                if (G.in_car && NITRO_ON && G.car.speed > 1.0f)
                     want = CLAMP(g_car_thr, 0.0f, 1.0f) * (0.35f + 0.65f * CLAMP(G.car.speed / 160.0f, 0.0f, 1.0f)) + 0.25f * CLAMP((G.car.speed - 49.0f) / 150.0f, 0.0f, 1.0f);
                 G.nitro_snd += (want - G.nitro_snd) * CLAMP(dt * (want > G.nitro_snd ? 6.0f : 2.5f), 0, 1);
                 if (X.nitro && G.nitro_snd > 0.02f) {
@@ -4098,7 +4102,7 @@ int drive_run(GameCtx *g) {
         far += gfog;
         static f32 g_fovk; /* round 69: nitro - the view widens at speed */
         f32 padk = G.in_car && !G.heli ? (boostpad_player_mul() - 1.0f) / 0.7f : 0.0f; /* 19-12: a boost pad looks like nitro */
-        g_fovk += (MAX(G.in_car && G.nitro && !G.heli ? CLAMP((fabsf(G.car.speed) - NITRO_STREAK_FROM) / 140.0f, 0.0f, 1.0f) : 0.0f, 0.75f * padk) - g_fovk) * CLAMP(dt * 3.0f, 0, 1);
+        g_fovk += (MAX(G.in_car && NITRO_ON ? CLAMP((fabsf(G.car.speed) - NITRO_STREAK_FROM) / 140.0f, 0.0f, 1.0f) : 0.0f, 0.75f * padk) - g_fovk) * CLAMP(dt * 3.0f, 0, 1);
         Mat4 proj = m4_perspective(1.05f + 0.28f * g_fovk, (f32)sw / (f32)(sh ? sh : 1), 0.5f, far);
         Mat4 view = m4_look_at(eye, target, v3(0, 1, 0));
         Mat4 vp = m4_mul(&proj, &view), cvp = vp; /* (cvp: what is on the screen - for leaving things out) */
@@ -4368,7 +4372,7 @@ int drive_run(GameCtx *g) {
                 carvis_draw_ex(cv, G.paint ? carvis_paint_body(G.vis, G.paint) : NULL, drv, dm, &cm);
                 g_carvis_driver_wide = 1.0f;
                 if (!G.heli) plate_draw(cv, &cm, G.plate);
-                if (G.nitro && !G.heli && cv->body) { /* round 69: nitro - fire out of two pipes at the back while on the gas */
+                if (NITRO_ON && cv->body) { /* round 69: nitro - fire out of two pipes at the back while on the gas */
                     f32 k = g_car_thr > 0.05f && G.car.speed > -1.0f ? CLAMP(g_car_thr, 0.0f, 1.0f) * (0.45f + 0.55f * CLAMP(G.car.speed / 150.0f, 0.0f, 1.0f)) : 0.0f;
                     Vec3 back = v3_scale(car_forward(&G.car), -1.0f);
                     f32 bx = cv->body->h->bmin[0] - 0.2f, by = cv->lift + 1.1f;
@@ -4561,7 +4565,7 @@ int drive_run(GameCtx *g) {
 #endif
             r_begin_2d(sw, sh);
             { /* round 69: speed streaks ("motion blur") over the nitro speed; 19-12: and on a boost pad */
-                f32 st = G.in_car && G.nitro && !G.heli ? CLAMP((fabsf(G.car.speed) - NITRO_STREAK_FROM) / 120.0f, 0.0f, 1.0f) : 0.0f;
+                f32 st = G.in_car && NITRO_ON ? CLAMP((fabsf(G.car.speed) - NITRO_STREAK_FROM) / 120.0f, 0.0f, 1.0f) : 0.0f;
                 if (G.in_car && !G.heli) st = MAX(st, 0.85f * (boostpad_player_mul() - 1.0f) / 0.7f);
                 if (st > 0.0f) nitro_streaks(sw, sh, st, (u32)frame_no);
             }
