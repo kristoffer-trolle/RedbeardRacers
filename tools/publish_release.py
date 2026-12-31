@@ -1,11 +1,11 @@
 """Puts dist/<version>/ (tools/make_release.py) on GitHub and takes the older releases away. Everything must be committed first.
 
-    python -I tools/publish_release.py ["what is new, one line"] [--pc | --android | --rest]
+    python -I tools/publish_release.py ["what is new, one line"] [--pc] [--android] | [--rest]
 
 1. pushes main, makes the release <version> with every file of dist/<version>/ (a draft until all files are up and have the right size)
 2. commits update.txt in the repository's root and pushes it: from now on the games out there find the update
 3. deletes the older releases and their tags (--pc / --android, made with the same in make_release.py: they stay - the other systems'
-   files are there; --android is not marked "latest" either: that stays the one with the PC game)
+   files are there; --android alone is not marked "latest" either: that stays the one with the PC game)
 --rest: the whole release after an --android one of the same version - the missing files go into it
 Signs in with what git itself uses for github.com (git credential)."""
 import hashlib
@@ -60,7 +60,7 @@ def main():
     if ("version " + ver) not in open(os.path.join(d, "update.txt"), encoding="ascii").read().split("\n"):
         sys.exit("dist/%s is not that version" % ver)
     has = [os.path.exists(os.path.join(d, f)) for f in ("pc-brw.exe", "wii-boot.dol", "RedbeardRacers.apk")]
-    if has != ([True, False, False] if pc else [False, False, True] if android else [True, True, True]):
+    if has != ([pc, False, android] if pc or android else [True, True, True]):
         sys.exit("dist/%s and --pc / --android do not fit" % ver)
     TOKEN = token()
     if call("GET", API)["private"]:
@@ -89,7 +89,7 @@ def main():
         if a["size"] != len(b) or a["name"] != f:
             sys.exit("%s came up as %s, %d bytes" % (f, a["name"], a["size"]))
         print("up: %s (%.1f MB)" % (f, len(b) / 1048576.0), flush=True)
-    call("PATCH", API + "/releases/%d" % rel["id"], {"draft": False, "make_latest": "false" if android else "true"})
+    call("PATCH", API + "/releases/%d" % rel["id"], {"draft": False, "make_latest": "false" if android and not pc else "true"})
     shutil.copyfile(os.path.join(d, "update.txt"), os.path.join(ROOT, "update.txt"))
     git("add", "update.txt")
     git("commit", "-m", "Release " + ver + (": all systems" if rest else ""))

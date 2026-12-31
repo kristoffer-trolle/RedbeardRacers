@@ -765,6 +765,7 @@ void combat_drop_gold(Combat *c, Vec3 p, int coins) {
     c->pick[i].wpn = 0;
     c->pick[i].gold = coins;
     c->pick[i].life = 120.0f;
+    c->pick[i].lat = v3(1e6f, 0, 0), c->pick[i].lift = 0;
 }
 
 /* the weapons: name (switching), HUD (%d = shots), picked-up message, rank (a better one picked up goes into his
@@ -1152,6 +1153,18 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
             f32 step = MIN(dl, (8.0f + 30.0f * (1.0f - dl / COIN_MAGNET)) * dt);
             c->pick[i].pos = v3_add(c->pick[i].pos, v3_scale(d, step / dl));
         }
+    for (int i = 0; i < c->npick; i++) { /* a big coin stands on the highest ground under its width (a slope, a kerb), also while it glides */
+        Vec3 q = c->pick[i].pos;
+        if (c->pick[i].gold < 3 || v3_dist2_xz(q, c->pick[i].lat) < 0.04f) continue;
+        f32 r = COIN_R(c->pick[i].gold), top = q.y;
+        for (int k = 0; k < 16; k++) { /* two rings: the edge and half way */
+            GroundHit g;
+            f32 a = 0.7853982f * (f32)k, l = k < 8 ? r : 0.5f * r;
+            if (world_ground(w, q.x + cosf(a) * l, q.z + sinf(a) * l, q.y + r, &g)) top = MAX(top, g.y);
+        }
+        c->pick[i].lat = q, c->pick[i].lift = top - q.y;
+        if (TESTENV("BRW_LOGCOIN")) LOG("coin: %d gold at %.1f %.1f %.1f, lifted %.1f", c->pick[i].gold, q.x, q.y, q.z, top - q.y);
+    }
     for (int i = 0; i < c->npick; i++) { /* walk (or drive) over a pistol: pick it up */
         Vec3 d = v3_sub(c->pick[i].pos, at);
         if (d.x * d.x + d.z * d.z >= pr * pr || fabsf(d.y) >= 3.5f) continue;
@@ -1589,7 +1602,7 @@ void combat_draw_pickups(Combat *c, f32 time) {
             r_draw_model(g_laser_gun, &m);
         } else if (c->pick[i].gold && g_coin) {
             f32 cs = cosf(yaw * 1.5f), sn = sinf(yaw * 1.5f), s = 1.0f + 0.25f * (c->pick[i].gold - 1), age = 120.0f - c->pick[i].life;
-            p.y += MAX(0.0f, 0.95f * s - 1.2f); /* (a big one stands on the ground, not in it) */
+            p.y += c->pick[i].lift + MAX(0.0f, 0.95f * s - 1.2f); /* (a big one stands on the ground, not in it) */
             if (c->pick[i].gold >= 10) p.y += MAX(0.0f, 40.0f - 35.0f * age * age); /* and comes down from above */
             Mat4 m = {{cs * s, 0, -sn * s, 0, 0, s, 0, 0, sn * s, 0, cs * s, 0, p.x, p.y + 0.4f, p.z, 1}};
             r_draw_model(g_coin, &m);

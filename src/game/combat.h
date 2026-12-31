@@ -56,7 +56,7 @@ typedef struct {
     int gold;
     int heli_paid; /* the Octan conversion was paid once: free from then on (saved, save.c) */
     int shop_open, shop_sel; /* the seller's menu */
-    struct { Vec3 pos; int ammo, gold, wpn; f32 life; } pick[MAX_PICKUPS];
+    struct { Vec3 pos; int ammo, gold, wpn; f32 life; Vec3 lat; f32 lift; /* a big coin: so much higher than pos is the ground under its whole width (worked out at lat) */ } pick[MAX_PICKUPS];
     int npick;
     struct { Vec3 a, b; f32 t; int arrow; } tr[MAX_TRACERS];
     int ntr;
@@ -149,6 +149,7 @@ void combat_ice_man(Vec3 p, f32 k); /* ... and round a figure (Redbeard, frozen 
 void combat_ice_car(const Mat4 *car_matrix, f32 frozen_t); /* the freeze gun's ice block round a car */
 void combat_gunsmoke(Combat *c, Vec3 p, Vec3 dir); /* a tank's / a big gun's shot: a flash and thin, very see-through smoke */
 void combat_magic(Combat *c, Vec3 p); /* the pirate musket's hit: white puff + coloured sparkles */
+#define COIN_R(gold) (0.95f * (1.0f + 0.25f * (f32)((gold) - 1))) /* how big a coin worth so much is */
 void combat_explode(Combat *c, Vec3 p);
 void combat_explode_big(Combat *c, Vec3 p, f32 size); /* the bazooka: a comically big one */
 void combat_magic_size(Combat *c, Vec3 p, f32 size);  /* the musket's magic, bigger (2.4: a pirate made) */

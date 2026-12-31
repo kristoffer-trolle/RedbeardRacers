@@ -70,6 +70,14 @@ static struct {
 } K;
 
 /* ---- the shapes: every part round its own joint, x ahead ---- */
+#define TOWN_R 230.0f     /* the town: round the middle of the bank, the DJ club and the burger bar */
+#define TOWN_PULL 0.85f   /* so often it takes the way there */
+#define MAX_WAY 4096
+#define WAY_NONE 0xffff   /* no road for it (a tunnel) */
+#define WAY_FAR 0xfffe    /* no way from here to the town */
+static u16 g_way[MAX_WAY];
+static int g_way_done;
+static int g_nway;        /* 0: not worked out */
 static Vec3 at3(Vec3 o, f32 x, f32 y, f32 z) { return v3(o.x + x, o.y + y, o.z + z); }
 
 static void plate(MeshBuilder *mb, Vec3 o, f32 x, f32 y, f32 z, f32 s, f32 lean) { /* a slanted back plate, like a slope brick */
@@ -223,6 +231,7 @@ void kaiju_init(Arena *a, const char *root) {
     K.roar[1] = snd_load(a, root, "sfx/kaiju_roar1.bra");
 #endif
     K.next = KAIJU_FIRST;
+    g_nway = g_way_done = 0;
     K.ped = K.car = K.flying = K.lane = K.prev = K.foe = -1;
     kaijufoe_init();
     int tris[LEVELS] = {0};
@@ -304,7 +313,7 @@ static void to_sea(Play *p) {
     K.last_shot = p->cmb->nshot;
 }
 
-/* ---- the roads: from sample to sample like a car, a new way at a junction ---- */
+/* ---- the roads: from sample to sample like a car, a new way at a junction - mostly towards the town ---- */
 static int road_of(const World *w, int g) {
     for (int r = 0; r < w->nlroad; r++) if (g >= w->lroad[r].first && g < w->lroad[r].first + w->lroad[r].n) return r;
     return -1;
@@ -323,15 +332,16 @@ static int nearest(const World *w, Vec3 q) {
     }
     return b;
 }
-static int next_sample(const World *w, int g, int from) {
-    int out[8], n = 0, r = road_of(w, g);
-    if (r < 0) return -1;
+static int ways(const World *w, int g, int from, int *out, int *on) { /* the samples g leads to (up to 8), without from; on: straight ahead (-1: none) */
+    int n = 0, r = road_of(w, g);
+    *on = -1;
+    if (r < 0) return 0;
     const __typeof__(w->lroad[0]) *rd = &w->lroad[r];
-    int i = g - rd->first, on = -1;
-#define WAY(x) do { int x_ = (x); if (x_ >= 0 && x_ < w->nlane && x_ != from && n < 8 && lane_ok(w, x_)) out[n++] = x_; } while (0)
+    int i = g - rd->first;
+#define WAY(x) do { int x_ = (x); if (x_ >= 0 && x_ < w->nlane && x_ != from && n < 8 && (g_nway ? g_way[x_] != WAY_NONE : lane_ok(w, x_))) out[n++] = x_; } while (0)
     if (i > 0 || rd->loop) WAY(rd->first + (i + rd->n - 1) % rd->n);
     if (i < rd->n - 1 || rd->loop) WAY(rd->first + (i + 1) % rd->n);
-    if (n == 1) on = out[0];
+    if (n == 1) *on = out[0];
     for (int e = 0; e < 2; e++) if (i == (e ? rd->n - 1 : 0) && rd->end_road[e] >= 0) WAY(w->lroad[rd->end_road[e]].first + rd->end_s[e]);
     for (int j = 0; j < w->ntj; j++) {
         const __typeof__(w->tj[0]) *t = &w->tj[j];
@@ -340,7 +350,41 @@ static int next_sample(const World *w, int g, int from) {
         if (g == side) WAY(main_);
     }
 #undef WAY
+    return n;
+}
+/* how far (samples by road) every piece of road is from the middle of the town: 0 in it. Once, before it comes ashore */
+static void town_ways(const World *w) {
+    Vec3 c = v3(0, 0, 0);
+    int k = 0, more = 1, sweeps = 0, in = 0;
+    if (w->bank_on) c = v3_add(c, w->bank_c[0]), k++;
+    if (w->dj_on) c = v3_add(c, w->dj_front), k++;
+    if (w->burger_on) c = v3_add(c, w->burger_p), k++;
+    g_nway = 0;
+    if (!k || w->nlane > MAX_WAY) { LOG("kaiju: no way to the town (%d road samples)", w->nlane); return; }
+    c = v3_scale(c, 1.0f / (f32)k);
+    for (int g = 0; g < w->nlane; g++) g_way[g] = !lane_ok(w, g) ? WAY_NONE : v3_dist_xz(w->lane[g], c) < TOWN_R ? 0 : WAY_FAR, in += g_way[g] == 0;
+    for (; more && sweeps < 40; sweeps++) { /* (to and fro along the roads: few sweeps) */
+        more = 0;
+        for (int q = 0; q < w->nlane; q++) {
+            int g = sweeps & 1 ? w->nlane - 1 - q : q, out[8], on;
+            if (g_way[g] == WAY_NONE || !g_way[g]) continue;
+            for (int m = ways(w, g, -1, out, &on) - 1; m >= 0; m--)
+                if (g_way[out[m]] < WAY_FAR && g_way[out[m]] + 1 < g_way[g]) g_way[g] = (u16)(g_way[out[m]] + 1), more = 1;
+        }
+    }
+    g_nway = w->nlane;
+    LOG("kaiju: the town's middle %.0f %.0f, %d of %d road samples in it, %d sweeps", c.x, c.z, in, w->nlane, sweeps);
+}
+static int next_sample(const World *w, int g, int from) {
+    int out[8], on, n = ways(w, g, from, out, &on);
     if (!n) return from; /* a dead end: back */
+    if (n > 1 && g_nway && play_rnd(0, 1) < TOWN_PULL) { /* a junction: mostly towards the town, and round in it */
+        int best = WAY_NONE, m = 0, keep = 0;
+        for (int i = 0; i < n; i++) best = MIN(best, g_way[out[i]]);
+        for (int i = 0; i < n; i++) if (g_way[out[i]] == best) keep |= out[i] == on, out[m++] = out[i];
+        n = m;
+        if (!keep) on = -1;
+    }
     if (on >= 0 && play_rnd(0, 1) < 0.55f) return on;
     return out[(int)play_rnd(0, n - 0.01f)];
 }
@@ -758,6 +802,8 @@ void kaiju_update(Play *p, f32 dt) {
             smash(p, v3_add(K.pos, v3_scale(ahead(K.yaw), 34.0f)), 22.0f, 1, 30.0f);
             Vec3 g = d < 70.0f ? v3_lerp(p->me, K.pos, 0.3f) : K.pos;
             GroundHit gh;
+            Vec3 mid = v3(g.x, K.pos.y + COIN_R(KAIJU_GOLD) + 1.0f, g.z), pn;
+            if (world_push_sphere(w, &mid, COIN_R(KAIJU_GOLD), 0.7f, &pn)) g.x = mid.x, g.z = mid.z; /* (not half in a house) */
             g.y = world_ground(w, g.x, g.z, K.pos.y + 12.0f, &gh) ? MAX(gh.y, w->sea_level) : w->sea_level; /* (on the ground, however high up he is) */
             combat_drop_gold(cb, g, KAIJU_GOLD);
             LOG("kaiju: its gold at %.0f %.1f %.0f", g.x, g.y, g.z);
@@ -767,6 +813,7 @@ void kaiju_update(Play *p, f32 dt) {
         pose();
         return;
     }
+    if (!g_nway && !g_way_done) g_way_done = 1, town_ways(w);
     if (K.st == K_SEA) {
         K.pos = K.home, K.pos.y += 0.7f * sinf((f32)K.clock * 0.8f);
         K.yaw += 0.05f * sinf((f32)K.clock * 0.23f) * dt;

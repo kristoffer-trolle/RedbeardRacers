@@ -1,8 +1,8 @@
 """Makes a release in dist/<version>/ from finished builds (build/, build-wii/, build-3ds/, build-n3ds/, build-android/) and the packs
 (tools/make_pack.py, tools/make_3ds.py). The version: src/core/version.h. No LEGO Racers data goes in.
 
-    python -I tools/make_release.py [--pc | --android]     (--pc: a release for the PC only - no console / Android files beside the zip, none
-                                                            in update.txt; --android: only the APK)
+    python -I tools/make_release.py [--pc] [--android]     (--pc: a release for the PC only - no console / Android files beside the zip, none
+                                                            in update.txt; --android: only the APK; both: the PC and Android TV)
 
   RedbeardRacers-<v>-windows.zip   everything: the PC game, disc/ (for the player's own disc), setup/ (makes the data the first time)
                                    and the Wii + 3DS programs (setup puts them in sdcard/ with their data)
@@ -118,7 +118,7 @@ def apk_only():
 
 
 def main():
-    if "--android" in sys.argv:
+    if "--android" in sys.argv and "--pc" not in sys.argv:
         return apk_only()
     for f in ("build/brw.exe", "Redbeard Racers.exe", "build-test/bra_adpcm.exe"):
         check_dlls(p(f))
@@ -138,8 +138,9 @@ def main():
     meta = open(p("wii", "meta.xml"), encoding="utf-8").read()
     meta = re.sub(r"<version>.*?</version>", "<version>%s</version>" % ver, meta)
     meta = re.sub(r"<release_date>.*?</release_date>", "<release_date>%s</release_date>" % time.strftime("%Y%m%d"), meta)
-    with open(p("wii", "meta.xml"), "w", encoding="utf-8", newline="\n") as f:
-        f.write(meta)
+    if "--pc" not in sys.argv:  # (else the consoles' programs in the zip are still the last version's)
+        with open(p("wii", "meta.xml"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(meta)
     consoles = {"wii": [("build-wii/brw.dol", "boot.dol"), ("wii/meta.xml", "meta.xml"), ("wii/icon.png", "icon.png")],
                 "3ds": [("build-3ds/brw.3dsx", "brw.3dsx"), ("build-n3ds/brw_new3ds.3dsx", "../brw_new3ds.3dsx")]}
     G = {"pc": p("gamedata", "out", "pcrel"), "wii": p("gamedata", "out", "wii"), "3ds": p("gamedata", "out", "3ds")}
@@ -185,7 +186,7 @@ def main():
     for plat, src in (("pc", "pc"), ("wii", "wii"), ("3ds", "3ds"), ("n3ds", "3ds")):
         files += [(plat, "data/" + f, os.path.join(G[src], f), src + "-" + f) for f in ("own.bin", "music.bin")]
     if "--pc" in sys.argv:
-        files = [f for f in files if f[0] == "pc"]
+        files = [f for f in files if f[0] == "pc" or (f[0] == "android" and "--android" in sys.argv)]
     for _, _, path, name in files:
         b = open(path, "rb").read()
         if name.endswith(".apk"):

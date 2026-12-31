@@ -1268,6 +1268,12 @@ int drive_run(GameCtx *g) {
             in.ly = 1.0f, in.gas = 1.0f; /* (and drives off in it) */
             if (frame_no % 30 == 0) LOG("polsteal: in car %s speed %.1f at %.0f %.0f", carvis_get(G.vis) ? carvis_get(G.vis)->prefix : "?", G.car.speed, G.car.pos.x, G.car.pos.z);
         }
+        if (TESTENV("BRW_TEST_BIGCOIN") && frame_no == 20) { /* test: a coin worth so much, 26 in front of him, on the ground */
+            Vec3 q = v3_add(me, v3_scale(v3(cosf(G.hero.yaw), 0, -sinf(G.hero.yaw)), 26.0f));
+            GroundHit gh;
+            if (world_ground(w, q.x, q.z, me.y + 15.0f, &gh)) q.y = gh.y;
+            combat_drop_gold(&cmb, q, atoi(TESTENV("BRW_TEST_BIGCOIN")));
+        }
         if (TESTENV("BRW_TEST_COINS") && frame_no == 20) for (int k = 0; k < 4; k++) combat_drop_gold(&cmb, v3_add(me, v3(k * 3.0f - 4.5f, 2.0f, 24.0f)), 1); /* test: coins on the ground */
         if (TESTENV("BRW_TEST_GOLD") && !TESTENV("BRW_TEST_SHOP") && frame_no == 2) cmb.gold = atoi(TESTENV("BRW_TEST_GOLD")); /* test: some gold */
         if (TESTENV("BRW_TEST_PARK") && frame_no == 30 && G.nparked < MAX_PARKED - 1 && w->park_hu > 0) { /* test: one on the car park, one outside, restart */
