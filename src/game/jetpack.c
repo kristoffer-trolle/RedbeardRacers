@@ -15,10 +15,11 @@
 #define NOZZLE_Z 0.52f
 
 static Model *g_pack;
+static Sound *g_snd;
 static f32 g_k; /* how hard it burns, smoothed 0..1 */
 static int g_ch = -1;
 
-void jetpack_init(Arena *a) { /* x forward, z to the side: two white tanks with red tops on a grey plate, nozzles below */
+void jetpack_init(Arena *a, const char *root) { /* x forward, z to the side: two white tanks with red tops on a grey plate, nozzles below */
     MeshBuilder mb;
     g_k = 0, g_ch = -1;
     if (!mb_begin(&mb, a, 2.5f)) return;
@@ -32,6 +33,7 @@ void jetpack_init(Arena *a) { /* x forward, z to the side: two white tanks with 
         sh_rod(&mb, v3(-0.15f, NOZZLE_Y, z), v3(-0.15f, -0.95f, z), 0.4f, 0.2f, 10, 0x4A4D50, 1);
     }
     g_pack = mb_finish(&mb, "jetpack");
+    g_snd = snd_load(a, root, "sfx/jetpack.bra"); /* (tools/sfx_jetpack.py) */
 }
 
 const Model *jetpack_model(void) { return g_pack; }
@@ -65,11 +67,11 @@ void jetpack_update(Play *p, f32 dt) {
     if (!on) told = 0;
     f32 want = h->jetting && !p->pl->swimming ? 1.0f : on && !h->on_ground && !p->pl->swimming ? 0.25f : 0.0f;
     g_k += (want - g_k) * CLAMP(8.0f * dt, 0.0f, 1.0f);
-    const Sound *s = p->sfx->nitro;
+    const Sound *s = g_snd ? g_snd : p->sfx->nitro;
     if (s && g_k > 0.03f) {
-        f32 pitch = 1.15f + 0.25f * g_k;
+        f32 pitch = 0.85f + 0.2f * g_k;
         if (g_ch < 0 || !snd_playing(g_ch)) g_ch = snd_play(s, 0.01f, pitch, 0, 1);
-        snd_set(g_ch, 0.22f * g_k, pitch, 0);
+        snd_set(g_ch, 1.1f * g_k, pitch, 0);
     } else if (g_ch >= 0) snd_stop(g_ch), g_ch = -1;
     if (TESTENV("BRW_LOGJET") && p->frame % 30 == 0) LOG("jet f%d: %.1f %.1f %.1f vy %.1f on %d burn %d ground %d hp %.1f", p->frame, h->pos.x, h->pos.y, h->pos.z, h->vel.y, on, h->jetting, h->on_ground, p->cmb->hp);
 }

@@ -21,6 +21,7 @@ void police_hit(int k, int dmg);
 int police_take(Vec3 hero, f32 range, Car *out); /* 14-12: he gets into a standing police car: 1 (and the car), it is no longer the police's (out NULL: only asks) */
 int police_vis(void);                 /* the police car's CarVis (-1: the old box model) */
 void police_ignite(Vec3 a, Vec3 b);
+int police_scorch(Vec3 c, f32 r); /* police cars on hot ground within r of c burn: how many */
 int police_road_nearest(const World *w, Vec3 p);     /* the road node nearest p (World.rnode) */
 int police_road_next(const World *w, int a, int b);  /* from node a towards node b: a node 2-3 steps along (-1: no way) */ /* the flamethrower's fire: police cars on it burn for 4 s, then blow up */
 

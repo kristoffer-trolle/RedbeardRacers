@@ -5,7 +5,7 @@
 
 #include "play.h"
 
-void jetpack_init(Arena *a);
+void jetpack_init(Arena *a, const char *root);
 const Model *jetpack_model(void); /* (the shop shows it) */
 void jetpack_update(Play *p, f32 dt);
 void jetpack_edge(Play *p, Vec3 from); /* after his step from `from`: never out past the edge of the sea */

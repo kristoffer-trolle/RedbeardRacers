@@ -236,12 +236,15 @@ void turret_update(Play *p, Input *in, Actor *hero, f32 dt) {
         g_lock = i;
     }
     int giant = 0;
-    if (g_lock < 0 && p->cmb->big_r > 0) { /* nobody there: a giant */
+    Vec3 gp = p->cmb->big_at;
+    if (p->cmb->big_r > 0 && (g_lock < 0 || v3_dist_xz(p->peds->p[g_lock].a.pos, piv) > 40.0f)) { /* a giant in the sights, nobody close: that one */
         Vec3 q = v3_sub(p->cmb->big_at, piv);
         f32 dl = v3_len(q);
-        giant = dl < RANGE && v3_dot(q, d) / dl > AIM_COS && world_raycast(w, v3_add(piv, v3_scale(d, 3.7f)), p->cmb->big_at) > 0.9f;
+        giant = dl < RANGE && v3_dot(q, d) / dl > MIN(AIM_COS, dl / sqrtf(dl * dl + 900.0f)); /* (anywhere on its body) */
+        if (giant && world_raycast(w, v3_add(piv, v3_scale(d, 3.7f)), gp) < 0.9f) gp = p->cmb->big_top, giant = world_raycast(w, v3_add(piv, v3_scale(d, 3.7f)), gp) > 0.9f;
+        if (giant) g_lock = -1;
     }
-    g_aim_at = giant ? p->cmb->big_at : g_lock >= 0 ? v3_add(p->peds->p[g_lock].a.pos, v3(0, 2.2f, 0)) : v3_add(piv, v3_scale(d, 60.0f));
+    g_aim_at = giant ? gp : g_lock >= 0 ? v3_add(p->peds->p[g_lock].a.pos, v3(0, 2.2f, 0)) : v3_add(piv, v3_scale(d, 60.0f));
     if (TESTENV("BRW_TURRET") && g_lock >= 0 && p->frame % 30 == 0) LOG("turret: locked on ped %d, %.0f away", g_lock, v3_len(v3_sub(g_aim_at, piv)));
     f32 spread = g_lock >= 0 ? MIN(SPREAD, SPREAD_AT / MAX(v3_len(v3_sub(g_aim_at, piv)), 1.0f)) : SPREAD;
     Vec3 fd = giant || g_lock >= 0 ? v3_norm(v3_sub(g_aim_at, v3_add(piv, v3_scale(d, 3.7f)))) : d;

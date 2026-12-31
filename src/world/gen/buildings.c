@@ -2150,7 +2150,7 @@ static void wind_shop(MeshBuilder *mb, u32 rgb) {
 
 /* The jetpack shop: the town house at ~(-1764, -41), beside the clothes shop - the jetpack (PU_JET) on a pedestal with its price
  * (World.gshop_*: {X} by it buys), a clerk behind the counter, and a huge jetpack on the roof, known from far off without reading. */
-#define JET_PRICE 20
+#define JET_PRICE 35
 static f32 g_jet_lx = 1e9f, g_jet_lz = 1e9f; /* the site (local), set by worldgen */
 static void big_jetpack(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 k) { /* seen from -z; y: the flames' tips */
     for (int s = -1; s <= 1; s += 2) {
@@ -2192,10 +2192,11 @@ static void jet_shop(MeshBuilder *mb, u32 rgb) {
         cbox(v3(px - 1.8f, by, pz - 1.8f), v3(px + 1.8f, by + 2.8f, pz + 1.8f));
         mb_box(mb, v3(px - 1.9f, by + 0.4f, pz - 2.5f), v3(px + 1.9f, by + 2.2f, pz - 2.3f), 0x1c1c22);
         mb_box(mb, v3(px + 0.4f, by + 0.7f, pz - 2.58f), v3(px + 1.6f, by + 1.9f, pz - 2.5f), 0xD9A52B); /* (read from -z: x mirrored) */
-        sign_letters(mb, "20", px - 0.8f, by + 0.8f, pz - 2.5f, 0.24f, 0xD9A52B);
+        sign_letters(mb, "35", px - 0.8f, by + 0.8f, pz - 2.5f, 0.24f, 0xD9A52B);
         if (g_cxf && g_w->ngshop < MAX_GSHOP) {
             int n = g_w->ngshop++;
             g_w->gshop_p[n] = m4_point(g_cxf, v3(px, by + 5.6f, pz));
+            g_w->jet_desk = m4_point(g_cxf, v3(8.5f, by + 2.0f, 2.0f));
             g_w->gshop_wpn[n] = 109, g_w->gshop_price[n] = JET_PRICE; /* (100 + PU_JET) */
         }
     }
@@ -3548,6 +3549,7 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
     }
     if (m) add_inst(m, xf, v3(p.x, base + 10, p.z), 60.0f);
     if (!strcmp(g_bld_what, "gold statue")) lit = 0;
+    else if (m && g_w->nhouse < (int)(sizeof g_w->house / sizeof *g_w->house)) g_w->house[g_w->nhouse] = v3(p.x, base, p.z), g_w->house_top[g_w->nhouse++] = m->h->bmax[1];
     if (m && lit && g_w->nflamp < (int)(sizeof g_w->flamp / sizeof *g_w->flamp)) { /* 22-12: the door lamp - on the front (local -z) */
         f32 fz = MAX(m->h->bmin[2], -40.0f);
         g_w->flamp[g_w->nflamp] = m4_point(&xf, v3(0, base + 9.0f, fz - 0.8f));

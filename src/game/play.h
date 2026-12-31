@@ -42,6 +42,7 @@ typedef struct PlayerState {
     struct { Model *m; Mat4 xf; Vec3 p, v; f32 t, spin; int barrel; } proj[6]; /* thrown things in the air */
     int swimming;
     f32 burn_t;      /* Redbeard's car is on fire: it blows up when this runs out (time to jump out) */
+    int burn_npc;    /* 1: not his doing (the lava) */
     int burn_parked; /* 1: a parked car is burning (the one with Parked.burning - he got out in time) */
     struct { Vec3 p, v; f32 t; } rocket; /* a bazooka rocket in the air */
     int help;        /* F1: the controls on the screen */
@@ -156,4 +157,5 @@ static inline void play_move_hero(Play *p, Vec3 at, f32 yaw) {
     p->pl->cam_snap = 1;
 }
 
+int play_in_car_park(const World *w, Vec3 p); /* the car park, the helicopter pads, the Octan workshop: what stands there is kept and saved (drive.c) */
 #endif

@@ -144,7 +144,7 @@ Mat4 yaw_matrix(Vec3 pos, f32 yaw) {
 
 /* city: start on foot next to the parked car; tracks: start driving */
 /* on the pirates' car park (cars left there stay when he dies or starts again) */
-static int in_car_park(const World *w, Vec3 p) {
+int play_in_car_park(const World *w, Vec3 p) {
     for (int k = 0; k < w->nhpad; k++) { /* (the helicopter pads count as the car park: kept and saved) */
         Vec3 d = v3_sub(p, w->hpad[k]);
         if (w->hpad_roof[k] ? d.x * d.x + d.z * d.z < 12.0f * 12.0f && fabsf(d.y) < 5.0f /* (on a roof: not what stands down in the street) */
@@ -167,7 +167,7 @@ static void spawn_player(const World *w, int on_foot, Vec3 pos, Vec3 fwd) {
     car_spawn(&G.car, w, pos, fwd);
     int keep = 0;
     for (int i = 0; i < G.nparked; i++) /* the cars on the car park stay (not a burning one); the rest are gone */
-        if (in_car_park(w, G.parked[i].pos) && !G.parked[i].burning && keep < MAX_PARKED - 1) G.parked[keep++] = G.parked[i];
+        if (play_in_car_park(w, G.parked[i].pos) && !G.parked[i].burning && keep < MAX_PARKED - 1) G.parked[keep++] = G.parked[i];
     G.nparked = keep;
     G.burn_parked = 0;
     G.burn_t = 0;
@@ -322,7 +322,7 @@ static void save_collect(const World *w, SaveData *s) {
      * (freed pirates, purchases, the Octan payment live for one game: prog_* without saving) */
     for (int i = 0; i < G.nparked && s->ncars < SAVE_MAX_CARS; i++) {
         const CarVis *cv = carvis_get(G.parked[i].vis);
-        if (!cv || !in_car_park(w, G.parked[i].pos) || G.parked[i].burning) continue;
+        if (!cv || !play_in_car_park(w, G.parked[i].pos) || G.parked[i].burning) continue;
         SaveCar *c = &s->cars[s->ncars++];
         memcpy(c->prefix, cv->prefix, sizeof c->prefix);
         c->prefix[sizeof c->prefix - 1] = 0;
@@ -333,9 +333,9 @@ static void save_collect(const World *w, SaveData *s) {
         c->nitro = G.parked[i].nitro;
         memcpy(c->plate, G.parked[i].plate, sizeof c->plate);
     }
-    if (G.in_car && fabsf(G.car.speed) < 1.0f && in_car_park(w, G.car.pos) && G.burn_t <= 0) save_add_design(s, G.vis);
+    if (G.in_car && fabsf(G.car.speed) < 1.0f && play_in_car_park(w, G.car.pos) && G.burn_t <= 0) save_add_design(s, G.vis);
     /* the vehicle he sits in, standing still on the car park (quitting from the driver's seat keeps it) */
-    if (G.in_car && fabsf(G.car.speed) < 1.0f && in_car_park(w, G.car.pos) && s->ncars < SAVE_MAX_CARS && G.burn_t <= 0) {
+    if (G.in_car && fabsf(G.car.speed) < 1.0f && play_in_car_park(w, G.car.pos) && s->ncars < SAVE_MAX_CARS && G.burn_t <= 0) {
         const CarVis *cv = carvis_get(G.vis);
         if (cv) {
             SaveCar *c = &s->cars[s->ncars++];
@@ -350,7 +350,7 @@ static void save_collect(const World *w, SaveData *s) {
         }
     }
     for (int i = 0; i < G.nparked; i++)
-        if (in_car_park(w, G.parked[i].pos) && !G.parked[i].burning) save_add_design(s, G.parked[i].vis);
+        if (play_in_car_park(w, G.parked[i].pos) && !G.parked[i].burning) save_add_design(s, G.parked[i].vis);
     for (int l = 0; l < 2; l++) signboard_get(0, l, s->sign[l], (int)sizeof s->sign[0]); /* round 71: the sign's text is kept too */
     for (int l = 0; l < 2; l++) signboard_get(1, l, s->bill[l], (int)sizeof s->bill[0]); /* 16-12: and the billboard's */
     s->bill_set = 1;
@@ -393,7 +393,7 @@ static void save_apply(const World *w, const SaveData *s) {
     }
     for (int i = 0; i < s->ncars && G.nparked < MAX_PARKED - 1; i++) {
         int vis = carvis_find(s->cars[i].prefix);
-        if (vis < 0 || !in_car_park(w, s->cars[i].pos)) { LOG("save: car %s skipped", s->cars[i].prefix); continue; }
+        if (vis < 0 || !play_in_car_park(w, s->cars[i].pos)) { LOG("save: car %s skipped", s->cars[i].prefix); continue; }
         int dup = 0; /* (not on top of one already there - the start car) */
         for (int k = 0; k < G.nparked; k++) dup |= v3_len(v3_sub(G.parked[k].pos, s->cars[i].pos)) < 3.0f;
         if (dup) continue;
@@ -437,7 +437,7 @@ static void enter_or_exit(Traffic *t, const World *w, Peds *ps) {
         if (fabsf(G.car.speed) > 12.0f && !air) { LOG("exit refused: speed %.1f (heli %d, stuck %.2f)", G.car.speed, G.heli, G.car.stuck_t); return; }
         if (G.nparked >= MAX_PARKED) { /* full: the oldest car left somewhere else (not on the car park) goes */
             int k = 0;
-            while (k < G.nparked && in_car_park(w, G.parked[k].pos)) k++;
+            while (k < G.nparked && play_in_car_park(w, G.parked[k].pos)) k++;
             if (k >= G.nparked) { /* (all on the car park: never stuck in the car - the oldest one goes) */
                 k = 0;
                 LOG("exit: all %d parked vehicles on the car park - the oldest goes", G.nparked);
@@ -683,7 +683,7 @@ int drive_run(GameCtx *g) {
     dragon_init(a, g->root);
     kaiju_init(a, g->root);
     parrot_init(a, g->root);
-    jetpack_init(a);
+    jetpack_init(a, g->root);
     MEMMAP("dragon_init");
     iceplanet_init(a); /* round 55c: the snow storm */
     MEMMAP("iceplanet_init");
@@ -1335,7 +1335,7 @@ int drive_run(GameCtx *g) {
             for (int k = 0; k < G.nparked; k++) LOG("parked %d: %s at %.1f %.1f %.1f yaw %.2f", k, carvis_get(G.parked[k].vis) ? carvis_get(G.parked[k].vis)->prefix : "?",
                                                     G.parked[k].pos.x, G.parked[k].pos.y, G.parked[k].pos.z, G.parked[k].yaw);
         if (TESTENV("BRW_TEST_PARK") && frame_no == 31)
-            for (int k = 0; k < G.nparked; k++) LOG("park test: car %d at %.0f %.0f (on the car park %d)", k, G.parked[k].pos.x, G.parked[k].pos.z, in_car_park(w, G.parked[k].pos));
+            for (int k = 0; k < G.nparked; k++) LOG("park test: car %d at %.0f %.0f (on the car park %d)", k, G.parked[k].pos.x, G.parked[k].pos.z, play_in_car_park(w, G.parked[k].pos));
         if (TESTENV("BRW_COLQUERY") && frame_no == 2) { /* test: "x,y,z,r" - the collision triangles round a point (an invisible wall?) */
             f32 qx = 0, qy = 0, qz = 0, qr = 3;
             sscanf(TESTENV("BRW_COLQUERY"), "%f,%f,%f,%f", &qx, &qy, &qz, &qr);
@@ -3000,6 +3000,10 @@ int drive_run(GameCtx *g) {
         if (G.rocket.t > 0) { /* flies straight; whatever it touches: a comically huge explosion that takes everything with it */
             G.rocket.t -= dt;
             Vec3 old = G.rocket.p;
+            if (cmb.rocket_big && cmb.big_r > 0) { /* after the giant: it walks on meanwhile */
+                Vec3 to = v3_norm(v3_sub(cmb.big_at, old)), v = v3_norm(G.rocket.v);
+                G.rocket.v = v3_scale(v3_norm(v3_lerp(v, to, CLAMP(3.0f * dt, 0, 1))), 95.0f);
+            }
             G.rocket.p = v3_add(G.rocket.p, v3_scale(G.rocket.v, dt));
             combat_tracer(&cmb, old, G.rocket.p);
             int boom = G.rocket.t <= 0 || world_raycast(w, old, G.rocket.p) < 1.0f;
@@ -3177,13 +3181,13 @@ int drive_run(GameCtx *g) {
                 int pi = 0;
                 while (pi < G.nparked && !G.parked[pi].burning) pi++;
                 if (pi < G.nparked) {
-                    bang_h[nbang] = 1; /* (his flamethrower) */
+                    bang_h[nbang] = !G.burn_npc; /* (his flamethrower) */
                     bang[nbang++] = G.parked[pi].pos;
                     combat_wreck(&cmb, G.parked[pi].pos, G.parked[pi].yaw, G.parked[pi].vis);
                     G.parked[pi] = G.parked[--G.nparked];
                 }
-                G.burn_parked = 0;
-                cars_blown++;
+                if (!G.burn_npc) cars_blown++;
+                G.burn_parked = G.burn_npc = 0;
             }
             if (G.in_car && cmb.car_hp <= 0 && G.burn_t <= 0 && !G.burn_parked) { /* Redbeard's own car: he goes up with it */
                 bang_h[nbang] = 0; /* (they wrecked it) */

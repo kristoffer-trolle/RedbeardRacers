@@ -374,6 +374,12 @@ int police_car(int k, Vec3 *pos) {
     return 1;
 }
 
+int police_scorch(Vec3 c, f32 r) { /* the lava: police cars in it burn */
+    int n = 0;
+    for (int k = 0; k < NPOL; k++)
+        if (P[k].active && P[k].hp > 0 && P[k].burn_t <= 0 && v3_dist_xz(P[k].car.pos, c) < r && fabsf(P[k].car.pos.y - c.y) < 8.0f) P[k].burn_t = 1.6f, n++;
+    return n;
+}
 void police_ignite(Vec3 a, Vec3 b) { /* the flamethrower's fire from a to b: police cars on it burn, then blow up */
     Vec3 d = v3_sub(b, a);
     f32 L = v3_len(d) + 1e-3f;
