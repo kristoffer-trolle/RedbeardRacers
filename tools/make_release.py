@@ -91,11 +91,8 @@ def check_dlls(exe):
         sys.exit("%s needs %s - link it in" % (exe, ", ".join(bad)))
 
 
-def apk_only():
-    """dist/<version>/ with the Android TV app alone"""
-    ver, disc = update_list.version()
-    out, name = p("dist", ver), "RedbeardRacers.apk"
-    apk = p("build-android", name)
+def check_apk(apk, ver):
+    """the ARM build of this very version (an older one installs itself again and again as the update) and no disc data in it"""
     with zipfile.ZipFile(apk) as z:
         libs = [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")]
         game = [n for n in libs if BUILD_MARK % ver.encode() in z.read(n)]
@@ -104,6 +101,14 @@ def apk_only():
         disc_files = [n for n in z.namelist() if n.lower().endswith((".jam", ".cab", ".iso")) or n.endswith("pack.bin")]
         if disc_files:
             sys.exit("disc data in the APK: %s" % disc_files)
+
+
+def apk_only():
+    """dist/<version>/ with the Android TV app alone"""
+    ver, disc = update_list.version()
+    out, name = p("dist", ver), "RedbeardRacers.apk"
+    apk = p("build-android", name)
+    check_apk(apk, ver)
     setup_tool.patient(setup_tool.remove_dir, out)
     os.makedirs(out)
     shutil.copyfile(apk, os.path.join(out, name))
@@ -183,6 +188,8 @@ def main():
         files = [f for f in files if f[0] == "pc"]
     for _, _, path, name in files:
         b = open(path, "rb").read()
+        if name.endswith(".apk"):
+            check_apk(path, ver)
         if name.endswith((".exe", ".dol", ".3dsx")) and BUILD_MARK % ver.encode() not in b:
             sys.exit("%s is not a build of version %s" % (path, ver))
         with open(os.path.join(out, name), "wb") as f:

@@ -655,7 +655,7 @@ void kaiju_update(Play *p, f32 dt) {
             if (K.home.y < -1e8f) { LOG("kaiju: no deep water off the beach"); K.next = 1e18; return; }
             K.hp = TESTENV("BRW_KAIJU_HP") ? atoi(TESTENV("BRW_KAIJU_HP")) : KAIJU_HP;
             to_sea(p);
-            snprintf(cb->msg, sizeof cb->msg, T("[DRAGON][WARN] SOMETHING HUGE IS OUT IN THE SEA!"));
+            snprintf(cb->msg, sizeof cb->msg, "%s", T("[DRAGON][WARN] SOMETHING HUGE IS OUT IN THE SEA!"));
             cb->msg_t = 5.0f;
             roar(p, 0, 0.85f);
             LOG("kaiju: out in the sea at %.0f %.0f (%.0f away) after %.0f s of play", K.pos.x, K.pos.z, v3_dist_xz(K.pos, p->me), K.clock);
@@ -737,7 +737,7 @@ void kaiju_update(Play *p, f32 dt) {
         if (wake) {
             K.st = K_WADE, K.lane = nearest(w, v3(-1174.0f, 0, -280.0f)), K.prev = -1, K.stuck = 0;
             act(p, A_ROAR);
-            snprintf(cb->msg, sizeof cb->msg, T("[DRAGON][SKULL] THE BRICKOSAURUS IS COMING!"));
+            snprintf(cb->msg, sizeof cb->msg, "%s", T("[DRAGON][SKULL] THE BRICKOSAURUS IS COMING!"));
             cb->msg_t = 5.0f;
             LOG("kaiju: awake, %.0f from him", d);
         }
