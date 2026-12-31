@@ -2143,7 +2143,7 @@ int drive_run(GameCtx *g) {
             taxi_update(&ctx, dt);
             taximode_update(&ctx, dt);
             noob_update(&ctx, dt);
-            kaiju_update(&ctx, wdt); /* the Brickosaurus (1 h 5 min, then every hour) */
+            kaiju_update(&ctx, wdt); /* the Brickosaurus (every half hour) */
             bosswait_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
             chief_update(&ctx, dt); /* 19-12: the islanders' chief (after 15 minutes, then every 35) */
@@ -3473,7 +3473,7 @@ int drive_run(GameCtx *g) {
                     else if (ev->hit == 1) combat_drop(&cmb, ev->to, 4); /* a dropped pistol: 4 shots (round 55f; 2 from round 41) */
                     else if (ev->hit == 3 && cmb.amm[WPN_KNIFE] <= 0) combat_drop_weapon(&cmb, ev->to, WPN_KNIFE, 1); /* (no more swords once he has one) */
                     else if (ev->hit == 4) combat_drop_weapon(&cmb, ev->to, WPN_LASER, 10);
-                    else if (ev->hit == 5) combat_drop_weapon(&cmb, ev->to, WPN_SLIME, 5);   /* (a big fig's rare guns) */
+                    else if (ev->hit == 5) combat_drop_weapon(&cmb, ev->to, WPN_SLIME, 14);   /* (a big fig's rare guns) */
                     else if (ev->hit == 6) combat_drop_weapon(&cmb, ev->to, WPN_FREEZE, 10);
                     else if (ev->hit == 7 && cmb.amm[WPN_SAW] <= 0) combat_drop_weapon(&cmb, ev->to, WPN_SAW, 1); /* round 55h: the Ice Planet chainsaw */
                     break;

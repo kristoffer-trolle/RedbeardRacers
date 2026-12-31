@@ -747,7 +747,9 @@ static int oldest_pick(const Combat *c) {
     return o;
 }
 
+#define ONE_IS_ENOUGH(w) ((w) == WPN_KNIFE || (w) == WPN_SAW)
 void combat_drop_weapon(Combat *c, Vec3 p, int wpn, int ammo) {
+    if (ONE_IS_ENOUGH(wpn) && c->amm[wpn] > 0) return; /* (he has it) */
     int i = c->npick < MAX_PICKUPS ? c->npick++ : oldest_pick(c);
     c->pick[i].pos = p;
     c->pick[i].ammo = ammo;
@@ -788,10 +790,10 @@ static const WeaponDef k_wpn[WPN_COUNT] = {
     [WPN_SAW] = {"[SAW] CHAINSAW", "[SAW] CHAINSAW", "[SAW][OK] ICE PLANET CHAINSAW!", 2, 0.42f, 0}, /* (round 55h: melee, long reach, one cut kills) */
 };
 #define PISTOL_SHOTS 4 /* per pistol / box picked up (4 until round 41, then 2, round 55f: 4 again) */
-#define SLIME_SHOTS 5 /* the slime pistol: picked up (10 until round 36) */
+#define SLIME_SHOTS 14 /* the slime pistol: found, dropped or bought */
 #define FLAME_AMMO 25 /* the flamethrower: 5 used a second while the fire comes out (5 s of fire; round 52: 50 -> 25) */
 static const short k_wpn_buy[WPN_COUNT] = {[WPN_PISTOL] = 15, [WPN_BOW] = 25, [WPN_MINIGUN] = 50, [WPN_KNIFE] = 1, [WPN_BAZOOKA] = 20, /* bought: so many shots */
-                                           [WPN_LASER] = 15, [WPN_MUSKET] = 8, [WPN_SLIME] = 15, [WPN_FREEZE] = 20, [WPN_FLAME] = 50, [WPN_SAW] = 1};
+                                           [WPN_LASER] = 15, [WPN_MUSKET] = 8, [WPN_SLIME] = SLIME_SHOTS, [WPN_FREEZE] = 20, [WPN_FLAME] = 50, [WPN_SAW] = 1};
 static const short k_wpn_drop[WPN_COUNT] = {[WPN_PISTOL] = PISTOL_SHOTS, [WPN_BOW] = 8, [WPN_MINIGUN] = 50, [WPN_KNIFE] = 1, [WPN_BAZOOKA] = 10, /* dropped by somebody who bought it */
                                            [WPN_LASER] = 20, [WPN_MUSKET] = 3, [WPN_SLIME] = SLIME_SHOTS, [WPN_FREEZE] = 10, [WPN_FLAME] = FLAME_AMMO, [WPN_SAW] = 1};
 void combat_drop_bought(Combat *c, Vec3 p, int armed) { /* somebody's shop-bought gun (Ped.armed), with the shots of k_wpn_drop */
@@ -1128,8 +1130,8 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
     for (int i = 0; i < c->ntr; i++) c->tr[i].t -= dt;
     for (int i = 0; i < c->ntr; i++) /* drop finished tracers / arrows */
         if (c->tr[i].t <= 0) c->tr[i--] = c->tr[--c->ntr];
-    for (int i = 0; i < c->npick; i++) /* weapons on the ground vanish after a while */
-        if ((c->pick[i].life -= dt) <= 0) c->pick[i--] = c->pick[--c->npick];
+    for (int i = 0; i < c->npick; i++) /* weapons on the ground vanish after a while; a sword or a chainsaw he has already: at once */
+        if ((c->pick[i].life -= dt) <= 0 || (ONE_IS_ENOUGH(c->pick[i].wpn) && c->amm[c->pick[i].wpn] > 0)) c->pick[i--] = c->pick[--c->npick];
     if (c->dead_t > 0) {
         c->dead_t -= dt;
         hero->aim = hero->punch = 0;
@@ -1328,7 +1330,8 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
     if (c->big_r > 0 && !point_blank) { /* a giant in front of him: it is hard to miss */
         Vec3 d = v3_sub(c->big_at, hero->pos);
         f32 dl = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f, cs = (d.x * f.x + d.z * f.z) / dl, out = MAX(dl - c->big_r, 0.0f);
-        big = out < SHOT_RANGE && cs > 0.7f && out * 0.4f < bs && world_raycast(w, v3_add(hero->pos, v3(0, 3, 0)), c->big_at) > 0.98f;
+        if (hero->draw_scale > 1.5f) big = out < SHOT_RANGE * 3.0f && cs > 0.2f; /* (as big himself: over the houses, and before the little ones) */
+        else big = out < SHOT_RANGE && cs > 0.7f && out * 0.4f < bs && world_raycast(w, v3_add(hero->pos, v3(0, 3, 0)), c->big_at) > 0.98f;
         if (big) best = best_car = -1, hero->yaw = atan2f(-d.z, d.x), f = fwd_of(hero);
     }
     if (best_car >= 0) best = -1;
@@ -1369,7 +1372,7 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
     }
     if (c->weapon == WPN_LASER) { /* the beam goes on through people and cars (not walls): everyone on the line is hit */
         Vec3 dir = v3_norm(v3_sub(target, muzzle));
-        f32 reach = LASER_RANGE * world_raycast(w, muzzle, v3_add(muzzle, v3_scale(dir, LASER_RANGE)));
+        f32 lr = big && hsc > 1.5f ? v3_len(v3_sub(target, muzzle)) + 5.0f : LASER_RANGE, reach = lr * world_raycast(w, muzzle, v3_add(muzzle, v3_scale(dir, lr)));
         Vec3 lend = v3_add(muzzle, v3_scale(dir, reach));
         combat_laser(c, muzzle, lend);
         c->shot_a = muzzle;
@@ -1408,7 +1411,7 @@ int combat_update(Combat *c, const World *w, Actor *hero, int on_foot, int fire,
             if (dl > 0.5f && dl - (big ? c->big_r : 0) < FLAME_RANGE * hsc * 1.4f) dir = v3_scale(d, 1.0f / dl);
         }
         Vec3 fm = v3_add(actor_hand(hero), v3_scale(v3_add(v3_scale(f, 2.7f), v3(0, 0.25f, 0)), hsc)); /* (the nozzle's tip) */
-        if (hsc > 1.5f) { /* GIGA: down at the ground in front of him (the little people are down there) */
+        if (hsc > 1.5f && !big) { /* GIGA: down at the ground in front of him (the little people are down there) */
             Vec3 g = v3_add(hero->pos, v3_scale(f, (fm.y - hero->pos.y) * 1.3f));
             dir = v3_norm(v3_sub(g, fm));
         }

@@ -2,6 +2,7 @@
 #include "kaiju.h"
 #include "kaijufoe.h"
 #include "atmos.h"
+#include "giga.h"
 #include "icons.h"
 #include "lang.h"
 #include "police.h"
@@ -263,6 +264,11 @@ void kaiju_shelled(Vec3 at) {
     if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: a shell hit it, %d left", K.hp);
 }
 
+int kaiju_near(Vec3 from, f32 r, Vec3 *at) {
+    *at = K.pos;
+    return K.st != K_OFF && K.st != K_DYING && v3_dist_xz(from, K.pos) < r + 9.0f * SC;
+}
+
 /* the place out in the sea: off the beach, deep enough, as far from any land as it gets within sight of it */
 static Vec3 find_home(const World *w) {
     const Vec3 beach = v3(-1174.0f, 0, -280.0f);
@@ -345,7 +351,7 @@ static int car_free(const TrafficCar *c) { return is_foe(c) || (c->active && c->
 
 static void hit_hero(Play *p, f32 dmg, f32 up) {
     Combat *c = p->cmb;
-    if (c->dead_t > 0 || p->peds->hero_safe || peds_hero_inside()) return;
+    if (c->dead_t > 0 || p->peds->hero_safe || peds_hero_inside() || giga_active()) return;
     if (p->pl->in_car) c->car_hp -= dmg * 0.4f, c->car_hurt_t = 0.4f;
     else {
         combat_damage(c, dmg);
@@ -435,6 +441,13 @@ static int strike_back(Play *p) {
     act(p, k);
     if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: strikes back at %s %d", car >= 0 ? "vehicle" : "figure", car >= 0 ? car : ped);
     return 1;
+}
+void kaiju_punch(Play *p, int dmg) {
+    hurt(dmg);
+    if (K.act != A_NONE && K.st == K_WALK) drop(p), K.act = A_NONE;
+    K.cool = 1.2f;
+    roar(p, K.hp & 1, 1.1f);
+    if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: struck by the giant for %d, %d left", dmg, K.hp);
 }
 /* what it would like to do now */
 static void think(Play *p) {
@@ -628,13 +641,13 @@ static void shots(Play *p) { /* his bullets and blows */
         if (c->weapon != WPN_BAZOOKA && c->weapon != WPN_SLIME)
             for (int k = 0; k <= 12; k++)
                 if (kaiju_inside(v3_lerp(c->shot_a, c->shot_b, k / 12.0f), 0.5f)) {
-                    hurt(1);
-                    if (TESTENV("BRW_LOGKAIJU") && K.hp % 20 == 0) LOG("kaiju: shot, %d left", K.hp);
+                    hurt(!giga_active() ? 1 : c->weapon == WPN_MINIGUN ? 4 : 12); /* (GIGA: bullets as big as he is) */
+                    if (TESTENV("BRW_LOGKAIJU") && (giga_active() || K.hp % 20 == 0)) LOG("kaiju: shot, %d left", K.hp);
                     break;
                 }
     }
     int melee = c->punch_t > 0 && !p->pl->in_car;
-    if (melee && !K.melee && kaiju_inside(v3_add(p->me, v3(0, 2.0f, 0)), 3.0f)) {
+    if (melee && !K.melee && !giga_active() && kaiju_inside(v3_add(p->me, v3(0, 2.0f, 0)), 3.0f)) {
         hurt(1);
         if (p->sfx->punch) snd_play(p->sfx->punch, 0.7f, 0.8f, 0, 0);
     }
@@ -893,7 +906,7 @@ void kaiju_glow(const Play *p) {
 }
 void kaiju_hud(const Play *p, int sw, int sh, f32 sc) {
     (void)sh;
-    if (!awake() || v3_dist_xz(K.pos, p->me) > 170.0f) return;
+    if (!awake() || v3_dist_xz(K.pos, p->me) > giga_far(170.0f)) return;
     f32 bw = MIN(sw * 0.4f, 200.0f * sc), bh = 6.0f * sc, x = (sw - bw) * 0.5f, y = (p->cmb->msg_t > 0 ? 96.0f : 54.0f) * sc, k = CLAMP((f32)K.hp / (f32)KAIJU_HP, 0.0f, 1.0f);
     icon_text_draw("[DRAGON]", x - 14.0f * sc, y - 2.0f * sc, sc, 0xffffffff);
     r_quad2d(x - sc, y - sc, bw + 2 * sc, bh + 2 * sc, 0, 0, 0, 0, 0, 0x000000c0);

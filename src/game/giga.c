@@ -1,6 +1,7 @@
 /* GIGA REDBEARD - see giga.h */
 #include "giga.h"
 #include "combat.h"
+#include "kaiju.h"
 #include "police.h"
 #include "../platform/platform.h"
 
@@ -126,6 +127,31 @@ static int squash(Play *p, Vec3 c, f32 r) {
     return n;
 }
 
+/* his blow (the fist, the sword, the chainsaw): it lands on the ground in front of him and takes all that is there, or on the
+ * Brickosaurus when that is within reach - he turns to it */
+#define GIGA_REACH 3.4f /* x his size */
+static void blow(Play *p, f32 big) {
+    static int was;
+    Combat *c = p->cmb;
+    Actor *h = &p->pl->hero;
+    int on = c->punch_t > 0 && big > 0.3f;
+    Vec3 at;
+    int it = on && kaiju_near(h->pos, GIGA_REACH * g_scale, &at);
+    if (it) h->yaw = atan2f(-(at.z - h->pos.z), at.x - h->pos.x);
+    on = on && c->punched;
+    if (on && !was) {
+        if (it) at.y += 45.0f;
+        else at = v3_add(h->pos, v3_scale(v3(cosf(h->yaw), 0, -sinf(h->yaw)), 1.9f * g_scale));
+        combat_explode_big(c, v3_add(at, v3(0, 1.0f, 0)), 1.5f + big);
+        if (p->sfx->boom) snd_play(p->sfx->boom, 1.2f, grnd(0.45f, 0.55f), 0, 0);
+        combat_kick(c, 0.9f * big, 0.9f * big, 0.3f);
+        if (it) kaiju_punch(p, c->weapon == WPN_FIST ? 60 : 90);
+        else squash(p, at, g_scale * 1.2f);
+        if (TESTENV("BRW_LOGGIGA")) LOG("giga: a blow %s", it ? "on the Brickosaurus" : "on the ground");
+    }
+    was = on;
+}
+
 /* 19-12: the witch can't be hurt while he is giga and for a while after (his footsteps' blasts trampled her to death
  * right after the soup) - she is the one post of the pirates' group with pad 64 */
 #define WITCH_SAFE 20.0f
@@ -180,6 +206,7 @@ void giga_update(Play *p, f32 dt) {
         int n = squash(p, h->pos, g_scale * 1.1f);
         if (n && TESTENV("BRW_LOGGIGA")) LOG("giga: squashed %d", n);
     }
+    blow(p, big);
     /* every footstep: BOOM */
     int st = (int)floorf(h->walk_phase / 3.14159265f);
     if (st != g_step && big > 0.3f) {

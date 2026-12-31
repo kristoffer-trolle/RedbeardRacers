@@ -19,7 +19,9 @@
 #define TURN_YAW 0.95f  /* rad/s at full stick: a heavy gun, turns a bit slowly */
 #define TURN_PITCH 0.7f
 #define RATE 0.05f      /* s between bullets */
-#define RANGE 170.0f
+#define RANGE 300.0f
+#define SPREAD 0.018f   /* the bullets' spread; locked on far away: less, so they still hit (SPREAD_AT: within that of the target) */
+#define SPREAD_AT 1.7f
 #define HEAT_MAX 4.0f   /* seconds of firing without a pause */
 #define OVERHEAT 5.0f   /* dead this long once it overheats */
 #define COOL 0.9f
@@ -143,6 +145,7 @@ static void shoot(Play *p, Vec3 mz, Vec3 dir) {
         f32 t = v3_dot(pq, dir);
         if (t < 0 || t > reach + 1.0f || v3_len(v3_sub(pq, v3_scale(dir, t))) > 1.7f) continue;
         peds_area_src = 1, peds_hurt(ps, i, 3, dir, 16.0f), peds_area_src = 0;
+        if (TESTENV("BRW_TURRET")) LOG("turret: hit ped %d, %.0f away", i, t);
     }
     for (int k = 0; tr && k < tr->n; k++) {
         TrafficCar *tc = &tr->cars[k];
@@ -208,6 +211,7 @@ void turret_update(Play *p, Input *in, Actor *hero, f32 dt) {
     g_yaw -= CLAMP(sx_, -1.0f, 1.0f) * TURN_YAW * dt;
     g_pitch = CLAMP(g_pitch + CLAMP(sy_, -1.0f, 1.0f) * TURN_PITCH * dt, -1.52f, 0.45f); /* (round 45: further down - straight below the platform) */
     if (TESTENV("BRW_TURRET_PITCH")) g_pitch = (f32)atof(plat_getenv("BRW_TURRET_PITCH")); /* (test: a fixed aim) */
+    if (TESTENV("BRW_TURRET_YAW")) g_yaw = (f32)atof(plat_getenv("BRW_TURRET_YAW"));
     b->aim = g_yaw;
     Vec3 piv = pivot(w, g_on), d = dir_of(g_yaw, g_pitch), fl = v3(cosf(g_yaw), 0, -sinf(g_yaw));
     hero->pos = v3_add(b->pos, v3_add(v3_scale(fl, -3.3f), v3(fl.z * 1.2f, 0, -fl.x * 1.2f))); /* behind the handles, a step to the side (the gun shows) */
@@ -231,8 +235,16 @@ void turret_update(Play *p, Input *in, Actor *hero, f32 dt) {
         best = score;
         g_lock = i;
     }
-    g_aim_at = g_lock >= 0 ? v3_add(p->peds->p[g_lock].a.pos, v3(0, 2.2f, 0)) : v3_add(piv, v3_scale(d, 60.0f));
-    Vec3 fd = g_lock >= 0 ? v3_norm(v3_sub(g_aim_at, v3_add(piv, v3_scale(d, 3.7f)))) : d;
+    int giant = 0;
+    if (g_lock < 0 && p->cmb->big_r > 0) { /* nobody there: a giant */
+        Vec3 q = v3_sub(p->cmb->big_at, piv);
+        f32 dl = v3_len(q);
+        giant = dl < RANGE && v3_dot(q, d) / dl > AIM_COS && world_raycast(w, v3_add(piv, v3_scale(d, 3.7f)), p->cmb->big_at) > 0.9f;
+    }
+    g_aim_at = giant ? p->cmb->big_at : g_lock >= 0 ? v3_add(p->peds->p[g_lock].a.pos, v3(0, 2.2f, 0)) : v3_add(piv, v3_scale(d, 60.0f));
+    if (TESTENV("BRW_TURRET") && g_lock >= 0 && p->frame % 30 == 0) LOG("turret: locked on ped %d, %.0f away", g_lock, v3_len(v3_sub(g_aim_at, piv)));
+    f32 spread = g_lock >= 0 ? MIN(SPREAD, SPREAD_AT / MAX(v3_len(v3_sub(g_aim_at, piv)), 1.0f)) : SPREAD;
+    Vec3 fd = giant || g_lock >= 0 ? v3_norm(v3_sub(g_aim_at, v3_add(piv, v3_scale(d, 3.7f)))) : d;
     int want = (in->held & BTN_FIRE) != 0 && g_over <= 0;
     in->pressed &= ~(BTN_FIRE | BTN_A);
     g_spin_v = want ? MIN(40.0f, g_spin_v + 120.0f * dt) : MAX(0.0f, g_spin_v - 30.0f * dt);
@@ -248,7 +260,7 @@ void turret_update(Play *p, Input *in, Actor *hero, f32 dt) {
     while (g_cd <= 0) {
         g_cd += RATE;
         u32 r = (u32)(play_rnd(0, 1) * 65535.0f);
-        Vec3 sd = v3_norm(v3_add(fd, v3(play_rnd(-0.018f, 0.018f), play_rnd(-0.018f, 0.018f), play_rnd(-0.018f, 0.018f))));
+        Vec3 sd = v3_norm(v3_add(fd, v3(play_rnd(-spread, spread), play_rnd(-spread, spread), play_rnd(-spread, spread))));
         shoot(p, v3_add(piv, v3_scale(d, 3.7f)), sd);
         if (g_flash <= 0) combat_explode_big(p->cmb, v3_add(piv, v3_scale(d, 4.2f)), 0.1f); /* muzzle fire (not every bullet) */
         g_flash = 0.12f;
