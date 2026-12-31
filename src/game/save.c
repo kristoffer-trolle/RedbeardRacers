@@ -48,6 +48,7 @@ int save_read(SaveData *s) {
             memset(&c, 0, sizeof c);
             if (sscanf(line, "heli_paid %d", &v) == 1) s->heli_paid = v != 0;
             else if (sscanf(line, "statue %d", &v) == 1) s->statue = v < 0 ? 0 : v > 1000 ? 1000 : v; /* (20-12) */
+            else if (sscanf(line, "math %d", &v) == 1) s->math = CLAMP(v, 0, 40);
             else if (sscanf(line, "bank %d", &v) == 1) s->bank = v < 0 ? 0 : v > 999999 ? 999999 : v; /* (19-12) */
             else if (!strncmp(line, "sign ", 5) && (line[5] == '1' || line[5] == '2') && line[6] == ' ') { /* (round 71; the game checks the letters) */
                 char *t = line + 7;
@@ -139,7 +140,7 @@ int save_write(const SaveData *s) {
     if (g_sfails >= 3) return 0; /* (read-only folder / no SD card: stop trying instead of logging every second) */
     if (plat_bg_busy()) return 0; /* (another background job: next time) */
     char *buf = g_sbuf;
-    int n = snprintf(buf, sizeof g_sbuf, "BRWSAVE %d\nheli_paid %d\nbank %d\nstatue %d\n", SAVE_VERSION, s->heli_paid ? 1 : 0, s->bank, s->statue);
+    int n = snprintf(buf, sizeof g_sbuf, "BRWSAVE %d\nheli_paid %d\nbank %d\nstatue %d\nmath %d\n", SAVE_VERSION, s->heli_paid ? 1 : 0, s->bank, s->statue, s->math);
     for (int l = 0; l < 2 && n < (int)sizeof g_sbuf; l++)
         if (s->sign[l][0]) n += snprintf(buf + n, sizeof g_sbuf - n, "sign %d %s\n", l + 1, s->sign[l]);
     for (int l = 0; l < 2 && s->bill_set && n < (int)sizeof g_sbuf; l++) n += snprintf(buf + n, sizeof g_sbuf - n, "bill %d %s\n", l + 1, s->bill[l]);
@@ -193,7 +194,7 @@ void prog_store(SaveData *s) {
 }
 
 int save_same(const SaveData *a, const SaveData *b) {
-    if (a->heli_paid != b->heli_paid || a->bank != b->bank || a->statue != b->statue || a->ncars != b->ncars || a->nflags != b->nflags || a->ndesign != b->ndesign) return 0;
+    if (a->heli_paid != b->heli_paid || a->bank != b->bank || a->statue != b->statue || a->math != b->math || a->ncars != b->ncars || a->nflags != b->nflags || a->ndesign != b->ndesign) return 0;
     if (strcmp(a->sign[0], b->sign[0]) || strcmp(a->sign[1], b->sign[1])) return 0;
     if (a->bill_set != b->bill_set || strcmp(a->bill[0], b->bill[0]) || strcmp(a->bill[1], b->bill[1])) return 0;
     if (a->paint_set != b->paint_set || a->art_set != b->art_set || memcmp(a->art, b->art, sizeof a->art)) return 0;

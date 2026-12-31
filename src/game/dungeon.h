@@ -20,6 +20,7 @@ int dungeon_died(Play *p);                         /* knocked out: 1 = he was do
 int dungeon_asking(void);              /* the menu after a knock-out in a wave is open: the same wave again, the hall, right out */
 int dungeon_ask_input(int up, int down, int ok); /* 0, or the line chosen + 1 */
 int dungeon_safe_near(const Play *p);  /* 22-12: by the wave's money safe */
+int dungeon_safe_at(Vec3 *at); /* it stands there now */
 int dungeon_safe_open(Play *p);        /* its sum was right: the reward, the portal (the gold given) */
 #define JT_PRICE 2 /* 19-12: Johnny Thunder comes along */
 #define JT_HP_UP 20 /* ... at most this up on the island */

@@ -382,7 +382,7 @@ static void podium(Play *p) {
     PlayerState *g = p->pl;
     hazards_clear(p);
     if (g->in_car && g->nparked < MAX_PARKED - 1) { /* his car stays where it stopped */
-        g->parked[g->nparked] = (Parked){g->vis, g->car.pos, g->car.yaw, R.saved_heli, 0, g->paint, 0, g->nitro, {0}};
+        g->parked[g->nparked] = (Parked){g->vis, g->car.pos, g->car.yaw, R.saved_heli, 0, g->paint, 0, g->nitro, {0}, 0};
         memcpy(g->parked[g->nparked].plate, g->plate, sizeof g->plate);
         g->nparked++;
     }

@@ -1183,9 +1183,9 @@ static void watchtower(MeshBuilder *mb) {
     cbox(v3(-6.5f, by + H + R, -6.5f), v3(6.5f, by + H + R + 0.8f, 6.5f)); /* (22-12: stood on) */
     pirate_flag(mb, 0, 0, by + H + R + 0.8f, 1.0f);
     frame_ladder(mb, 0, -6.2f, by, by + H, 0, -1);
-    if (g_cxf && g_w->npu_spot < 32) { /* the lone one by the beach near the paint shop: slow time up top (else only the clockmaker sells it) */
+    if (g_cxf && g_w->npu_spot < 32) { /* the lone one by the beach near the paint shop: speed up top (slow time is only the clockmaker's) */
         Vec3 p = m4_point(g_cxf, v3(0, by + H + 0.6f, 0));
-        if (fabsf(p.x + 1473.0f) < 12.0f && fabsf(p.z + 426.0f) < 12.0f) g_w->pu_type[g_w->npu_spot] = 7, g_w->pu_spot[g_w->npu_spot++] = p; /* (PU_SLOW) */
+        if (fabsf(p.x + 1473.0f) < 12.0f && fabsf(p.z + 426.0f) < 12.0f) g_w->pu_type[g_w->npu_spot] = 2, g_w->pu_spot[g_w->npu_spot++] = p; /* (PU_SPEED) */
     }
 }
 
@@ -2146,6 +2146,85 @@ static void wind_shop(MeshBuilder *mb, u32 rgb) {
     }
     add_post(v3(0, by + 0.15f, 8), 0, -1, POST_WINDMAN, shop_group(), 0);
     customers(CUST_WIND, -Z, 0.0f, 1.0f, 0.0f, 8.0f);
+}
+
+/* The jetpack shop: the town house at ~(-1764, -41), beside the clothes shop - the jetpack (PU_JET) on a pedestal with its price
+ * (World.gshop_*: {X} by it buys), a clerk behind the counter, and a huge jetpack on the roof, known from far off without reading. */
+#define JET_PRICE 20
+static f32 g_jet_lx = 1e9f, g_jet_lz = 1e9f; /* the site (local), set by worldgen */
+static void big_jetpack(MeshBuilder *mb, f32 x, f32 y, f32 z, f32 k) { /* seen from -z; y: the flames' tips */
+    for (int s = -1; s <= 1; s += 2) {
+        f32 tx = x + s * 3.3f * k;
+        sh_rod(mb, v3(tx, y, z), v3(tx, y + 4.6f * k, z), 0.1f * k, 1.7f * k, 8, 0xD9702B, 0);        /* the flame, a yellow one in front of it */
+        sh_rod(mb, v3(tx, y + 1.8f * k, z - 0.9f * k), v3(tx, y + 4.6f * k, z - 0.9f * k), 0.1f * k, 1.0f * k, 6, 0xD9A52B, 0);
+        sh_rod(mb, v3(tx, y + 4.6f * k, z), v3(tx, y + 6.6f * k, z), 2.3f * k, 1.4f * k, 10, 0x4A4D50, 1); /* nozzle */
+        sh_rod(mb, v3(tx, y + 6.6f * k, z), v3(tx, y + 15.0f * k, z), 2.6f * k, 2.6f * k, 12, 0xE8E6DC, 1); /* tank, red band and nose */
+        sh_rod(mb, v3(tx, y + 11.6f * k, z), v3(tx, y + 12.8f * k, z), 2.7f * k, 2.7f * k, 12, 0xA8261C, 1);
+        sh_rod(mb, v3(tx, y + 15.0f * k, z), v3(tx, y + 18.4f * k, z), 2.6f * k, 0.5f * k, 12, 0xA8261C, 1);
+    }
+    mb_box(mb, v3(x - 2.4f * k, y + 7.6f * k, z - 0.9f * k), v3(x + 2.4f * k, y + 14.0f * k, z + 1.6f * k), 0x4A4D50); /* the plate between them */
+    mb_box(mb, v3(x - 1.1f * k, y + 9.4f * k, z - 1.5f * k), v3(x + 1.1f * k, y + 12.0f * k, z - 0.8f * k), 0x24508C);
+}
+static void jet_shop(MeshBuilder *mb, u32 rgb) {
+    const f32 X = 16, Z = 11, H = 11, T = 0.8f, D = 4.0f;
+    f32 by = g_by;
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, -Z), v3(-D, by + H, -Z + T), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(D, by, -Z), v3(X, by + H, -Z + T), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(-D, by + 8.5f, -Z), v3(D, by + H, -Z + T), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, Z - T), v3(X, by + H, Z), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(-X, by, -Z), v3(-X + T, by + H, Z), rgb, H);
+    solid(mb, v3(0, 0, 0), t_house, v3(X - T, by, -Z), v3(X, by + H, Z), rgb, H);
+    solid(mb, v3(0, 0, 0), t_stone, v3(-X - 1, by + H, -Z - 1), v3(X + 1, by + H + 1.2f, Z + 1), 0xC8C6BC, 9.6f); /* the flat roof */
+    store_front(mb, X, Z, D, by, H, NULL, -1, 0, 0xE4E0D2, 0xA8261C, 0xE4E0D2, 0x4A4D50, 0);
+    mb_texture(mb, t_planks);
+    mb_box_tiled(mb, v3(-X + T, by, -Z + T), v3(X - T, by + 0.15f, Z - T), 0xffffff, 8.0f);
+    mb_texture(mb, 0);
+    mb_quad(mb, v3(-X, by + H - 0.05f, -Z), v3(X, by + H - 0.05f, -Z), v3(X, by + H - 0.05f, Z), v3(-X, by + H - 0.05f, Z), 0xE4E0D2, 0.7f);
+    solid(mb, v3(0, 0, 0), t_planks, v3(4, by, 3), v3(13, by + 3.2f, 5.5f), 0xB08A60, 8.0f); /* the counter, the clerk on a stool behind it */
+    mb_box(mb, v3(3.8f, by + 3.2f, 2.8f), v3(13.2f, by + 3.5f, 5.7f), 0xA8261C);
+    mb_box(mb, v3(10.4f, by + 3.5f, 3.4f), v3(12.2f, by + 4.8f, 4.8f), 0x4A4D50); /* the till */
+    turned_at(mb, v3(8.5f, by, 8.0f), 8, 0.9f, 0.7f, 1.6f, 0x4A4D50, 1);
+    add_post(v3(8.5f, by + 1.8f, 8.0f), 0, -1, POST_SEAT, shop_group(), 0);
+    { /* the pedestal: a grey drum with a red rim, the price on its front */
+        const f32 px = -6.5f, pz = 2.0f;
+        sh_rod(mb, v3(px, by, pz), v3(px, by + 2.4f, pz), 2.3f, 2.1f, 12, 0x8C8E8C, 0);
+        sh_rod(mb, v3(px, by + 2.4f, pz), v3(px, by + 2.8f, pz), 2.4f, 2.4f, 12, 0xA8261C, 1);
+        cbox(v3(px - 1.8f, by, pz - 1.8f), v3(px + 1.8f, by + 2.8f, pz + 1.8f));
+        mb_box(mb, v3(px - 1.9f, by + 0.4f, pz - 2.5f), v3(px + 1.9f, by + 2.2f, pz - 2.3f), 0x1c1c22);
+        mb_box(mb, v3(px + 0.4f, by + 0.7f, pz - 2.58f), v3(px + 1.6f, by + 1.9f, pz - 2.5f), 0xD9A52B); /* (read from -z: x mirrored) */
+        sign_letters(mb, "20", px - 0.8f, by + 0.8f, pz - 2.5f, 0.24f, 0xD9A52B);
+        if (g_cxf && g_w->ngshop < MAX_GSHOP) {
+            int n = g_w->ngshop++;
+            g_w->gshop_p[n] = m4_point(g_cxf, v3(px, by + 5.6f, pz));
+            g_w->gshop_wpn[n] = 109, g_w->gshop_price[n] = JET_PRICE; /* (100 + PU_JET) */
+        }
+    }
+    for (int k = 0; k < 3; k++) { /* fuel drums along the wall */
+        f32 x = -13.0f + k * 3.4f;
+        sh_rod(mb, v3(x, by, Z - 2.8f), v3(x, by + 3.6f, Z - 2.8f), 1.4f, 1.4f, 10, k == 1 ? 0xA8261C : 0x24508C, 1);
+        sh_rod(mb, v3(x, by + 1.6f, Z - 2.8f), v3(x, by + 2.0f, Z - 2.8f), 1.5f, 1.5f, 10, 0xE4E0D2, 0);
+    }
+    cbox(v3(-14.4f, by, Z - 4.2f), v3(-4.8f, by + 3.6f, Z - T));
+    { /* the big one on the roof, on a dark stand */
+        f32 y0 = by + H + 1.2f;
+        for (int s = -1; s <= 1; s += 2) mb_box(mb, v3(s * 1.5f - 0.4f, y0, 0.6f), v3(s * 1.5f + 0.4f, y0 + 9.6f, 1.6f), 0x3A3C3E);
+        big_jetpack(mb, 0, y0 + 0.6f, 0, 1.05f);
+        cbox(v3(-6.4f, y0, -2.8f), v3(6.4f, y0 + 18.0f, 2.8f));
+    }
+    { /* a stone ramp from the ground up to the door */
+        f32 z0 = -Z - 1.0f, z1 = -Z - 6.5f, y0 = by + 0.12f, y1 = MIN(site_ground(0, z1), y0) - 0.05f, hw = D + 1.0f;
+        if (y0 - y1 > 0.1f) {
+            Vec3 q[4] = {v3(-hw, y1, z1), v3(-hw, y0, z0), v3(hw, y0, z0), v3(hw, y1, z1)};
+            f32 uv[8] = {0, 0, 0, 1.2f, 2, 1.2f, 2, 0};
+            u32 c[4] = {0xa8a49a, 0xa8a49a, 0xa8a49a, 0xa8a49a};
+            mb_texture(mb, t_stone);
+            mb_quad4(mb, q, uv, c);
+            mb_texture(mb, 0);
+            mb_quad(mb, v3(-hw, y1 - 0.8f, z0), v3(-hw, y0, z0), v3(-hw, y1, z1), v3(-hw, y1 - 0.8f, z1), 0x8a867c, 0.7f);
+            mb_quad(mb, v3(hw, y1 - 0.8f, z1), v3(hw, y1, z1), v3(hw, y0, z0), v3(hw, y1 - 0.8f, z0), 0x8a867c, 0.8f);
+            cquad(q[0], q[1], q[2], q[3], S_ROAD);
+        }
+    }
 }
 
 /* 16-12: Radio Bricks' studio - the town house at ~(-1773, -456). A hollow ground floor with a door to the street, the
@@ -3309,6 +3388,14 @@ static void place_building(int kind, f32 lx, f32 lz, int q, f32 hx) {
             rnd();
             wind_shop(&mb, rgb);
             g_bld_what = "wind shop";
+            break;
+        }
+        if (fabsf(lx - g_jet_lx) < 1.0f && fabsf(lz - g_jet_lz) < 1.0f) { /* the jetpack shop (the house's own 3 rnd()) */
+            rnd();
+            u32 rgb = T->wall_rgb[rnd() % 3];
+            rnd();
+            jet_shop(&mb, rgb);
+            g_bld_what = "jetpack shop";
             break;
         }
         if (fabsf(lx - g_art_lx) < 1.0f && fabsf(lz - g_art_lz) < 1.0f) { /* the second paint shop (the house's own 3 rnd()) */

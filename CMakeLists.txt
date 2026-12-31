@@ -28,6 +28,7 @@ set(BRW_SOURCES
   src/game/taximode.c
   src/game/kaijudung.c
   src/game/parrot.c
+  src/game/jetpack.c
   src/game/nitro.c
   src/game/dragon.c
   src/game/spaceship.c

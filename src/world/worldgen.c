@@ -467,7 +467,7 @@ static const f32 k_user_clear[][3] = {{-1353.0f, -120.0f, 7.0f}, {-1380.0f, -130
                                      {-1727.0f, -106.0f, 5.0f},
                                      {-1567.6f, -463.4f, 2.5f}, {-1567.6f, -439.4f, 2.5f}, {-1560.2f, -426.3f, 2.5f}}; /* (20-12: the 3 palms on the grass by
                                                                                       * the harbour bridge, round -1568 -451) */ /* (18-12: the palm whose crown hung in front of the painted sign) */ /* (16-12: the street lamp in front of the number plate shop) */ /* (round 55f: the barrel + boxes on the volcano plateau - one got stuck in them) */
-#define N_RCLEAR 28
+#define N_RCLEAR 29
 static f32 g_rclear_x[N_RCLEAR] = {1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f}, g_rclear_z[N_RCLEAR] = {1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f, 1e9f}, g_rclear_r[N_RCLEAR]; /* round 60: the jump ramp's ground (no props,
                                                                                      * palms, lamps); round 62: the barracks' */
 static int sky_blocks(f32 x, f32 z, f32 top, f32 r); /* (gen/skyramp.c: under the sky ramp's deck) */
@@ -1739,6 +1739,15 @@ static void island_generate(Vec3 c) {
         if (best >= 0) {
             g_wind_lx = sites[best].x, g_wind_lz = sites[best].z;
             g_rclear_x[24] = c.x + sites[best].x, g_rclear_z[24] = c.z + sites[best].z, g_rclear_r[24] = 22.0f; /* (no barrels or palms at its door) */
+        }
+        best = -1, bd = 20.0f * 20.0f; /* the town house at ~(-1764, -41) is the jetpack shop */
+        for (int i = 0; i < ns; i++) {
+            f32 dx = c.x + sites[i].x + 1764.0f, dz = c.z + sites[i].z + 41.0f;
+            if (sites[i].kind == 2 && dx * dx + dz * dz < bd) bd = dx * dx + dz * dz, best = i;
+        }
+        if (best >= 0) {
+            g_jet_lx = sites[best].x, g_jet_lz = sites[best].z;
+            g_rclear_x[28] = c.x + sites[best].x, g_rclear_z[28] = c.z + sites[best].z, g_rclear_r[28] = 22.0f; /* (no barrels or palms at its door) */
         }
         best = -1, bd = 20.0f * 20.0f; /* the town house at ~(-1538, 258) is the paint shop where one draws the pattern oneself */
         for (int i = 0; i < ns; i++) {

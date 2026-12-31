@@ -128,6 +128,6 @@ void spacebase_park_cars(const World *w, PlayerState *pl) {
         int there = 0;
         for (int i = 0; i < pl->nparked; i++) there |= v3_len(v3_sub(pl->parked[i].pos, pos)) < 4.0f;
         if (there) continue;
-        pl->parked[pl->nparked++] = (Parked){vis, pos, yaw, 0, 0, 0, 0, 0, {0}};
+        pl->parked[pl->nparked++] = (Parked){vis, pos, yaw, 0, 0, 0, 0, 0, {0}, 1};
     }
 }

@@ -12,8 +12,9 @@
 
 #define TAU 6.2831853f
 #define LEN 7.5f  /* the lump */
-#define SEG 16    /* the pool: so many corners, */
-#define RINGS 5   /* and rings */
+#define WIDE 1.8f /* it is as much wider than the model, not higher */
+#define SEG 22    /* the pool: so many corners, */
+#define RINGS 8   /* and rings */
 #define DOTS 6
 
 enum { D_NONE, D_OUT, D_FALL, D_LAVA, D_STONE };
@@ -55,7 +56,7 @@ void dung_init(Arena *a) {
         }
         D.dots = mb_finish(&mb, "censor dots");
     }
-    size_t size = 12 << 10;
+    size_t size = 26 << 10;
     void *mem = arena_alloc(a, size, 32);
     if (mem) arena_init(&D.ar, mem, size, "lava pool");
 }
@@ -85,7 +86,7 @@ static void pool(const World *w) {
             f32 a = TAU * k / SEG, r = LAVA_R * j / RINGS * (1.0f + (j == RINGS ? 0.09f * sinf(a * 5.0f + 1.0f) + 0.06f * sinf(a * 3.0f) : 0));
             Vec3 v = v3(cosf(a) * r, 0, sinf(a) * r);
             GroundHit g;
-            f32 top = -8.0f;
+            f32 top = -18.0f;
             for (int e = -1; e <= 1; e++) { /* (the highest close by: no bank sticks up through it) */
                 f32 s = r > 0 ? MAX(0.0f, 1.0f + e * 2.4f / r) : 1.0f;
                 if (world_ground(w, D.p.x + v.x * s, D.p.z + v.z * s, D.p.y + 5.0f, &g)) top = MAX(top, MIN(g.y - D.p.y, 5.0f));
@@ -144,7 +145,7 @@ static Mat4 at_scaled(Vec3 p, f32 s, f32 sy) { return (Mat4){{s, 0, 0, 0, 0, sy,
 void dung_draw(const Play *p) {
     if (D.st == D_NONE || world_planet_hides(p->w, p->eye, D.p) || v3_dist_xz(D.p, p->eye) > 700.0f) return;
     if (D.st == D_OUT || D.st == D_FALL) {
-        Mat4 m = at_scaled(D.p, 0.55f + 0.45f * D.k, D.k);
+        Mat4 m = at_scaled(D.p, WIDE * (0.55f + 0.45f * D.k), D.k);
         if (D.lump) r_draw_model(D.lump, &m);
         return;
     }
@@ -155,7 +156,7 @@ void dung_draw(const Play *p) {
     if (D.st != D_LAVA) return;
     if (D.t < 1.2f && D.lump) { /* the lump melts into it */
         f32 u = 1.0f - D.t / 1.2f;
-        m = at_scaled(v3(D.p.x, D.p.y + LEN * u, D.p.z), 1.7f - 0.7f * u, u);
+        m = at_scaled(v3(D.p.x, D.p.y + LEN * u, D.p.z), WIDE * (1.7f - 0.7f * u), u);
         r_draw_model(D.lump, &m);
     }
     if (D.t < 0.8f)
@@ -163,8 +164,8 @@ void dung_draw(const Play *p) {
             f32 a = i * 2.4f, v = 14.0f + (i % 4) * 5.0f;
             combat_fireball(v3(D.p.x + cosf(a) * v * D.t, D.p.y + 1.0f + (14.0f + (i % 3) * 5.0f) * D.t - 26.0f * D.t * D.t, D.p.z + sinf(a) * v * D.t), 1.6f * (1.0f - D.t));
         }
-    for (int i = 0; i < 5; i++) { /* it bubbles */
-        f32 q = D.clock * 0.7f + i * 0.37f, a = (floorf(q) * 5.0f + i) * 2.4f, r = LAVA_R * k * (0.2f + 0.14f * i), u = q - floorf(q);
+    for (int i = 0; i < 10; i++) { /* it bubbles */
+        f32 q = D.clock * 0.7f + i * 0.37f, a = (floorf(q) * 5.0f + i) * 2.4f, r = LAVA_R * k * (0.15f + 0.08f * i), u = q - floorf(q);
         combat_fireball(v3(D.p.x + cosf(a) * r, D.p.y + 0.6f + u * 2.2f, D.p.z + sinf(a) * r), 1.1f * sinf(u * 3.14159f));
     }
 }
@@ -172,7 +173,7 @@ void dung_glow(const Play *p) {
     if (D.st < D_FALL || D.st > D_LAVA || world_planet_hides(p->w, p->eye, D.p)) return;
     if (D.st == D_FALL) { atmos_oglow(v3_add(D.p, v3(0, -LEN * 0.5f, 0)), 7.0f, 0.7f, 400.0f); return; }
     f32 k = MIN(1.0f, 0.25f + D.t * 1.2f), b = 0.6f * MIN(1.0f, (LAVA_T - D.t) * 0.5f);
-    for (int i = 0; i < 6; i++) atmos_oglow(v3(D.p.x + cosf(i * 1.0472f) * LAVA_R * 0.6f * k, D.p.y + 1.0f, D.p.z + sinf(i * 1.0472f) * LAVA_R * 0.6f * k), 11.0f, b, 400.0f);
+    for (int i = 0; i < 6; i++) atmos_oglow(v3(D.p.x + cosf(i * 1.0472f) * LAVA_R * 0.6f * k, D.p.y + 1.0f, D.p.z + sinf(i * 1.0472f) * LAVA_R * 0.6f * k), 20.0f, b, 400.0f);
 }
 void dung_censor(const Play *p, Vec3 at, f32 size) {
     if (!D.dots) return;

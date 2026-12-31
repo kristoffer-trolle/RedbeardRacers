@@ -18,16 +18,16 @@ static struct {
     u32 rng;
     u32 happy, angry;
     int op;          /* 22-12: 0 +, 1 -, 2 x */
-    int safe;        /* 22-12: opened at a money safe (one sum: right = SAFE_GOLD gold, then closed; wrong = closed) */
+    int safe;        /* one sum, then closed: 1 a money safe (right = SAFE_GOLD gold), 2 a parked car's lock */
     f32 think_t;     /* how long the sum has been up (fast and right: a step harder) */
 } M = {0, 0, 0, 0, {0}, 0, -1, 0, 0, 0, 0x2468aceu, 0, 0, 0, 0, 0};
 
-/* 22-12: the safes' level - a guess at how good the player is at sums. The first safe: 1 + 2. Right (quickly, under
- * SAFE_FAST s): one step harder; right but slowly: a step harder after SAFE_ROW right in a row. Wrong: one step easier for the next safe, and the safe after
- * that is back at the level that went wrong - so high up there are sums he can do and sums that are too hard, mixed. RAM only
- * (a new game starts at 1 + 2 again). */
+/* The player's level - a guess at how good he is at sums, one and the same for the safes, the locked cars and the school, and kept
+ * in the save file. The first sum ever: 1 + 2. Right (quickly, under SAFE_FAST s): one step harder; right but slowly: a step harder
+ * after SAFE_ROW right in a row. Wrong: one step easier for the next sum, and after a right one back at the level that went wrong -
+ * so high up there are sums he can do and sums that are too hard, mixed. */
 #define SAFE_FAST 12.0f
-#define SAFE_ROW 3
+#define SAFE_ROW 2
 static int g_safe_lv, g_safe_back = -1, g_safe_first = 1, g_safe_row; /* (row: right in a row at this level) */
 
 
@@ -41,7 +41,7 @@ void math_init(void) {
 }
 
 /* a sum at the current level: the numbers grow with it (1 + 2, 2 + 3 .. 15 + 5), then small take-aways that grow, then mixed */
-static void new_sum(void) {
+static void make_sum(void) {
     int L = M.level;
     M.op = 0;
     M.think_t = 0;
@@ -80,7 +80,8 @@ static void new_sum(void) {
     int hi = L < 10 ? k_hi[L] : L < 18 ? 10 : 15 + (L - 18) * 2, hb = L < 10 ? k_b[L] : L < 18 ? 5 : 9 + (L - 18) * 2, lo = MAX(1, hi / 2);
     M.a = lo + (int)(mrnd() % (u32)(hi - lo + 1));
     M.b = 1 + (int)(mrnd() % (u32)hb);
-    if (L <= 1) M.b = MAX(2, M.b); /* (1 + 2, 2 + 3) */
+    if (L == 0) M.a = 1 + (int)(mrnd() % 2u), M.b = 1 + (int)(mrnd() % 2u); /* (1 + 1 .. 2 + 2) */
+    if (L == 1) M.b = MAX(2, M.b); /* (2 + 3) */
     if (L < 6 && mrnd() % 2u) { int t = M.a; M.a = M.b, M.b = t; }
     int c = M.a + M.b, n = 1;
     M.ch[0] = c;
@@ -98,6 +99,14 @@ static void new_sum(void) {
     M.picked = -1;
 }
 
+static void new_sum(void) { /* (never the same sum twice in a row) */
+    int a = M.a, b = M.b, op = M.op;
+    for (int k = 0; k < 8; k++) {
+        make_sum();
+        if (M.op != op || !((M.a == a && M.b == b) || (M.a == b && M.b == a))) break;
+    }
+}
+
 static int answer(void) { return M.op == 1 ? M.a - M.b : M.op == 2 ? M.a * M.b : M.a + M.b; }
 
 int math_near(const World *w, Vec3 p) {
@@ -105,15 +114,14 @@ int math_near(const World *w, Vec3 p) {
     Vec3 d = v3_sub(p, w->math_p);
     return d.x * d.x + d.z * d.z < MATH_NEAR * MATH_NEAR && fabsf(d.y) < 4.0f;
 }
-static double g_closed_at = -1e9; /* (17-12: away 3 min - back to the easiest sums) */
 void math_open(void) {
-    if (plat_time() - g_closed_at >= 180.0) M.level = 0;
-    M.open = 1;
+    M.open = 1, M.safe = 0;
+    M.level = g_safe_lv;
     M.rng ^= (u32)(plat_time() * 1000.0);
     if (TESTENV("BRW_SHOT")) M.rng = 0x2468aceu; /* (tests: the same sums) */
     new_sum();
 }
-void math_close(void) { M.open = 0; if (!M.safe) g_closed_at = plat_time(); }
+void math_close(void) { M.open = 0, M.safe = 0; }
 void math_open_safe(void) {
     M.open = 1, M.safe = 1;
     M.level = g_safe_lv;
@@ -127,14 +135,17 @@ void math_open_safe(void) {
         g_safe_first = 0;
     }
 }
+void math_open_lock(void) { math_open_safe(), M.safe = 2; }
 int math_is_safe(void) { return M.open && M.safe; }
+int math_is_lock(void) { return M.open && M.safe == 2; }
 int math_safe_level(void) { return g_safe_lv; }
+void math_set_level(int lv) { g_safe_lv = CLAMP(lv, 0, MATH_MAX_LEVEL), g_safe_back = -1, g_safe_row = 0, g_safe_first = g_safe_lv == 0; }
 void math_safe_reset(void) { g_safe_lv = 0, g_safe_back = -1, g_safe_first = 1, g_safe_row = 0; }
-static void safe_result(int right) {
+static void safe_result(int right) /* (every answer: safe, car or school) */ {
     if (right) {
         if (g_safe_back > g_safe_lv) g_safe_lv = g_safe_back, g_safe_row = 0; /* (back up to the one that went wrong) */
         else if (++g_safe_row >= SAFE_ROW || M.think_t < SAFE_FAST) g_safe_lv++, g_safe_row = 0;
-        g_safe_back = -1;
+        g_safe_back = -1, g_safe_lv = MIN(g_safe_lv, MATH_MAX_LEVEL);
     } else {
         g_safe_back = g_safe_lv, g_safe_row = 0;
         g_safe_lv = MAX(0, g_safe_lv - 1);
@@ -151,9 +162,10 @@ int math_update(const Input *in, f32 dt) {
     if (M.picked >= 0) { /* showing the answer: glad or cross, then the next sum (a safe: closed) */
         if ((M.mood_t -= dt) <= 0) {
             if (M.safe) { M.open = 0, M.safe = 0; return 2; }
+            M.level = g_safe_lv;
             new_sum();
         }
-        if (in->pressed & (BTN_Y | BTN_BACK)) { int sf = M.safe; M.open = 0, M.safe = 0; if (!sf) g_closed_at = plat_time(); return 2; }
+        if (in->pressed & (BTN_Y | BTN_BACK)) { math_close(); return 2; }
         return 0;
     }
     M.think_t += dt;
@@ -169,13 +181,12 @@ int math_update(const Input *in, f32 dt) {
         if (ch >= '0' && ch <= '9')
             for (int i = 0; i < 4; i++)
                 if (M.ch[i] % 10 == (int)(ch - '0') && M.ch[i] < 10) M.sel = i;
-    if ((in->pressed & (BTN_Y | BTN_BACK)) || (plat_ctrl() == CTRL_GC && (in->pressed & BTN_B))) { int sf = M.safe; M.open = 0, M.safe = 0; if (!sf) g_closed_at = plat_time(); return 2; }
+    if ((in->pressed & (BTN_Y | BTN_BACK)) || (plat_ctrl() == CTRL_GC && (in->pressed & BTN_B))) { math_close(); return 2; }
     if (in->pressed & (BTN_X | BTN_A | BTN_START)) {
         M.picked = M.sel;
         M.right = M.ch[M.sel] == answer();
         M.mood_t = M.safe && !M.right ? MOOD_T * 1.4f : MOOD_T; /* (wrong at a safe: a moment to see the right one) */
-        if (M.safe) safe_result(M.right);
-        else if (M.right) M.level++;
+        safe_result(M.right), g_safe_first = 0;
         return M.right ? 1 : -1;
     }
     return 0;
@@ -240,7 +251,7 @@ void math_hud(int sw, int sh, f32 sc, int gold) {
         coins(xb, cy, r, M.b, 5);
         (void)nb;
     }
-    snprintf(t, sizeof t, M.safe ? "[SAFE] [STAR] %d" : "[STAR] %d", M.level + 1); /* which sum (the level); a safe: its icon */
+    snprintf(t, sizeof t, M.safe == 2 ? "[LOCK] [STAR] %d" : M.safe ? "[SAFE] [STAR] %d" : "[STAR] %d", M.level + 1); /* which sum (the level); a safe: its icon */
     icon_text_draw(t, bx + 4 * sc, by + 3 * sc, sc, 0xF2CD37ff);
     /* the four answers */
     f32 ay = by + bh + gap * 2, aw = (bw - 3 * gap) / 4.0f;
@@ -257,7 +268,8 @@ void math_hud(int sw, int sh, f32 sc, int gold) {
     }
     if (M.picked >= 0) { /* a big tick or cross on the board */
         char mk_s[40];
-        snprintf(mk_s, sizeof mk_s, "[OK] +%d [GOLD]", M.safe ? SAFE_GOLD : 1);
+        if (M.safe == 2) snprintf(mk_s, sizeof mk_s, "[OK] [CAR]");
+        else snprintf(mk_s, sizeof mk_s, "[OK] +%d [GOLD]", M.safe ? SAFE_GOLD : 1);
         const char *mk = M.right ? mk_s : "[X]";
         f32 ms = MIN(sc * 3.0f, bh * 0.22f / 8.0f);
         icon_text_draw(mk, bx + (bw - icon_text_width(mk, ms)) * 0.5f, by + bh - 10 * ms, ms, M.right ? 0x60ff60ff : 0xff5040ff);

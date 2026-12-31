@@ -73,6 +73,7 @@
 #include "noob.h"
 #include "kaiju.h"
 #include "parrot.h"
+#include "jetpack.h"
 #include "shopping.h"
 #include "taxi.h"
 #include "taximode.h"
@@ -160,6 +161,9 @@ static int in_car_park(const World *w, Vec3 p) {
 }
 
 static void spawn_player(const World *w, int on_foot, Vec3 pos, Vec3 fwd) {
+    static Vec3 open[MAX_PARKED]; /* the cars whose locks he has opened (still where they stood: they stay open) */
+    int nopen = 0;
+    for (int i = 0; i < G.nparked; i++) if (!G.parked[i].locked) open[nopen++] = G.parked[i].pos;
     car_spawn(&G.car, w, pos, fwd);
     int keep = 0;
     for (int i = 0; i < G.nparked; i++) /* the cars on the car park stay (not a burning one); the rest are gone */
@@ -171,7 +175,7 @@ static void spawn_player(const World *w, int on_foot, Vec3 pos, Vec3 fwd) {
     if (on_foot) {
         G.in_car = 0;
         if (!TESTENV("BRW_NOCAR")) /* (test: no car parked beside him - indoors it was in the way) */
-        G.parked[G.nparked] = (Parked){G.vis, v3_sub(G.car.pos, v3(0, 0.5f, 0)), G.car.yaw, 0, 0, G.paint, 0, G.nitro, {0}}, memcpy(G.parked[G.nparked++].plate, G.plate, sizeof G.plate); /* (car_spawn drops it
+        G.parked[G.nparked] = (Parked){G.vis, v3_sub(G.car.pos, v3(0, 0.5f, 0)), G.car.yaw, 0, 0, G.paint, 0, G.nitro, {0}, 0}, memcpy(G.parked[G.nparked++].plate, G.plate, sizeof G.plate); /* (car_spawn drops it
                                                                                    * from 0.5 up - parked it stood in the air) */
         Vec3 side = v3_cross(v3(cosf(G.car.yaw), 0, -sinf(G.car.yaw)), v3(0, 1, 0));
         G.hero.pos = v3_add(G.car.pos, v3_scale(side, -7.0f));
@@ -193,18 +197,20 @@ static void spawn_player(const World *w, int on_foot, Vec3 pos, Vec3 fwd) {
     if (w->robin_on && carvis_find("rh") >= 0 && G.nparked < MAX_PARKED - 1) { /* round 69: Robin Hood's car at his tree */
         int there = 0;
         for (int i = 0; i < G.nparked; i++) there |= v3_len(v3_sub(G.parked[i].pos, w->robin_car)) < 4.0f;
-        if (!there) G.parked[G.nparked++] = (Parked){carvis_find("rh"), w->robin_car, w->robin_car_yaw, 0, 0, 0, 0, 0, {0}};
+        if (!there) G.parked[G.nparked++] = (Parked){carvis_find("rh"), w->robin_car, w->robin_car_yaw, 0, 0, 0, 0, 0, {0}, 1};
     }
     for (int k = 0; k < w->npol_car && G.nparked < MAX_PARKED - 1 && police_vis() >= 0; k++) { /* 18-12: the police station's two cars */
         int there = 0;
         for (int i = 0; i < G.nparked; i++) there |= v3_len(v3_sub(G.parked[i].pos, w->pol_car[k])) < 4.0f;
-        if (!there) G.parked[G.nparked++] = (Parked){police_vis(), w->pol_car[k], w->pol_car_yaw[k], 0, 0, 0, 0, 0, {0}};
+        if (!there) G.parked[G.nparked++] = (Parked){police_vis(), w->pol_car[k], w->pol_car_yaw[k], 0, 0, 0, 0, 0, {0}, 1};
     }
     for (int k = 0; k < w->npk_car && G.nparked < MAX_PARKED - 1 && carvis_count() > 0; k++) { /* 16-12: the car park house's cars */
         int there = 0;
         for (int i = 0; i < G.nparked; i++) there |= v3_len(v3_sub(G.parked[i].pos, w->pk_car[k])) < 4.0f;
-        if (!there) G.parked[G.nparked++] = (Parked){(int)((k * 7u + 3u) % (u32)carvis_count()), w->pk_car[k], w->pk_yaw[k], 0, 0, 0, 0, 0, {0}};
+        if (!there) G.parked[G.nparked++] = (Parked){(int)((k * 7u + 3u) % (u32)carvis_count()), w->pk_car[k], w->pk_yaw[k], 0, 0, 0, 0, 0, {0}, 1};
     }
+    for (int i = 0; i < G.nparked; i++)
+        for (int k = 0; k < nopen && G.parked[i].locked; k++) if (v3_len(v3_sub(G.parked[i].pos, open[k])) < 4.0f) G.parked[i].locked = 0;
 }
 
 /* round 55d: start again / back on the feet - on the Ice Planet (the portal's planet end is up there) where you come out of
@@ -350,6 +356,7 @@ static void save_collect(const World *w, SaveData *s) {
     s->bill_set = 1;
     s->bank = bank_balance(); /* 19-12: the bank account */
     s->statue = statue_coins(); /* 20-12: the gold statue */
+    s->math = math_safe_level();
     s->art_set = 0;
     for (int i = 0; i < s->ncars; i++) if (CAR_IS_ART(s->cars[i].paint)) s->art_set |= 1 << (s->cars[i].paint - CAR_ART);
     for (int k = 0; k < CAR_ART_N; k++)
@@ -370,6 +377,7 @@ static void save_collect(const World *w, SaveData *s) {
 static void save_apply(const World *w, const SaveData *s) {
     bank_set(s->bank); /* 19-12 */
     statue_set_coins(s->statue); /* 20-12 */
+    math_set_level(s->math);
     signboard_set(0, s->sign[0], s->sign[1]); /* round 71 */
     if (s->bill_set) signboard_set(1, s->bill[0], s->bill[1]); /* 16-12 (none in the file: its first text, signboard_init) */
     for (int r = 0; r < 32 && s->paint_set; r++) paintsign_set_row(0, r, s->paint[r]); /* 18-12 */
@@ -389,7 +397,7 @@ static void save_apply(const World *w, const SaveData *s) {
         int dup = 0; /* (not on top of one already there - the start car) */
         for (int k = 0; k < G.nparked; k++) dup |= v3_len(v3_sub(G.parked[k].pos, s->cars[i].pos)) < 3.0f;
         if (dup) continue;
-        G.parked[G.nparked] = (Parked){vis, s->cars[i].pos, s->cars[i].yaw, s->cars[i].heli, 0, s->cars[i].paint, 0, s->cars[i].nitro, {0}};
+        G.parked[G.nparked] = (Parked){vis, s->cars[i].pos, s->cars[i].yaw, s->cars[i].heli, 0, s->cars[i].paint, 0, s->cars[i].nitro, {0}, 0};
         memcpy(G.parked[G.nparked++].plate, s->cars[i].plate, sizeof s->cars[i].plate);
     }
     int np = 0;
@@ -437,7 +445,7 @@ static void enter_or_exit(Traffic *t, const World *w, Peds *ps) {
             for (; k + 1 < G.nparked; k++) G.parked[k] = G.parked[k + 1];
             G.nparked--;
         }
-        G.parked[G.nparked] = (Parked){G.vis, G.car.pos, G.car.yaw, G.heli, 0, G.paint, air, G.nitro, {0}};
+        G.parked[G.nparked] = (Parked){G.vis, G.car.pos, G.car.yaw, G.heli, 0, G.paint, air, G.nitro, {0}, 0};
         memcpy(G.parked[G.nparked++].plate, G.plate, sizeof G.plate);
         if (air) { /* he drops out beside it, keeping a little of its speed (the landing may hurt: fall damage) */
             Vec3 f = car_forward(&G.car), side = v3_cross(f, v3(0, 1, 0));
@@ -675,6 +683,7 @@ int drive_run(GameCtx *g) {
     dragon_init(a, g->root);
     kaiju_init(a, g->root);
     parrot_init(a, g->root);
+    jetpack_init(a);
     MEMMAP("dragon_init");
     iceplanet_init(a); /* round 55c: the snow storm */
     MEMMAP("iceplanet_init");
@@ -1279,9 +1288,9 @@ int drive_run(GameCtx *g) {
         if (TESTENV("BRW_TEST_COINS") && frame_no == 20) for (int k = 0; k < 4; k++) combat_drop_gold(&cmb, v3_add(me, v3(k * 3.0f - 4.5f, 2.0f, 24.0f)), 1); /* test: coins on the ground */
         if (TESTENV("BRW_TEST_GOLD") && !TESTENV("BRW_TEST_SHOP") && frame_no == 2) cmb.gold = atoi(TESTENV("BRW_TEST_GOLD")); /* test: some gold */
         if (TESTENV("BRW_TEST_PARK") && frame_no == 30 && G.nparked < MAX_PARKED - 1 && w->park_hu > 0) { /* test: one on the car park, one outside, restart */
-            G.parked[G.nparked++] = (Parked){G.vis, w->park_c, 0.0f, 0, 0, 0, 0, 0, {0}};
+            G.parked[G.nparked++] = (Parked){G.vis, w->park_c, 0.0f, 0, 0, 0, 0, 0, {0}, 0};
             if (TESTENV("BRW_TEST_PLATE")) snprintf(G.parked[G.nparked - 1].plate, sizeof G.parked[0].plate, "%s", TESTENV("BRW_TEST_PLATE")); /* (16-12: with a number plate) */
-            G.parked[G.nparked++] = (Parked){G.vis, v3_add(w->park_c, v3(0, 0, 200.0f)), 0.0f, 0, 0, 0, 0, 0, {0}};
+            G.parked[G.nparked++] = (Parked){G.vis, v3_add(w->park_c, v3(0, 0, 200.0f)), 0.0f, 0, 0, 0, 0, 0, {0}, 0};
             LOG("park test: %d parked before", G.nparked);
             restart = 1;
         }
@@ -1682,8 +1691,9 @@ int drive_run(GameCtx *g) {
             if (TESTENV("BRW_TEST_SAFE") && was_safe && frame_no % 120 == 60) in.pressed |= BTN_X;
             int r = math_update(&in, was_safe ? real_dt : dt);
             if (r == 1 && was_safe) {
+                int lock = math_is_lock();
                 safe_answer(&ctx, 1);
-                if (X.coin) snd_play(X.coin, 1.0f, 1.0f, 0, 0);
+                if (X.coin && !lock) snd_play(X.coin, 1.0f, 1.0f, 0, 0);
                 if (X.ncr_p) speech_say(&X, X.cr_p[(u32)(now * 7) % (u32)X.ncr_p], 1.2f, 1.0f, 0, -1, 1);
             } else if (r == 1) {
                 cmb.gold++;
@@ -1823,7 +1833,7 @@ int drive_run(GameCtx *g) {
                     cmb.gold -= CB_PRICE;
                     Vec3 u = w->gar_u;
                     f32 yaw = atan2f(u.x, u.z); /* (facing out of the door: the garage's -z = (u.z, 0, -u.x); forward = (cos, 0, -sin)) */
-                    G.parked[G.nparked++] = (Parked){vis, v3_add(w->gar_c, v3(0, 0.5f, 0)), yaw, 0, 0, 0, 0, 0, {0}};
+                    G.parked[G.nparked++] = (Parked){vis, v3_add(w->gar_c, v3(0, 0.5f, 0)), yaw, 0, 0, 0, 0, 0, {0}, 0};
                     snprintf(cmb.msg, sizeof cmb.msg, "[CAR][OK] YOUR NEW CAR IS IN THE GARAGE!");
                     combat_magic(&cmb, v3_add(w->gar_c, v3(0, 3.0f, 0)));
                     if (X.coin) snd_play(X.coin, 0.7f, 1.0f, 0, 0);
@@ -2116,6 +2126,12 @@ int drive_run(GameCtx *g) {
             Vec3 c = w->chests[atoi(TESTENV("BRW_SAFE_AT")) % w->nchests];
             G.hero.pos = v3_add(c, v3(0, 0.4f, -3.0f)), G.hero.vel = v3(0, 0, 0), G.cam_snap = 1;
         }
+        if (TESTENV("BRW_LOCK_AT") && (frame_no == 20 || (TESTENV("BRW_LOCK_LOG") && frame_no == atoi(TESTENV("BRW_LOCK_LOG"))))) { /* test: beside locked car n (BRW_TEST_SAFE answers its sums) */
+            for (int i = 0, n = atoi(TESTENV("BRW_LOCK_AT")); i < G.nparked; i++) {
+                LOG("lock test: parked %d (%s) at %.0f %.1f %.0f locked %d", i, carvis_get(G.parked[i].vis) ? carvis_get(G.parked[i].vis)->prefix : "?", G.parked[i].pos.x, G.parked[i].pos.y, G.parked[i].pos.z, G.parked[i].locked);
+                if (frame_no == 20 && G.parked[i].locked && n-- == 0) G.hero.pos = v3_add(G.parked[i].pos, v3(-4.5f * sinf(G.parked[i].yaw), 0.4f, -4.5f * cosf(G.parked[i].yaw))), G.hero.vel = v3(0, 0, 0), G.cam_snap = 1;
+            }
+        }
         if (TESTENV("BRW_TEST_SAFE") && !math_is_open() && frame_no % 120 == 30 && frame_no > 25) in.pressed |= BTN_X, g_safe_test_n++; /* test: {X} at the safe */
         if (0) {
         } else if ((in.pressed & BTN_X) && !G.in_car && have_hero && safe_try_open(&ctx)) { /* 22-12: a money safe - its sum */
@@ -2155,16 +2171,18 @@ int drive_run(GameCtx *g) {
             taxi_update(&ctx, dt);
             taximode_update(&ctx, dt);
             noob_update(&ctx, dt);
-            kaiju_update(&ctx, wdt); /* the Brickosaurus (every half hour) */
+            kaiju_update(&ctx, wdt); /* the Brickosaurus (after a minute, then every hour) */
             parrot_update(&ctx, wdt);
+            jetpack_update(&ctx, dt);
             bosswait_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
             chief_update(&ctx, dt); /* 19-12: the islanders' chief (after 15 minutes, then every 35) */
             army_update(&ctx, dt); /* 16-12: the knights' army (after 40 minutes, then 30 after the last was beaten) */
         }
         if ((in.pressed & BTN_X) && have_hero && !giga_active()) {
-            int was = G.in_car;
-            enter_or_exit(&traffic, w, &peds);
+            int was = G.in_car, pk = was ? -1 : nearest_parked(G.hero.pos, ENTER_RANGE);
+            if (pk >= 0 && G.parked[pk].locked) safe_try_car(&ctx, pk);
+            else enter_or_exit(&traffic, w, &peds);
             if (G.in_car != was) foley_door(G.in_car, G.heli); /* 16-12: the door (the dragon: the saddle) */
         }
 
@@ -2341,6 +2359,11 @@ int drive_run(GameCtx *g) {
             f32 fwd = autowalk && (!TESTENV("BRW_AUTOWALK_AT") || frame_no >= atoi(TESTENV("BRW_AUTOWALK_AT"))) ? 1.0f : in.ly; /* (BRW_AUTOWALK_AT: start later) */
             if (autowalk && TESTENV("BRW_JUMP_AT") && frame_no == atoi(TESTENV("BRW_JUMP_AT"))) in.held |= BTN_A; /* test: hop once */
             if (autowalk && TESTENV("BRW_JUMP_EVERY") && frame_no % atoi(TESTENV("BRW_JUMP_EVERY")) == 0) in.held |= BTN_A; /* test: keep hopping */
+            if (TESTENV("BRW_JET_HOLD")) { /* test: {A} held from frame a to b */
+                int a_ = 0, b_ = 0;
+                sscanf(TESTENV("BRW_JET_HOLD"), "%d,%d", &a_, &b_);
+                if (frame_no >= a_ && frame_no < b_) in.held |= BTN_A;
+            }
             f32 mx = mf.x * fwd + mr.x * in.lx, mz = mf.z * fwd + mr.z * in.lx;
             static Vec3 walk_dir;
             if (autowalk && TESTENV("BRW_DIR")) { /* test: walk in the BRW_DIR direction */
@@ -2394,9 +2417,12 @@ int drive_run(GameCtx *g) {
                 else {
                     f32 vy0 = G.hero.vel.y;
                     int air0 = !G.hero.on_ground && !G.hero.on_ladder;
+                    Vec3 p0 = G.hero.pos;
                     actor_update(&G.hero, w, mx, mz, (in.held & BTN_B) != 0, (in.held & BTN_A) != 0, dt);
+                    jetpack_edge(&ctx, p0);
+                    safe_push(&ctx);
                     /* round 42: a fall from high up hurts a little (10 % of his health; ~18+ units down, not with the jump power-up) */
-                    if (air0 && G.hero.on_ground && vy0 < -40.0f && cmb.power != PU_JUMP && cmb.dead_t <= 0) {
+                    if (air0 && G.hero.on_ground && vy0 < -40.0f && cmb.power != PU_JUMP && cmb.power != PU_JET && cmb.dead_t <= 0) {
                         combat_damage(&cmb, 0.1f * combat_max_hp(&cmb));
                         if (X.hitenv) snd_play(X.hitenv, 0.8f, 0.7f, 0, 0);
                         if (TESTENV("BRW_LOGFALL")) LOG("fall damage: landed at %.1f m/s", -vy0);
@@ -2829,6 +2855,7 @@ int drive_run(GameCtx *g) {
         int autofire = TESTENV("BRW_AUTOFIRE") && (!TESTENV("BRW_AUTOFIRE_UNTIL") || frame_no < atoi(TESTENV("BRW_AUTOFIRE_UNTIL"))); /* (test: until frame n) */
         if (autofire && frame_no % 40 == 20) fire = 1; /* test: fire now and then */
         if (w != last_pu_world) { /* new world: new power-up bricks */
+            safe_place(w);
             combat_powerups_init(&cmb, w);
             last_pu_world = w;
         }
@@ -4411,6 +4438,7 @@ int drive_run(GameCtx *g) {
         cmb.fx_at = G.in_car ? G.car.pos : G.hero.pos; /* power-up effects follow him into the car (and out again) */
         cmb.fx_sc = G.in_car ? 2.4f * (G.car.scale > 1.0f ? G.car.scale : 1.0f) : 1.0f;
         combat_draw(&cmb, &G.hero, !G.in_car && have_hero && !G.swimming && G.hero.swim < 0.05f && !turret_manned() && !toilet_active() && !gym_active(), &peds, (f32)now);
+        if (!G.in_car && have_hero && !G.swimming && !toilet_active() && !gym_active()) jetpack_draw(&ctx);
         noob_draw(&ctx);
         gunn_draw(&ctx); /* 22-12: Ben Gunn's cheese in the air, the puddles */
         if (G.ice_t > 0) { /* frozen: the block melts away at the end */
@@ -4675,8 +4703,8 @@ int drive_run(GameCtx *g) {
                     else snprintf(buf, sizeof buf, T("[BUILD][GOLD] PRESS {X}: BUILD %s (%d GOLD)"), lang_tr(builds_name(b->type)), b->cost);
                     hint = buf;
                 }
-                else if (nearest_parked(G.hero.pos, ENTER_RANGE) >= 0)
-                    hint = "[CAR] PRESS {X} TO GET IN";
+                else if ((near_hint = nearest_parked(G.hero.pos, ENTER_RANGE)) >= 0)
+                    hint = G.parked[near_hint].locked ? "[LOCK][CAR] PRESS {X}: UNLOCK THE CAR" : "[CAR] PRESS {X} TO GET IN";
                 else if (traffic.n && traffic_nearest(&traffic, G.hero.pos, ENTER_RANGE) >= 0)
                     hint = "[FIST][CAR] PRESS {X} TO STEAL THE CAR";
                 else if (police_take(G.hero.pos, ENTER_RANGE, NULL))

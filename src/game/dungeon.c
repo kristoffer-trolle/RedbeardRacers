@@ -440,10 +440,11 @@ static void hurt(Play *p, f32 frac, f32 hop, const Sound *s) {
     if (s) snd_play(s, 0.9f, 1.0f, 0, 0);
 }
 
+int dungeon_safe_at(Vec3 *at) { return *at = D.chest_p, D.where == W_ROOM && D.chest == 1 && D.safe; }
 int dungeon_safe_near(const Play *p) {
     if (D.where != W_ROOM || D.chest != 1 || !D.safe || D.fading) return 0;
     Vec3 d = v3_sub(p->pl->hero.pos, D.chest_p);
-    return d.x * d.x + d.z * d.z < 4.0f * 4.0f && fabsf(d.y) < 3.0f;
+    return d.x * d.x + d.z * d.z < 5.0f * 5.0f && fabsf(d.y) < 3.0f;
 }
 int dungeon_safe_open(Play *p) { /* its sum was right: the gold, the fanfare, the portal */
     if (D.chest != 1) return 0;
@@ -656,10 +657,10 @@ void dungeon_draw(const Play *p) {
             r_draw_model(combat_chest_model(), &xf);
         }
         if (D.wave == 3 && !trophies_have(0) && trophies_model(0)) { /* (the crown floats over the chest, turning) */
-            Mat4 cx = {{cs * 2, 0, -sn * 2, 0, 0, s * 2, 0, 0, sn * 2, 0, cs * 2, 0, c.x, c.y + 1.9f + 0.25f * sinf(t * 2.2f), c.z, 1}};
+            Mat4 cx = {{cs * 2, 0, -sn * 2, 0, 0, s * 2, 0, 0, sn * 2, 0, cs * 2, 0, c.x, c.y + (D.safe ? 5.4f : 1.9f) + 0.25f * sinf(t * 2.2f), c.z, 1}};
             r_draw_model(trophies_model(0), &cx);
         }
-        combat_marker(v3_sub(c, v3(0, 1.6f, 0)), t);
+        combat_marker(v3_add(c, v3(0, D.safe ? 1.2f : -1.6f, 0)), t);
         atmos_oglow(v3_add(c, v3(0, 1.5f, 0)), 5.0f, 0.5f, 80.0f);
     }
     if (D.portal) portal_swirl(w->dg_ar_portal, v3(0, 0, -1), 0.3f, p->now);

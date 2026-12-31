@@ -15,7 +15,7 @@
 
 #define MAX_PARKED 48 /* (16 until round 37: with a full car park the newest - the painted ones - were dropped on loading) */
 
-typedef struct { int vis; Vec3 pos; f32 yaw; int heli; int burning; int paint; int falling; int nitro; char plate[16]; } Parked; /* plate: 16-12, its number plate (plate.c, UTF-8, "" = none) */ /* nitro: Octan's nitro turbo (round 69) */ /* falling: left in the air, sinks down */ /* paint: the paint shop's colour (carvis.h) */ /* heli: Octan helicopter conversion; burning: he got out of it on fire */
+typedef struct { int vis; Vec3 pos; f32 yaw; int heli; int burning; int paint; int falling; int nitro; char plate[16]; int locked; } Parked; /* locked: somebody else's - a sum opens it, once (safe.c) */ /* plate: 16-12, its number plate (plate.c, UTF-8, "" = none) */ /* nitro: Octan's nitro turbo (round 69) */ /* falling: left in the air, sinks down */ /* paint: the paint shop's colour (carvis.h) */ /* heli: Octan helicopter conversion; burning: he got out of it on fire */
 
 typedef struct PlayerState {
     Car car; /* the car the player drives (valid when in_car) */

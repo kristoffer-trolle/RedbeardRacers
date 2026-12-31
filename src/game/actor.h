@@ -44,6 +44,8 @@ typedef struct {
     int sit;        /* sitting (on a bench): thighs forward, shins down; 2 = on the ground, legs straight out (round 69: blockade), 3 = lying on the back, feet at pos */
     int on_ladder;  /* ladder index + 1 while climbing (0 = not) */
     f32 speed_mul, jump_mul; /* power-ups (0 = normal) */
+    f32 jet;        /* the jetpack (jetpack.c): > 0 = the height it climbs to; `jump` held: up */
+    int jetting;    /* (it burns right now) */
     f32 boss_k;                   /* 20-12: != 0: walks/runs this much faster (the event bosses, BOSS_SPEED_K) */
     /* grafted upper body: a seated racer driver (admiral, islander...) on this figure's legs */
     const Model *upper;

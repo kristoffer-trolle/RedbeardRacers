@@ -95,7 +95,7 @@ const char *combat_paint_name(int paint); /* 1..CAR_PAINTS-1 */
 #define TORNADO_PRICE 3 /* the tornado power-up in the wind shop */
 #define SLOW_PRICE 3 /* round 73: the slow-time power-up at the clockmaker's (16-12: 20 -> 3) */
 #define SLOW_K 0.25f  /* how fast everything else goes while it is chosen */
-enum { PU_NONE, PU_JUMP, PU_SPEED, PU_AMMO, PU_METAL, PU_GIANT, PU_SPEAKER, PU_SLOW, PU_TORNADO, PU_COUNT };
+enum { PU_NONE, PU_JUMP, PU_SPEED, PU_AMMO, PU_METAL, PU_GIANT, PU_SPEAKER, PU_SLOW, PU_TORNADO, PU_JET, PU_COUNT }; /* (PU_JET: jetpack.c) */
 #define SLOW_ON 5.0f     /* slow time: this long slow, this long normal, and so on while it is chosen */
 #define TORNADO_ON 10.0f /* the tornado (tornado.c): the same */
 void combat_power_tick(Combat *c, f32 dt);  /* the chosen power-up's clock */

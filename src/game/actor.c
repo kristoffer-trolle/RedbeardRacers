@@ -20,6 +20,9 @@
 #define GRAVITY 45.0f
 #define JUMP_SPEED 15.0f
 #define BODY_R 1.1f
+#define JET_UP 17.0f    /* the jetpack: climbing */
+#define JET_SINK 13.0f  /* let go: never faster down than this */
+#define JET_SPEED 27.0f /* over the ground (1.6 x with run held) */
 #define ARM_FWD 1.55f /* shoulder swing that points the right arm straight ahead */
 
 static u32 g_rng = 99;
@@ -241,6 +244,9 @@ static void actor_update_(Actor *a, const World *w, f32 mx, f32 mz, int run, int
             a->vel.y = JUMP_SPEED * (a->jump_mul > 0 ? a->jump_mul : 1.0f);
             a->on_ground = 0;
         }
+    } else if (a->jet > 0) { /* flying: steered all the way */
+        f32 sp = len > 0.05f ? JET_SPEED * (run ? 1.6f : 1.0f) * MIN(len, 1.0f) : 0.0f, k = MIN(1.0f, 3.0f * dt);
+        a->vel.x += (dir.x * sp - a->vel.x) * k, a->vel.z += (dir.z * sp - a->vel.z) * k;
     } else {
         accelerate(&a->vel, dir, MIN(wish, AIR_WISH_CAP), AIR_ACCEL, dt);
     }
@@ -251,7 +257,13 @@ static void actor_update_(Actor *a, const World *w, f32 mx, f32 mz, int run, int
         while (d < -3.14159265f) d += 6.2831853f;
         a->yaw += d * CLAMP(7.0f * dt, 0, 1); /* (12 until round 32: it swung round too fast) */
     }
-    a->vel.y -= GRAVITY * dt;
+    a->jetting = a->jet > 0 && jump && !a->on_ground;
+    if (a->jetting) {
+        f32 up = CLAMP((a->jet - a->pos.y) * 0.5f, -JET_SINK, JET_UP); /* (gently to a stop at the top) */
+        if (up > 0 && world_raycast(w, v3_add(a->pos, v3(0, 2.0f, 0)), v3_add(a->pos, v3(0, 5.5f, 0))) < 1.0f) up = 0, a->vel.y = MIN(a->vel.y, 0.0f); /* a ceiling */
+        a->vel.y += (up - a->vel.y) * MIN(1.0f, 5.0f * dt);
+    } else if (a->jet > 0 && !a->on_ground) a->vel.y = MAX(a->vel.y - GRAVITY * 0.6f * dt, MIN(-JET_SINK, a->vel.y + 60.0f * dt));
+    else a->vel.y -= GRAVITY * dt;
     f32 old_y = a->pos.y;
     a->pos = v3_add(a->pos, v3_scale(a->vel, dt));
     Vec3 body = v3_add(a->pos, v3(0, BODY_R + 0.4f, 0)), pn;
@@ -417,6 +429,7 @@ void actor_animate(Actor *a, f32 dt) {
         f32 leg = sinf(ph + s * 3.14159265f) * (0.62f + 0.25f * run) * MIN(am, 1.15f);
         f32 arm = CLAMP(-leg * (1.25f + 0.2f * run), -1.0f, 1.0f); /* (running: wide, but never up to horizontal) */
         if (air) { leg = s ? 0.55f : -0.45f; arm = 2.4f + 0.2f * s; } /* jumping: legs apart, both arms flung up */
+        if (air && a->jet > 0) { leg = s ? -0.12f : -0.35f; arm = -0.45f; } /* flying: legs trailing, arms back */
         if (a->b_thigh[s] >= 0) p[a->b_thigh[s]].rot = q_mul(p[a->b_thigh[s]].rot, q_axis_angle(axis, leg));
         if (a->b_knee[s] >= 0) p[a->b_knee[s]].rot = q_mul(p[a->b_knee[s]].rot, q_axis_angle(axis, run * -0.25f * MAX(0.0f, -cosf(ph + s * 3.14159265f)))); /* (stiff - a hint when running) */
         if (a->b_shoulder[s] >= 0) p[a->b_shoulder[s]].rot = q_mul(q_axis_angle(axis, arm), p[a->b_shoulder[s]].rot);

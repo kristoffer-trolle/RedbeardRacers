@@ -3,6 +3,7 @@
 #include "trophies.h"
 #include "../asset/signfont.h"
 #include "safe.h"
+#include "jetpack.h"
 #include "gym.h"
 #include "keys.h"
 #include "lang.h"
@@ -36,7 +37,7 @@ static Model *g_pu[PU_COUNT]; /* LEGO Racers' power-up brick, one tinted copy pe
 /* which power-ups the fixed spots hold (and turn into when they come back): ammo and double health twice as often */
 #define PU_MIX 7
 static const int k_pu_mix[PU_MIX] = {PU_AMMO, PU_METAL, PU_SPEED, PU_AMMO, PU_JUMP, PU_METAL, PU_GIANT};
-static const char *k_pu_name[PU_COUNT] = {"", "JUMP X15", "SPEED X2", "DOUBLE AMMO", "DOUBLE HEALTH", "GIANT REDBEARD", "SPEAKER", "SLOW TIME", "TORNADO"};
+static const char *k_pu_name[PU_COUNT] = {"", "JUMP X15", "SPEED X2", "DOUBLE AMMO", "DOUBLE HEALTH", "GIANT REDBEARD", "SPEAKER", "SLOW TIME", "TORNADO", "JETPACK"};
 #define BOMB_BELT_Y 2.9f /* waist height of a minifig above its feet */
 static Model *g_spkpack, *g_spkcone; /* round 72: the speaker on his back (cabinet; a cone that pumps to the beat) */
 static Model *g_pick, *g_spear, *g_shield[5]; /* 21-12: the islanders' spear; shields: [1] knight, [2] king, [3] Basil, [4] islander */
@@ -143,7 +144,7 @@ void combat_init(Combat *c, Arena *a, const char *root) {
     MeshBuilder mb;
     {
         Model *brick = model_load(a, root, "gamedata/common/2brk01.brm");
-        static const u32 col[PU_COUNT] = {0, 0xe02020, 0x3060ff, 0xffd020, 0xd8dce8, 0x30c040, 0xff50c0, 0x40d8e8, 0x8a6ad8};
+        static const u32 col[PU_COUNT] = {0, 0xe02020, 0x3060ff, 0xffd020, 0xd8dce8, 0x30c040, 0xff50c0, 0x40d8e8, 0x8a6ad8, 0xe07820};
         for (int k = 1; k < PU_COUNT && brick; k++) g_pu[k] = tinted(a, brick, col[k]);
     }
     /* pistol, barrel along +x, grip down; about a minifig hand big */
@@ -1649,7 +1650,7 @@ void combat_draw(Combat *c, const Actor *hero, int on_foot, const Peds *ps, f32 
         Vec3 p = g_combat_world->chests[i], e = v3_sub(p, g_atmos_eye);
         if (e.x * e.x + e.z * e.z > 260.0f * 260.0f || world_planet_hides(g_combat_world, g_atmos_eye, p)) continue;
         safe_draw(p, chest_yaw(p), 0.85f, c->chest_taken[i]);
-        if (!c->chest_taken[i]) combat_marker(v3_sub(p, v3(0, 1.2f, 0)), time);
+        if (!c->chest_taken[i]) combat_marker(v3_add(p, v3(0, 1.0f, 0)), time);
     }
     for (int k = 0; k < 2; k++) /* the rare little safes on the paths (no arrow: you have to find them) */
         if (c->mini[k].life > 0) safe_draw(c->mini[k].p, chest_yaw(c->mini[k].p), 0.6f, 0);
@@ -1738,7 +1739,7 @@ void combat_draw(Combat *c, const Actor *hero, int on_foot, const Peds *ps, f32 
             if (it - 100 >= PU_COUNT || !g_pu[it - 100]) continue;
             f32 a = time * 0.8f + k, cy = cosf(a) * 1.6f, sy = sinf(a) * 1.6f;
             Mat4 m = {{cy, 0, -sy, 0, 0, 1.6f, 0, 0, sy, 0, cy, 0, p.x, p.y + 0.15f * sinf(time * 2.0f + k), p.z, 1}};
-            r_draw_model(g_pu[it - 100], &m);
+            r_draw_model(it == 100 + PU_JET && jetpack_model() ? jetpack_model() : g_pu[it - 100], &m);
         } else draw_weapon_model(it, v3_add(p, v3(0, 0.15f * sinf(time * 2.0f + k), 0)), time * 0.8f + k);
     }
     for (int k = 0; g_combat_world && k < g_combat_world->nwspot && k < 16; k++) { /* the weapons at fixed spots, turning */
@@ -2073,7 +2074,7 @@ void combat_take_chest(Combat *c, int i) { /* 22-12: its sum was right (safe.c g
 int combat_near_mini(const Combat *c, Vec3 p) {
     for (int k = 0; k < 2; k++) {
         Vec3 d = v3_sub(c->mini[k].p, p);
-        if (c->mini[k].life > 0 && d.x * d.x + d.z * d.z < 4.0f * 4.0f && fabsf(d.y) < 4.0f) return k;
+        if (c->mini[k].life > 0 && d.x * d.x + d.z * d.z < 5.0f * 5.0f && fabsf(d.y) < 4.0f) return k;
     }
     return -1;
 }
@@ -2093,11 +2094,11 @@ static void mini_chests(Combat *c, const World *w, Vec3 at, f32 dt) {
                 f32 dd = d.x * d.x + d.z * d.z;
                 if (dd < 140.0f * 140.0f || dd > 420.0f * 420.0f) continue;
                 Vec3 cp = v3_add(q, v3((f32)((r >> 4) & 7) - 3.5f, 0, (f32)((r >> 12) & 7) - 3.5f));
-                Vec3 s = v3_add(cp, v3(0, 1.2f, 0)), pn;
-                if (world_push_sphere(w, &s, 1.8f, 0.5f, &pn)) { /* (round 40: one stood in a fence) - on the path itself, or another spot */
+                Vec3 s = v3_add(cp, v3(0, 2.4f, 0)), pn;
+                if (world_push_sphere(w, &s, 2.1f, 0.5f, &pn)) { /* (round 40: one stood in a fence) - on the path itself, or another spot */
                     cp = q;
-                    s = v3_add(cp, v3(0, 1.2f, 0));
-                    if (world_push_sphere(w, &s, 1.8f, 0.5f, &pn)) continue;
+                    s = v3_add(cp, v3(0, 2.4f, 0));
+                    if (world_push_sphere(w, &s, 2.1f, 0.5f, &pn)) continue;
                 }
                 GroundHit g;
                 if (world_ground(w, cp.x, cp.z, cp.y + 2.0f, &g)) cp.y = g.y;
@@ -2198,7 +2199,7 @@ gold:
         icon_draw(icon_find("CAR", 3), x - 13 * sc, cy - 2 * sc, sc); /* the car's health */
     }
     { /* power-ups collected: a coloured brick each, the active one framed, its name in the middle */
-        static const u32 pc[PU_COUNT] = {0, 0xff5050ff, 0x70a0ffff, 0xffe040ff, 0xe0e8ffff, 0x60e070ff, 0xff70d0ff, 0x70f0ffff, 0xb090ffff};
+        static const u32 pc[PU_COUNT] = {0, 0xff5050ff, 0x70a0ffff, 0xffe040ff, 0xe0e8ffff, 0x60e070ff, 0xff70d0ff, 0x70f0ffff, 0xb090ffff, 0xffa040ff};
         f32 px = sw * 0.5f - (PU_COUNT - 1) * 0.5f * 13 * sc, py = 6 * sc;
         int any = 0;
         for (int k = 1; k < PU_COUNT; k++) {

@@ -5,8 +5,8 @@
 
 #include "play.h"
 
-#define LAVA_R 25.0f
-#define LAVA_T 10.0f
+#define LAVA_R 50.0f
+#define LAVA_T 20.0f
 #define STONE_T 10.0f
 
 void dung_init(Arena *a);

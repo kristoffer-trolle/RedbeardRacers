@@ -321,7 +321,7 @@ void ship_update(Play *p, int fire, f32 dt) {
         if (own && !w->builds[k].bought) builds_set(w, k, 1); /* (one from the save file, on a heli pad) */
         else if (!own && w->builds[k].bought && pl->nparked < MAX_PARKED) { /* just bought - or lost: at its place, his */
             int vis = carvis_find("cr");
-            pl->parked[pl->nparked++] = (Parked){vis < 0 ? 0 : vis, w->ship_home, w->ship_yaw, 3, 0, 0, 0, 0, {0}};
+            pl->parked[pl->nparked++] = (Parked){vis < 0 ? 0 : vis, w->ship_home, w->ship_yaw, 3, 0, 0, 0, 0, {0}, 0};
         }
     }
     int riding = pl->in_car && pl->heli == 3, flying = riding && !pl->car.on_ground;

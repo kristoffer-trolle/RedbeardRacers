@@ -14,6 +14,7 @@
  *   art <slot> <row> <64 hex>  (a row of the picture a car is painted with: the car's paint = 32 + slot)
  *   bank <gold>            (version 9, 19-12: the gold in Rødskæg Bank)
  *   statue <n>             (version 10, 20-12: gold coins given to the gold statue, 0..1000)
+ *   math <n>               (the level at the sums, 0..40; an older game skips the line)
  * PC: brw_save.txt next to brw.exe (BRW_SAVE=<file> overrides), Wii: sd:/apps/brw/save.txt.
  * Test runs (BRW_SHOT) never read or write it unless BRW_SAVE is given. */
 #ifndef BRW_SAVE_H
@@ -40,6 +41,7 @@ typedef struct {
     char paint[32][65]; int paint_set; /* 18-12: the painted sign's picture ("paint <row> <hex>"; paint_set = the file had it) */
     u8 art[4][32][32]; int art_set; /* the cars' own paints (two cells a byte; art_set: a bit a slot) - "art <slot> <row> <hex>" */
     int bank; /* 19-12: the gold in the bank ("bank <n>") */
+    int math; /* how far the player has come with the sums ("math <n>", mathclass.c) */
     int statue; /* 20-12: coins given to the gold statue ("statue <n>") */
     char bill[2][48]; int bill_set; /* 16-12: the billboard's two lines ("bill <1|2> <text>"; bill_set = the file had them) */
 } SaveData;

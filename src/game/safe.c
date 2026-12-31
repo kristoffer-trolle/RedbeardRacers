@@ -64,9 +64,38 @@ void safe_init(Arena *a) {
 void safe_draw(Vec3 p, f32 yaw, f32 s, int open) {
     const Model *m = open ? g_open : g_closed;
     if (!m) return;
+    s *= SAFE_BIG;
     f32 c = cosf(yaw) * s, n = sinf(yaw) * s;
     Mat4 x = {{c, 0, -n, 0, 0, s, 0, 0, n, 0, c, 0, p.x, p.y, p.z, 1}};
     r_draw_model(m, &x);
+}
+
+void safe_place(World *w) {
+    for (int i = 0; i < w->nchests && i < MAX_CHESTS; i++) {
+        Vec3 p = w->chests[i], q = v3_add(p, v3(0, 3.0f, 0)), n;
+        for (int k = 0; k < 4 && world_push_sphere(w, &q, 2.6f, 0.7f, &n); k++) q.y = p.y + 3.0f;
+        GroundHit g;
+        f32 dx = q.x - p.x, dz = q.z - p.z;
+        int ok = dx * dx + dz * dz < 4.0f * 4.0f && world_ground(w, q.x, q.z, p.y + 1.5f, &g) && fabsf(g.y - p.y) < 0.8f;
+        if (ok) w->chests[i] = v3(q.x, p.y, q.z);
+        if (plat_getenv("BRW_SITES")) LOG("safe %d at %.1f %.1f %.1f, moved %.1f %.1f%s", i, p.x, p.y, p.z, dx, dz, ok ? "" : " - no room, stays");
+    }
+}
+
+static void push_out(Actor *h, Vec3 s, f32 scale) {
+    f32 dx = h->pos.x - s.x, dz = h->pos.z - s.z, d2 = dx * dx + dz * dz, r = 1.15f * SAFE_BIG * scale + 0.7f;
+    if (d2 >= r * r || h->pos.y > s.y + 2.5f * SAFE_BIG * scale || h->pos.y < s.y - 3.0f) return;
+    f32 d = sqrtf(d2);
+    if (d < 0.01f) dx = 1.0f, dz = 0, d = 1.0f;
+    h->pos.x = s.x + dx / d * r, h->pos.z = s.z + dz / d * r;
+}
+void safe_push(Play *p) { /* (the mine's stand in a solid cell of their own) */
+    const World *w = p->w;
+    Actor *h = &p->pl->hero;
+    for (int i = 0; i < w->nchests && i < MAX_CHESTS; i++) push_out(h, w->chests[i], 0.85f);
+    for (int k = 0; k < 2; k++) if (p->cmb->mini[k].life > 0) push_out(h, p->cmb->mini[k].p, 0.6f);
+    Vec3 d;
+    if (dungeon_safe_at(&d)) push_out(h, d, 0.95f);
 }
 
 int safe_near(const Play *p, int *idx) {
@@ -90,10 +119,27 @@ int safe_try_open(Play *p) {
     return 1;
 }
 
+void safe_try_car(Play *p, int car) {
+    if (math_is_open()) return;
+    g_kind = SAFE_CAR, g_idx = car;
+    math_open_lock();
+    if (p->sfx->door) snd_play(p->sfx->door, 0.5f, 1.6f, 0, 0); /* (he tries the handle) */
+    LOG("lock: car %d - a sum at level %d", car, math_safe_level());
+}
+
 void safe_answer(Play *p, int r) {
     if (r != 1 || g_kind == SAFE_NONE) return;
     Combat *c = p->cmb;
     int gold = SAFE_GOLD;
+    if (g_kind == SAFE_CAR) { /* (the world stood still meanwhile: the car is where it was) */
+        if (g_idx < p->pl->nparked) p->pl->parked[g_idx].locked = 0;
+        snprintf(c->msg, sizeof c->msg, "[CAR][OK] THE CAR IS UNLOCKED");
+        c->msg_t = 3.0f;
+        if (p->sfx->door) snd_play(p->sfx->door, 1.0f, 1.2f, 0, 0);
+        LOG("lock: car %d unlocked, next level %d", g_idx, math_safe_level());
+        g_kind = SAFE_NONE;
+        return;
+    }
     switch (g_kind) {
     case SAFE_WORLD: combat_take_chest(c, g_idx); break;
     case SAFE_MINI: combat_take_mini(c, g_idx); break;
