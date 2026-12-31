@@ -128,6 +128,7 @@ static int g_attacker = -1;
 static int g_flat_dmg; /* 19-12: the ultra soldier's minigun - each bullet exactly 1 (no big-fig / friend multipliers) */
 int peds_npc_src;
 int peds_area_src;
+int blast_mul = 1;
 static unsigned char g_kvoice[MAX_PED_KINDS]; /* VG_* per loaded figure */
 static char g_klabel[MAX_PED_KINDS][32];    /* a readable name for each figure (BRW_GROUPSHEET pictures) */
 static char g_kdrv[MAX_PED_KINDS][4];        /* racer prefix of the driver body grafted on (identity when getting out) */
@@ -2518,19 +2519,20 @@ void peds_hurt(Peds *ps, int i, int dmg, Vec3 dir, f32 push) {
     if ((g_attacker >= 0 || peds_npc_src) && seller_safe(ps, i)) return;
     if (pd->army && peds_area_src) { /* 17-12 (the pirate cannon killed the whole army with one shot): a blast takes 1 and
                                       * knocks them only a little */
-        if (dmg > 1) dmg = 1;
+        if (dmg > blast_mul) dmg = blast_mul;
         if (push > 10.0f) push = 10.0f;
     }
     if (pd->skuddi) return; /* (14-12: Skuddi can't be hurt or knocked off his perch - he must always be there) */
-    if (pd->shadow) { /* Shadow Redbeard: a hit takes at most SHADOW_MAX_HIT (the sword, the saw, a rocket: 3), only a car knocks him over */
-        if (dmg > SHADOW_MAX_HIT) dmg = SHADOW_MAX_HIT;
+    if (pd->shadow) { /* Shadow Redbeard: a hit takes at most SHADOW_MAX_HIT (the sword, the saw: 3; a blast: below), only a car knocks him over */
+        if (dmg > SHADOW_MAX_HIT && !peds_area_src) dmg = SHADOW_MAX_HIT;
         if (g_attacker >= 0 && g_attacker != i && ps->p[g_attacker].active) { /* 18-12: one of his pirates hit him - he may
                                                                              * turn on that one (boss_target) */
             pd->foe = g_attacker + 1;
             pd->boss_foe_t = 10.0f;
         }
         if (peds_area_src) { /* 19-12: a blast - also the pirates' cannon - takes BOSS_AREA_HIT, no tumble */
-            if (dmg > BOSS_AREA_HIT) dmg = BOSS_AREA_HIT;
+            if (dmg > BOSS_AREA_HIT * blast_mul) dmg = BOSS_AREA_HIT * blast_mul;
+            if (TESTENV("BRW_LOGBLAST")) LOG("blast: takes %d from boss %d, hp %d", dmg, pd->shadow, pd->hp);
             if (push >= 20.0f) push = 19.0f;
         } else if (g_attacker >= 0 && ps->p[g_attacker].zombie) { if (frnd(0, 1) > ZBITE_BOSS) dmg = 0; } /* (the zombies' bites do tell: a horde wears him down) */
         else if (pd->shadow == 4) { if (g_attacker >= 0 && frnd(0, 1) < 0.7f) dmg = 0; } /* 19-12: the mutant and the Ice Planet people
@@ -2548,8 +2550,8 @@ void peds_hurt(Peds *ps, int i, int dmg, Vec3 dir, f32 push) {
         }
     }
     if (pd->mob && pd->big) { /* 19-12: a dungeon boss / mini boss is not knocked over (the minigun had him tumbling) - a hit
-                               * takes at most SHADOW_MAX_HIT (the sword's one stab, a rocket), like the event bosses */
-        if (dmg > SHADOW_MAX_HIT) dmg = SHADOW_MAX_HIT;
+                               * takes at most SHADOW_MAX_HIT (the sword's one stab; a rocket twice that), like the event bosses */
+        if (dmg > SHADOW_MAX_HIT * blast_mul) dmg = SHADOW_MAX_HIT * blast_mul;
         if (dmg <= 0) return;
         if (pd->hp - dmg > 0) {
             pd->hp -= dmg;

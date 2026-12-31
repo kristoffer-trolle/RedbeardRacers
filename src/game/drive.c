@@ -2978,7 +2978,9 @@ int drive_run(GameCtx *g) {
                 G.rocket.t = 0;
                 ctx.me = me;
                 g_blast_self = ROCKET_SELF;
+                blast_mul = ROCKET_MUL;
                 play_blast(&ctx, G.rocket.p, 26.0f, 3.2f);
+                blast_mul = 1;
                 g_blast_self = 1.0f;
             }
         }
@@ -3445,7 +3447,7 @@ int drive_run(GameCtx *g) {
                                     Vec3 d = v3_sub(o->a.pos, ev->to);
                                     f32 dl = sqrtf(d.x * d.x + d.z * d.z) + 1e-3f;
                                     if (o->active && o->state != PED_DEAD && !peds_loyal(&peds, k) && !peds_bystander(&peds, k) && dl < 7.0f && fabsf(d.y) < 7.0f)
-                                        peds_area_src = 1, peds_hurt(&peds, k, 99, v3(d.x / dl, 0, d.z / dl), 30.0f), peds_area_src = 0;
+                                        peds_area_src = 1, blast_mul = ROCKET_MUL, peds_hurt(&peds, k, 99, v3(d.x / dl, 0, d.z / dl), 30.0f), peds_area_src = 0, blast_mul = 1;
                                 }
                                 peds_npc_src = 0;
                             } else if (arm == 8) { /* flamethrower */

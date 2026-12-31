@@ -38,7 +38,7 @@ static const f32 k_act_t[NACTS] = {0, 2.8f, 4.0f, 2.6f, 4.4f, 2.8f, 2.0f, 2.2f};
 #define SEA_T 60.0f       /* left alone out there so long, it comes ashore by itself */
 #define AIR_AIM 9.0f      /* its fire after somebody in the air: so slowly (units a second) ... */
 #define AIR_OFF 26.0f     /* ... and so far beside him it starts */
-#define ROCKET 90         /* the bazooka: the best weapon against it */
+#define ROCKET 180        /* the bazooka: the best weapon against it */
 #define LOD_NEAR 130.0f   /* teeth, claws, scales */
 #define LOD_FAR 330.0f   /* one stiff, simple shape */
 #ifdef __3DS__

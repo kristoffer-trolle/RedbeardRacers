@@ -81,8 +81,10 @@ typedef struct Traffic {
     u8 rdist[TRAFFIC_GOALS][16];
 } Traffic;
 #define TANK_BLAST 10
+extern int blast_mul; /* peds.c: 2 (ROCKET_MUL) while a bazooka's rocket blows up, else 1: for all that stands more than one blast */
+#define ROCKET_MUL 2
 /* a blast / a fire: the end of an ordinary car */
-static inline void traffic_wreck(TrafficCar *c) { if (c->tank) c->hp -= TANK_BLAST; else c->hp = 0; }
+static inline void traffic_wreck(TrafficCar *c) { if (c->tank) c->hp -= TANK_BLAST * blast_mul; else c->hp = 0; }
 /* the racer prefix of whoever drives car k (the pirate in Redbeard's racer) */
 const char *traffic_driver(const Traffic *t, int k);
 
