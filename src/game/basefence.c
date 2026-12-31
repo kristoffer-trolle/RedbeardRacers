@@ -36,7 +36,7 @@ void basefence_init(Arena *a, const World *w) {
     for (int k = 0; k < NFL; k++) {
         Vec3 q = w->base_fl[k];
         GroundHit g;
-        if (world_ground(w, q.x, q.z, q.y + 40.0f, &g)) q.y = g.y;
+        if (world_ground(w, q.x, q.z, q.y + 4.0f, &g)) q.y = g.y; /* (the ground: not the beam of the gate over the way in) */
         F.p[k] = q;
         F.x0 = MIN(F.x0, q.x), F.x1 = MAX(F.x1, q.x), F.z0 = MIN(F.z0, q.z), F.z1 = MAX(F.z1, q.z);
     }

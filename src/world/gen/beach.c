@@ -1,5 +1,5 @@
 /* The beaches: a wide sandy shore that slopes down into the sea, from the volcano round to just before the knights' castle, and
- * from just after the castle round to just before the harbour (none across the inlet). Included by worldgen.c.
+ * from just after the castle round to just before the harbour (none across the inlet); behind the volcano it goes on to the ships. Included by worldgen.c.
  * Made on the finished height field: for every angle round the island's centre the old shore is found, and the sand is laid from
  * there BCH_W further out (never lower than the ground that was there). The rest of the island keeps its rnd() sequence: the
  * scattering loops decide by the old heights (g_hold, bch_old) and place_model lifts what stands on the raised sand.
@@ -9,6 +9,8 @@
 #define BCH_TOP 3.3f        /* the sand's top level (where it meets the grass) */
 #define BCH_W 56.0f         /* from the old shore's top out to the new water line */
 #define BCH_WALK 0.2f       /* the walking lane: this far down the slope (0 = the top, 1 = the water line) */
+#define BCH_END 157.0f      /* degrees: the end by the harbour */
+#define BCH_SPLIT 239        /* the angle's index from where the stretch behind the volcano has a stall and things of its own */
 static f32 g_brc[BCH_N], g_br1[BCH_N], g_bw[BCH_N]; /* per angle: the sand's top edge, the water line, how much beach (0..1) */
 
 static f32 bch_lerp(const f32 *t, f32 a) {
@@ -48,7 +50,7 @@ static void bch_shape(const Site *s, int ns) {
         while (w < r + 45.0f && isl_h(ca * w, sa * w) > -0.6f) w += 1.0f; /* (at most: a sandbar out to an islet) */
         rw[i] = w;
         /* angles clockwise seen from above, 0 = east (the castle), 90 = the desert town's side */
-        f32 k = MAX(bch_ramp(d, 30.0f, 126.0f, 10.0f), bch_ramp(d, 198.0f, 340.0f, 9.0f));
+        f32 k = MAX(bch_ramp(d, 30.0f, BCH_END, 10.0f), bch_ramp(d, 198.0f, 340.0f, 9.0f));
         k *= 1.0f - bch_ramp(d, 257.0f, 288.0f, 8.0f); /* the inlet with the bridge, Ben Gunn's island close by */
         g_bw[i] = k;
     }
@@ -229,7 +231,7 @@ static void bch_stands(const Site *s, int ns) {
     while (i0 < BCH_N && g_bw[i0] >= 0.75f) i0++; /* (start between two beaches) */
     for (int k = 0; k < BCH_N; k++) {
         int len = 0, a0 = (i0 + k) % BCH_N, done = 0;
-        while (len < BCH_N && g_bw[(a0 + len) % BCH_N] >= 0.75f) len++;
+        while (len < BCH_N && g_bw[(a0 + len) % BCH_N] >= 0.75f && !(len && (a0 + len) % BCH_N == BCH_SPLIT)) len++;
         for (int q = 0; q < len && !done && len > 20 && g_w->nice < 4; q++) {
             int i = (a0 + len / 2 + ((q & 1) ? 1 : -1) * ((q + 1) / 2) + BCH_N) % BCH_N;
             f32 a = i * 6.2831853f / BCH_N, r = g_brc[i] + (g_br1[i] - g_brc[i]) * 0.42f, x = cosf(a) * r, z = sinf(a) * r, h = isl_h(x, z);
@@ -249,7 +251,7 @@ static void bch_stands(const Site *s, int ns) {
             g_w->nice++, done = 1;
         }
         if (done) bch_gun_stall(s, ns, a0, len, g_w->ice_p[g_w->nice - 1]);
-        k += len;
+        k += (a0 + len) % BCH_N == BCH_SPLIT ? len - 1 : len; /* (no gap there) */
     }
 }
 static void bch_life(const Site *s, int ns) {
@@ -257,7 +259,9 @@ static void bch_life(const Site *s, int ns) {
     int groups = 0, np = g_w->nposts, ni = g_w->ninst, last = -1;
     f32 lx = 1e9f, lz = 1e9f;
     g_bhs = 0xbeac4u;
-    for (int i = 0; i < BCH_N; i++) {
+    const int nnew = (int)(BCH_END * BCH_N / 360.0f) - BCH_SPLIT;
+    for (int n = 0; n < BCH_N; n++) { /* (the newer stretch last: the others' things stay as they are) */
+        int i = n < BCH_SPLIT ? n : n < BCH_N - nnew ? n + nnew : n - (BCH_N - nnew) + BCH_SPLIT;
         if (g_bw[i] < 0.75f) continue;
         f32 a = i * 6.2831853f / BCH_N, t = 0.46f + 0.24f * bch_rnd(), r = g_brc[i] + (g_br1[i] - g_brc[i]) * t;
         f32 x = cosf(a) * r, z = sinf(a) * r, h = isl_h(x, z), gap = 19.0f + 12.0f * bch_rnd();
@@ -296,7 +300,7 @@ static void bch_life(const Site *s, int ns) {
         }
         groups++;
     }
-    if (plat_getenv("BRW_SITES")) LOG("beach: %d groups, %d people, %d things", groups, g_w->nposts - np, g_w->ninst - ni);
+    if (plat_getenv("BRW_SITES")) LOG("beach: %d groups, %d people, %d things (posts %d of %d, places to shop %d of %d)", groups, g_w->nposts - np, g_w->ninst - ni, g_w->nposts, MAX_POSTS, g_w->ncustom, MAX_CUSTOM);
 }
 
 /* the walking lane along the sand (nothing drawn), its ends joined to the nearest other lane */

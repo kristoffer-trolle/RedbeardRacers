@@ -72,6 +72,7 @@
 #include "fish.h"
 #include "noob.h"
 #include "kaiju.h"
+#include "parrot.h"
 #include "shopping.h"
 #include "taxi.h"
 #include "taximode.h"
@@ -673,6 +674,7 @@ int drive_run(GameCtx *g) {
     MEMMAP("trophies_init");
     dragon_init(a, g->root);
     kaiju_init(a, g->root);
+    parrot_init(a, g->root);
     MEMMAP("dragon_init");
     iceplanet_init(a); /* round 55c: the snow storm */
     MEMMAP("iceplanet_init");
@@ -2154,6 +2156,7 @@ int drive_run(GameCtx *g) {
             taximode_update(&ctx, dt);
             noob_update(&ctx, dt);
             kaiju_update(&ctx, wdt); /* the Brickosaurus (every half hour) */
+            parrot_update(&ctx, wdt);
             bosswait_update(&ctx, dt);
             goblin_update(&ctx, dt); /* 20-12: the treasure goblin (10 min, then every 25) */
             chief_update(&ctx, dt); /* 19-12: the islanders' chief (after 15 minutes, then every 35) */

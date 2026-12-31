@@ -11,7 +11,7 @@
 #include "../core/vmath.h"
 
 #define MAX_WALK 6000 /* pedestrian lane points (city pavements + island pavements) */
-#define MAX_POSTS 384 /* people at fixed places: gangs, sellers, shopkeepers and customers */
+#define MAX_POSTS 416 /* people at fixed places: gangs, sellers, shopkeepers and customers */
 
 #define MAX_GSHOP 48 /* the gun shops' weapons (3 shops x 10) + the power-up shop's 5 */
 #define MAX_PATROL 5
@@ -161,6 +161,7 @@ typedef struct {
     Vec3 paint_c, art_c; /* the paint shop's garage floor (a car standing within 12 of it gets the paint; y = 0: none) */
     Vec3 base_c, base_ax; /* the pirates' base: centre and its model's x axis (ground plane) */
     f32 base_ha, base_hb; /* 18-12: its palisade's half lengths along base_ax / across (basefence.c) */
+    int parrot; /* the parrot on the pirates' base roof: its index in brk + 1 (0 = none) */
     Vec3 base_fl[160]; /* 18-12: the see-through fence's ring just inside the palisade, kept off the roads and pavements (y: the ground's
                         * height is found in the game); 16 pieces of 10 steps, base_fl[s*10 .. s*10+10] (wrapping) */
     Vec3 sign_at; f32 sign_yaw;

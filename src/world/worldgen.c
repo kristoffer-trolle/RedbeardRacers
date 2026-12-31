@@ -2248,7 +2248,9 @@ static void island_generate(Vec3 c) {
                         brick_prop(BP_FLAME, v3(c.x - A.x * 4.5f, ly + 0.3f, c.z - A.z * 4.5f), 0.0f); /* a light up on the hideout */
                         /* 21-12: LR's parrot high up on a corner of the roof (not the minigun's corner), a treasure map by the light */
                         Vec3 pc = v3(M.x + A.x * 6.5f + B.x * -38.5f, ly + 0.3f, M.z + A.z * 6.5f + B.z * -38.5f);
+                        int nb = g_w->nbrk;
                         bpl_prop("Sprtprt", "black", pc, v3_sub(A, B), 0.5f, 1);
+                        g_w->parrot = g_w->nbrk > nb ? g_w->nbrk : 0;
                         bpl_prop("L81423", "brown", v3(c.x + A.x * 4.5f, ly + 0.3f, c.z + A.z * 4.5f), B, 1.2f, 1);
                     }
                     if (g_lid) {
