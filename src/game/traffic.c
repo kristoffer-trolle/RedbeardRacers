@@ -773,7 +773,15 @@ static void collide(Traffic *t, const World *w, Car *player, int i, f32 dt) {
     }
     /* bump with the player's car: push the player out, AI waits a moment */
     f32 reach = CAR_R * (1.0f + (player && player->scale > 1.0f ? player->scale : 1.0f)) * (fabsf(c->shove) > 5.0f ? 0.78f : 1.0f); /* (pushed aside: room to get by) */
-    if (player && fabsf(player->pos.y - c->pos.y) < DECK_H * (player->scale > 1.0f ? player->scale : 1.0f)) {
+    int hop = 0;
+    if (player && player->scale <= 1.0f && v3_dist2_xz(player->pos, c->pos) < reach * reach && fabsf(player->pos.y - c->pos.y) < DECK_H) hop = car_hops(player, c->pos);
+    if (hop == 2) { /* down on its roof: it is pressed down and rocks */
+        player->bump = MAX(player->bump, 12.0f), player->bump_car = 1;
+        if (c->boff.y < 0.5f) c->bvel.y = MAX(c->bvel.y, 5.0f);
+        c->stun = MAX(c->stun, 1.0f);
+    }
+    if (hop && TESTENV("BRW_HOPCAR")) LOG("hop: over car %d%s, %.1f up, speed %.0f", i, hop == 2 ? " (on its roof)" : "", player->pos.y - c->pos.y, player->speed);
+    if (player && !hop && fabsf(player->pos.y - c->pos.y) < DECK_H * (player->scale > 1.0f ? player->scale : 1.0f)) {
         Vec3 d = v3_sub(player->pos, c->pos);
         d.y = 0;
         f32 dd = v3_dot(d, d);

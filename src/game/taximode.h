@@ -1,6 +1,6 @@
 /* Redbeard's own taxi: he takes a taxi and presses {TAUNT} - somebody near by waves for a ride. Fetch him, stop by him, drive him to
  * his shop before the time runs out: gold, and more of it the faster it goes. Then the next one, a little farther off with a little
- * less time each trip. Over when he presses again, gets out, or a passenger comes too late. */
+ * less time each trip. Over when he presses again (the line low on the screen says so), gets out, or a passenger comes too late. */
 #ifndef BRW_TAXIMODE_H
 #define BRW_TAXIMODE_H
 

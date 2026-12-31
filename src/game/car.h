@@ -38,6 +38,7 @@ typedef struct {
 
 void car_spawn(Car *c, const World *w, Vec3 pos, Vec3 fwd); /* drops onto the ground */
 void car_update(Car *c, const World *w, const CarInput *in, f32 dt);
+int car_hops(Car *c, Vec3 other); /* 1: he is in the air over another car standing at `other` (no bump); 2: he came down on its roof - and hops on */
 Vec3 car_forward(const Car *c);
 Mat4 car_matrix(const Car *c);
 

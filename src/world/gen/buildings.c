@@ -249,8 +249,7 @@ static void build_models(void) {
         for (int i = 0; i < mb.nv; i++) mb.v[i].rgba[3] = 96;
         g_bld_ghost[t] = mb_finish(&mb, "not built yet");
         mb_begin(&mb, g_a, 6.0f); /* price tag: a gold coin and the price, facing -z (the game turns it to the camera) */
-        rod(&mb, v3(1.5f, 0.9f, 0.1f), v3(1.5f, 0.9f, -0.1f), 0.98f, 0.98f, 12, 0xD9A52B);
-        rod(&mb, v3(1.5f, 0.9f, -0.1f), v3(1.5f, 0.9f, -0.14f), 0.7f, 0.66f, 12, 0xB8871E);
+        sh_coin(&mb, v3(1.5f, 0.9f, 0), 0.98f, 0.14f, 14);
         char tx[8];
         snprintf(tx, sizeof tx, "%d", k_build_cost[t]);
         sign_letters(&mb, tx, -1.4f, 0.0f, -0.1f, 0.36f, 0xD9A52B);

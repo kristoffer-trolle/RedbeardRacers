@@ -5,6 +5,8 @@
 
 /* a round, tapering rod between two points, n sides, a lid at b (and at a: caps 1) */
 void sh_rod(MeshBuilder *mb, Vec3 a, Vec3 b, f32 r0, f32 r1, int n, u32 rgb, int caps);
+/* a coin round c, its faces to +-z, r its radius, t half its thickness: a raised rim round a flat, sunken middle, ridges round the edge */
+void sh_coin(MeshBuilder *mb, Vec3 c, f32 r, f32 t, int n);
 /* a turned shape standing at p: radius r0 below to r1 at height h, a lid on top or not */
 void sh_turn(MeshBuilder *mb, Vec3 p, int n, f32 r0, f32 r1, f32 h, u32 rgb, int lid);
 /* a ball round c, ry high (half) */

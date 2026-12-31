@@ -403,16 +403,12 @@ void combat_init(Combat *c, Arena *a, const char *root) {
         for (int f = 0; f < 4; f++) mb_quad4(&mb, q[f], uv, cc);
     }
     g_laser_beam = mb_finish(&mb, "laser beam");
-    /* gold coin: a flat 12-sided disc standing on its edge */
-    mb_begin(&mb, a, 1.5f);
-    for (int k = 0; k < 12; k++) {
-        f32 a0 = 6.2831853f * k / 12, a1 = 6.2831853f * (k + 1) / 12, R = 0.9f, T = 0.15f;
-        Vec3 o0 = v3(cosf(a0) * R, sinf(a0) * R, 0), o1 = v3(cosf(a1) * R, sinf(a1) * R, 0);
-        mb_quad(&mb, v3(0, 0, T), v3(o0.x, o0.y, T), v3(o1.x, o1.y, T), v3(0, 0, T), 0xF2CD37, 1.0f);
-        mb_quad(&mb, v3(0, 0, -T), v3(o1.x, o1.y, -T), v3(o0.x, o0.y, -T), v3(0, 0, -T), 0xF2CD37, 0.9f);
-        mb_quad(&mb, v3(o0.x, o0.y, -T), v3(o0.x, o0.y, T), v3(o1.x, o1.y, T), v3(o1.x, o1.y, -T), 0xb89020, 1.0f);
-    }
-    sh_rod(&mb, v3(0, 0, -0.19f), v3(0, 0, 0.19f), 0.42f, 0.42f, 8, 0xE8C860, 1); /* stamped centre */
+    mb_begin(&mb, a, 1.5f); /* the gold coin, standing on its edge */
+#ifdef __3DS__
+    sh_coin(&mb, v3(0, 0, 0), 0.95f, 0.17f, 14);
+#else
+    sh_coin(&mb, v3(0, 0, 0), 0.95f, 0.17f, 24);
+#endif
     g_coin = mb_finish(&mb, "coin");
     /* bow: a bent stave (along y) with a string, held at the grip; arrow: shaft along +x */
     mb_begin(&mb, a, 3.0f);

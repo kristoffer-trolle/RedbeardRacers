@@ -95,3 +95,19 @@ void sh_ice_cream(MeshBuilder *mb, Vec3 tip, f32 s) {
     for (int k = 0; k < 3; k++) sh_ball(mb, v3(tip.x, tip.y + y[k] * s, tip.z), r[k] * s, r[k] * s * 0.85f, 8, c[k]);
     sh_ball(mb, v3(tip.x, tip.y + 2.22f * s, tip.z), 0.1f * s, 0.1f * s, 6, 0xA8261C);
 }
+
+void sh_coin(MeshBuilder *mb, Vec3 c, f32 r, f32 t, int n) {
+    const f32 ri = r * 0.76f, z = t * 0.55f; /* the rim's inner edge; the middle's height */
+    for (int k = 0; k < n; k++) {
+        f32 a0 = TAU * (f32)k / (f32)n, a1 = TAU * (f32)(k + 1) / (f32)n, am = 0.5f * (a0 + a1), up = sinf(am);
+#define ON(a_, r_, z_) v3_add(c, v3(cosf(a_) * (r_), sinf(a_) * (r_), z_))
+        for (int s = 1; s >= -1; s -= 2) { /* both faces (the other one wound the other way) */
+            f32 b0 = s > 0 ? a0 : a1, b1 = s > 0 ? a1 : a0, d = (f32)s;
+            mb_quad(mb, ON(b0, ri, t * d), ON(b0, r, t * d), ON(b1, r, t * d), ON(b1, ri, t * d), 0xF0C040, 0.94f + 0.08f * up); /* the rim */
+            mb_quad(mb, ON(b0, ri, z * d), ON(b0, ri, t * d), ON(b1, ri, t * d), ON(b1, ri, z * d), 0xA87418, 0.86f - 0.2f * up); /* down to the middle */
+            mb_quad(mb, v3_add(c, v3(0, 0, z * d)), ON(b0, ri, z * d), ON(b1, ri, z * d), v3_add(c, v3(0, 0, z * d)), 0xDCA02C, 1.0f);
+        }
+        mb_quad(mb, ON(a0, r, -t), ON(a1, r, -t), ON(a1, r, t), ON(a0, r, t), k & 1 ? 0xB07A1C : 0xE0A830, 0.9f + 0.1f * up); /* the edge's ridges */
+#undef ON
+    }
+}

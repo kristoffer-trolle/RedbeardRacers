@@ -1,6 +1,6 @@
 /* The game's version: a release has a higher one than the last (tools/make_release.py puts it everywhere: the update list, the
- * APK, wii/meta.xml). Minor: new things; patch: fixes and small things; major: big
- * changes (minor from 0 again).
+ * APK, wii/meta.xml). Patch: every normal release; minor and major: only for
+ * the big ones.
  * BRW_DISC: the pack made from the player's own disc (pack.bin). One higher when a new version needs other files from the
  * disc than the last: the consoles cannot make that pack themselves, so the update stops there and says so. */
 #ifndef BRW_VERSION_H

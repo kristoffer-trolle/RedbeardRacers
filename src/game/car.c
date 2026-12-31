@@ -50,6 +50,15 @@ void car_spawn(Car *c, const World *w, Vec3 pos, Vec3 fwd) {
 
 Vec3 car_forward(const Car *c) { return v3(cosf(c->yaw), 0, -sinf(c->yaw)); }
 
+int car_hops(Car *c, Vec3 o) {
+    f32 up = c->pos.y - o.y, dx = c->pos.x - o.x, dz = c->pos.z - o.z;
+    if (c->on_ground || up < 1.8f) return 0;
+    if (up > 3.6f || c->vy > 0 || dx * dx + dz * dz > 5.0f * 5.0f) return 1;
+    c->vy = 17.0f; /* off the roof again, and on over it */
+    if (fabsf(c->speed) < 16.0f) c->speed = c->speed < 0 ? -16.0f : 16.0f;
+    return 2;
+}
+
 Mat4 car_matrix(const Car *c) {
     /* columns: model X = forward, model Y = up, model Z = forward x up */
     Vec3 up = c->up;

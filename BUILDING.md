@@ -58,7 +58,7 @@ and `pack.bin` (everything made from the disc: never in a release or an update).
 
 ### Releases and updates
 
-The version is in `src/core/version.h`: count `BRW_VER_MINOR` (or `MAJOR`) up for every release, and `BRW_DISC` when the game needs new
+The version is in `src/core/version.h`: count `BRW_VER_PATCH` up for every release, and `BRW_DISC` when the game needs new
 files from the disc (the games out there then say that the data must be made again on a PC, instead of updating).
 Build everything (`build/` without `BRW_DEV`, Wii, 3DS, New 3DS, Android), run `make_pack.py` + `make_3ds.py`, then
 

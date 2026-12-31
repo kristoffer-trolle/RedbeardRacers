@@ -35,12 +35,11 @@
 #define STREAK_PAY 5       /* ... this much on top */
 #define REST_T 2.0f
 #define SONG_LOOP 8.0f     /* the song goes on from here when it has ended (after its shouted start) */
-#define ASK_T 3.0f         /* with a passenger in the car: press twice to stop */
 
 enum { M_OFF, M_LOOK, M_FETCH, M_BOARD, M_RIDE };
 static struct {
     int st, who, last, trips, gold, was_in;
-    f32 t, limit, clock, ask, in_t, look_t;
+    f32 t, limit, clock, in_t, look_t;
     int song_on; /* in a taxi, so its song was started */
     Vec3 at, zone;         /* where the passenger waits / is going; the place on the road to stop */
     int walker; f32 walk_t; Vec3 walk_to; /* the one who just got out, on his way to the shop's door */
@@ -282,18 +281,16 @@ static void arrived(Play *p) {
 void taximode_input(Play *p, Input *in) {
     if (!in_taxi(p) || p->cmb->dead_t > 0 || p->cmb->in_menu || race_running()) return;
     if (TESTENV("BRW_TAXIMODE") && p->frame == atoi(TESTENV("BRW_TAXIMODE"))) in->pressed |= BTN_TAUNT; /* test: start at this frame */
+    if (TESTENV("BRW_TAXIMODE_STOP") && p->frame == atoi(TESTENV("BRW_TAXIMODE_STOP"))) in->pressed |= BTN_TAUNT; /* test: and stop at this one */
     if (in->pressed & BTN_TAUNT) {
         in->pressed &= ~BTN_TAUNT;
         if (M.st == M_OFF) {
-            M.trips = M.gold = 0, M.ask = 0, M.last = -1;
+            M.trips = M.gold = 0, M.last = -1;
             look_again(p, 0.3f);
             if (p->sfx->confirm) snd_play(p->sfx->confirm, 0.9f, 1.0f, 0, 0);
             radio_song("taxi_0", SONG_LOOP);
             msg(p, "[TAXI] TAXI MISSIONS!   {TAUNT}: STOP", 3.0f);
             LOG("taxi mode: on (f%d)", p->frame);
-        } else if (M.st == M_RIDE && M.ask <= 0) {
-            M.ask = ASK_T;
-            msg(p, "[TAXI][X] PRESS {TAUNT} AGAIN TO STOP", ASK_T);
         } else {
             if (p->sfx->cancel) snd_play(p->sfx->cancel, 0.8f, 1.0f, 0, 0);
             stop(p, NULL);
@@ -324,7 +321,6 @@ void taximode_update(Play *p, f32 dt) {
     else if (!on && M.song_on) radio_song(NULL, 0);
     M.song_on = on;
     M.in_t = on ? M.in_t + dt : 0;
-    if (M.ask > 0) M.ask -= dt;
     if (M.walker >= 0) { /* to the shop's door, then he goes his own way */
         Ped *pd = &ps->p[M.walker];
         if (!pd->active || pd->tq != TQ_TAXI) M.walker = -1;
@@ -429,18 +425,24 @@ void taximode_draw(const Play *p) {
     }
 }
 
+static void button_line(const char *text, int sw, f32 y, f32 k, f32 sc, u32 rgba) { /* low on the screen: what the button does */
+    char buf[160];
+    key_text(buf, sizeof buf, text);
+    f32 s = sc * k, tw = icon_text_width(buf, s);
+    if (tw > sw * 0.94f) s *= sw * 0.94f / tw, tw = sw * 0.94f;
+    r_quad2d((sw - tw) * 0.5f - 5 * sc, y - 4 * sc, tw + 10 * sc, 10 * s + 7 * sc, 0, 0, 0, 0, 0, 0x80);
+    icon_text_draw(buf, (sw - tw) * 0.5f, y, s, rgba);
+}
+
 void taximode_hud(const Play *p, int sw, int sh, f32 sc) {
     if (!in_taxi(p) || race_running() || p->cmb->dead_t > 0) return;
     char buf[160];
     if (M.st == M_OFF) { /* the button that starts it: a while after he got in, then whenever he drives slowly */
         if (M.in_t > 12.0f && fabsf(p->pl->car.speed) > 12.0f) return;
-        key_text(buf, sizeof buf, "[TAXI][GOLD] PRESS {TAUNT}: TAXI MISSIONS");
-        f32 s = sc * 1.25f, tw = icon_text_width(buf, s);
-        if (tw > sw * 0.94f) s *= sw * 0.94f / tw, tw = sw * 0.94f;
-        r_quad2d((sw - tw) * 0.5f - 5 * sc, sh * 0.655f - 4 * sc, tw + 10 * sc, 10 * s + 7 * sc, 0, 0, 0, 0, 0, 0x80);
-        icon_text_draw(buf, (sw - tw) * 0.5f, sh * 0.655f, s, 0xF2CD37ff);
+        button_line("[TAXI][GOLD] PRESS {TAUNT}: TAXI MISSIONS", sw, sh * 0.655f, 1.25f, sc, 0xF2CD37ff);
         return;
     }
+    button_line("[TAXI][X] PRESS {TAUNT}: STOP THE MISSIONS", sw, sh * 0.83f, 1.0f, sc, 0xffffffff);
     snprintf(buf, sizeof buf, "[TAXI] %d   [GOLD] %d", M.trips, M.gold);
     f32 s = sc * 1.4f, tw = icon_text_width(buf, s), y = sh * 0.12f;
     f32 bw = 110 * sc, w = MAX(tw, M.st == M_RIDE ? bw + 74 * sc : 0);

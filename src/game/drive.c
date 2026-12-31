@@ -1266,6 +1266,7 @@ int drive_run(GameCtx *g) {
             in.ly = 1.0f, in.gas = 1.0f; /* (and drives off in it) */
             if (frame_no % 30 == 0) LOG("polsteal: in car %s speed %.1f at %.0f %.0f", carvis_get(G.vis) ? carvis_get(G.vis)->prefix : "?", G.car.speed, G.car.pos.x, G.car.pos.z);
         }
+        if (TESTENV("BRW_TEST_COINS") && frame_no == 20) for (int k = 0; k < 4; k++) combat_drop_gold(&cmb, v3_add(me, v3(k * 3.0f - 4.5f, 2.0f, 24.0f)), 1); /* test: coins on the ground */
         if (TESTENV("BRW_TEST_GOLD") && !TESTENV("BRW_TEST_SHOP") && frame_no == 2) cmb.gold = atoi(TESTENV("BRW_TEST_GOLD")); /* test: some gold */
         if (TESTENV("BRW_TEST_PARK") && frame_no == 30 && G.nparked < MAX_PARKED - 1 && w->park_hu > 0) { /* test: one on the car park, one outside, restart */
             G.parked[G.nparked++] = (Parked){G.vis, w->park_c, 0.0f, 0, 0, 0, 0, 0, {0}};
@@ -2223,6 +2224,29 @@ int drive_run(GameCtx *g) {
             }
             CarInput ci = {in.triggers ? in.gas - in.rev : in.ly, in.lx, (in.held & hb_btn) != 0, (in.pressed & BTN_A) != 0};
             if (autodrive) ci.throttle = 1.0f;
+            if (TESTENV("BRW_HOPCAR")) { /* test: at the nearest car head on, and over it with a hop so far (n) before it */
+                static int hk = -1;
+                for (int k = 0; k < traffic.n && hk < 0 && frame_no >= 60; k++) { /* (one on a straight, level road) */
+                    const TrafficCar *tc = &traffic.cars[k];
+                    Vec3 at = v3_add(tc->pos, v3_scale(tc->fwd, 45.0f));
+                    GroundHit hg;
+                    if (!tc->active || !tc->on_lane || tc->speed < 5.0f || !world_ground(w, at.x, at.z, at.y + 2.0f, &hg) || fabsf(hg.y - tc->pos.y) > 0.8f) continue;
+                    if (world_raycast(w, v3_add(tc->pos, v3(0, 3, 0)), v3_add(at, v3(0, 3, 0))) < 1.0f) continue;
+                    hk = k;
+                    car_spawn(&G.car, w, at, v3_scale(tc->fwd, -1.0f));
+                    G.car.speed = TESTENV("BRW_HOPCAR_V") ? (f32)atof(TESTENV("BRW_HOPCAR_V")) : 45.0f;
+                }
+                if (hk >= 0) {
+                    static int done;
+                    Vec3 hd = v3_sub(traffic.cars[hk].pos, G.car.pos), hf = car_forward(&G.car);
+                    f32 al = hd.x * hf.x + hd.z * hf.z;
+                    if (frame_no % 5 == 0 && al > -30.0f && al < 60.0f) LOG("hop: f%d %.0f ahead, %.1f aside, %.1f up, speed %.0f, ground %d", frame_no, al, hd.x * -hf.z + hd.z * hf.x, -hd.y, G.car.speed, G.car.on_ground);
+                    ci.throttle = 1.0f;
+                    ci.jump = !done && al < (f32)atof(TESTENV("BRW_HOPCAR")) && G.car.on_ground;
+                    if (ci.jump) done = 1;
+                    if (al < -8.0f && done == 1) done = 2, LOG("hop: past car %d, speed %.0f", hk, G.car.speed);
+                }
+            }
             static int t_heli = -1; /* test: BRW_HELI=1 = a helicopter; climbs, flies ahead, comes down (logs) */
             if (t_heli < 0) { t_heli = TESTENV("BRW_HELI") || TESTENV("BRW_DRAGON") || TESTENV("BRW_SHIP"); if (t_heli) G.heli = TESTENV("BRW_DRAGON") ? 2 : TESTENV("BRW_SHIP") ? 3 : 1; } /* (BRW_SHIP: the Ice Planet spaceship) */ /* (BRW_DRAGON: the dragon, bombs from frame 200) */
             if (t_heli) {

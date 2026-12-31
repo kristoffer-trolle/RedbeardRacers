@@ -257,7 +257,7 @@ int police_update(Play *p, f32 dt) {
             if (pl->in_car) { /* ramming a police car */
                 Vec3 dd = v3_sub(pl->car.pos, pc->car.pos);
                 f32 l = sqrtf(dd.x * dd.x + dd.z * dd.z);
-                if (l < 7.5f && l > 0.01f) {
+                if (l < 7.5f && l > 0.01f && fabsf(dd.y) < 8.0f && !car_hops(&pl->car, pc->car.pos)) {
                     if (fabsf(pl->car.speed) > 20.0f) { pc->hp -= 2; pl->car.bump = MAX(pl->car.bump, fabsf(pl->car.speed)); pl->car.bump_car = 1; }
                     pl->car.pos = v3_add(pl->car.pos, v3_scale(dd, (7.5f - l) / l));
                     pl->car.speed *= 0.5f;
