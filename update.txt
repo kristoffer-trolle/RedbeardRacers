@@ -1,6 +1,9 @@
 BRWU 1
-version 1.3.1
+version 1.3.2
 disc 1
-from https://github.com/kristoffer-trolle/RedbeardRacers/releases/download/1.3.1/
-file android @ 42394375 56eb38167bdf87d0bf92371626d395b170a71058bef07f9a20d171f16f145377 - RedbeardRacers.apk
-sig 3045022100e197140bc27ec183d7da849be36c015cd445a0d63b52bb5f8e25bc43af9b57f202205cf5d85dbfffc2a2d7e8431295fe275b7934ef7517b83c81fbcd59de37c0c847
+from https://github.com/kristoffer-trolle/RedbeardRacers/releases/download/1.3.2/
+file pc @ 4974216 7fb037c497af3cd016c6f98bd58998e152be67d096b0b8003f344fdadc51488f - pc-brw.exe
+file android @ 43072375 cb3de7d9e9aeeafdb3addf2c98ca37bf05f2d6e005be44f48cdd83d05125c8e5 - RedbeardRacers.apk
+file pc data/own.bin 20609980 81ef2fec6938c215067a7224f205b584e316c5a975fffbc672e5fc8aa0b5f57c 6ec48f9973ed7fc42c642c625c9cdb5b451d807709f8a48d0e33197ab734c0b0 pc-own.bin
+file pc data/music.bin 18383389 016147ac0bb27660797c3b1a1369175009b8c9c7099d4ef777865a88b8503e90 102517fedcb225617d19082451cc1f6bdee7a441c96a25d6e2f4d290da171e06 pc-music.bin
+sig 30440220732627e54aec40d0e32394e39bfa1fe428d2dca9603f41b37e4ff7ee97131204022035261a51f7cfb53794d18862942383f084b8318e896bc2bfdb94c076b398e837
