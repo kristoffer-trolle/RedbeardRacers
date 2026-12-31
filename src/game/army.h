@@ -11,12 +11,11 @@
 #include "shadow.h"
 
 #define ARMY_N 12 /* (19-12 (3): too hard - 20 -> 16 -> 12, 3 rows of 4; the king is no. 5) */
-#define ARMY_HP 4 /* (20-12: too easy - 12 x 3 + the king 4 = 40; then +30 %: 12 x 4 + 4 = 52) */          /* (17-12: twice - before 3; 19-12 (3): 6 -> 4 -> 3, too hard; 19-12 (12): 2 pistol shots) */
+#define ARMY_HP(k) ((k) == ARMY_KING ? 5 : (k) % 3 ? 4 : 5) /* (pistol shots) every third knight and the king take one more: 53 in all */
 #define ARMY_KING 5      /* the king: in the middle of the ranks (row 1 of 3, 4 across - 19-12: was no. 9 of 20), bigger, glowing gold */
-#define ARMY_KING_HP 4 /* (19-12 (3): 16 -> 12 -> 9; 19-12 (12): 4) */
 #define ARMY_FIRST 2700.0  /* seconds of play before the first (19-12: 45 min - the 1-hour clock, chief.h) */
 #define ARMY_EVERY 3600.0  /* then every hour on the clock (not while the last one is still out) */
-#define ARMY_SPEED 2.97f /* (20-12: + 10 %) */    /* the ranks' pace (Redbeard walks 15; 17-12: 4.5 -> 2.7, 40 % slower) */
+#define ARMY_SPEED (2.97f * ARMY_K) /* the ranks' pace (Redbeard walks 15) */
 #define ARMY_NEAR BOSS_FIG   /* figures within this of him */
 #define ARMY_FAR BOSS_FIG_FAR    /* none beyond this */
 #define ARMY_FIGHT 40.0f   /* a knight this near him breaks ranks and runs at him (peds.c ARMY_CHARGE) */

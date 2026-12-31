@@ -63,7 +63,7 @@ static int send(Play *p, Vec3 at) {
     if (!c->civ) c->civ = (s16)(was.model + 1);
     F.ti = best, F.tank = F.next_tank, F.next_tank = !F.next_tank, F.cruise = was.cruise;
     F.crew[0] = F.crew[1] = -1, F.out = 0, F.goal_t = 2.0f, F.goal = at, F.cool = 1.0f, F.warn = 0, F.left_t = 0;
-    c->model = vis, c->hp = F.tank ? TANK_HP : 4, c->cruise = F.tank ? 15.0f : 24.0f, c->hero_hit = 0, c->tank_yaw = 0;
+    c->model = vis, c->hp = F.tank ? TANK_HP : 4, c->cruise = F.tank ? 18.0f : 27.0f, c->hero_hit = 0, c->tank_yaw = 0;
     LOG("kaijufoe: a %s comes from %.0f %.0f (%.0f away)", F.tank ? "tank" : "police car", c->pos.x, c->pos.z, v3_dist_xz(c->pos, at));
     if (!(F.told & (1 << F.tank))) {
         F.told |= 1 << F.tank;

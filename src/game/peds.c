@@ -5487,7 +5487,7 @@ void peds_update(Peds *ps, const World *w, Vec3 hero, Car *car, f32 dt) {
         pd->lazy_dt = 0;
         f32 dt = dt_;
         if (pd->cheese_t > 0) pd->cheese_t -= dt, dt *= GUNN_SLOW; /* 22-12: in Ben Gunn's cheese: half speed, moving and attacking */
-        pd->a.boss_k = pd->shadow == 4 ? BOSS_SPEED_K * 1.725f : (pd->shadow || pd->army) ? BOSS_SPEED_K : 0.0f; /* (the mutant half as fast again) */ /* 20-12: the event bosses 10 % faster */
+        pd->a.boss_k = pd->shadow == 4 ? BOSS_SPEED_K * 1.725f : pd->army ? BOSS_SPEED_K * ARMY_K : pd->shadow ? BOSS_SPEED_K : 0.0f; /* (the mutant half as fast again) */ /* 20-12: the event bosses 10 % faster */
         if (pd->slime_cd > 0) pd->slime_cd -= dt;
         if (pd->fire_t > 0) { /* 19-12: a boss on fire (peds_ignite): 1 every 2 s while it burns */
             pd->fire_t -= dt, pd->fire_cd -= dt;

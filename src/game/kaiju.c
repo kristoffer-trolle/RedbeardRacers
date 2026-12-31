@@ -25,15 +25,20 @@ static const f32 k_act_t[NACTS] = {0, 2.8f, 4.0f, 2.6f, 4.4f, 2.8f, 2.0f, 2.2f};
 #define TALL (44.0f * SC)
 #define SUNK (21.0f * SC)       /* so much of it is under the water */
 #define SWING 0.42f      /* the legs' swing (radians) */
-#define STEP_W 1.25f      /* the walk's speed (radians a second; half a turn a step) */
+#define STEP_W 1.6f      /* the walk's speed (radians a second; half a turn a step) */
 #define FOOT_R 11.0f      /* under its foot */
 #define STAMP_R 40.0f
 #define TAIL_R 50.0f
 #define SEE_R 110.0f      /* it sees Redbeard this far off ... */
 #define HUNT_T 16.0f     /* ... goes after him so long, and then minds its own business for a while */
 #define BORED_T 14.0f
-#define WAKE_R 125.0f    /* he swims this near it */
-#define LOST_R 520.0f
+#define WAKE_R 125.0f    /* he comes this near it: swimming, flying, over the water */
+#define FLY_UP 120.0f     /* the dragon, a helicopter: it sees and fights them so high over its feet */
+#define FLY_R 90.0f       /* its fire's reach up in the air */
+#define SEA_T 60.0f       /* left alone out there so long, it comes ashore by itself */
+#define AIR_AIM 9.0f      /* its fire after somebody in the air: so slowly (units a second) ... */
+#define AIR_OFF 26.0f     /* ... and so far beside him it starts */
+#define ROCKET 90         /* the bazooka: the best weapon against it */
 #define LOD_NEAR 130.0f   /* teeth, claws, scales */
 #define LOD_FAR 330.0f   /* one stiff, simple shape */
 #ifdef __3DS__
@@ -55,10 +60,10 @@ enum { P_BODY, P_HEAD, P_JAW, P_ARM_L, P_ARM_R, P_LEG, P_TAIL0, P_TAIL1, P_TAIL2
 static struct {
     Model *part[LEVELS][NPARTS], *far;
     Sound *roar[2];
-    int at_foe, st, act, hp, foot, lane, prev, ped, car, did, last_shot, flying, blast_n;
+    int at_foe, at_air, st, act, hp, foot, lane, prev, ped, car, did, last_shot, flying, blast_n;
     double clock, next;
     Vec3 home, pos, aim, thrown_at;
-    f32 yaw, ph, t, go, hunt, bored, cool, hurt_t, sweep, sink, stuck, lost, fear_t, head, melee, flying_t, wave, grumble, foe_t, foe_no, npc_dmg;
+    f32 yaw, ph, t, go, hunt, bored, cool, hurt_t, sweep, sink, stuck, wait, fear_t, head, melee, flying_t, wave, grumble, foe_t, foe_no, npc_dmg;
     int foe; /* the one who shot at it last (a figure), -1 */
     Mat4 m[NPARTS + 1]; /* (the second leg last) */
     int posed;
@@ -253,7 +258,7 @@ static void hurt(int dmg) {
 }
 void kaiju_blast(Vec3 c, f32 r, f32 size) {
     if (!kaiju_inside(c, MIN(r * 0.4f, 8.0f))) return;
-    int d = size > 3.0f ? 30 : size > 1.2f ? 25 : 12; /* rockets; the tank, the dragon; the spaceship's little ones (it fires faster) */
+    int d = size > 3.0f ? ROCKET : size > 1.2f ? 25 : 12; /* rockets; the tank, the dragon; the spaceship's little ones (it fires faster) */
     hurt(d), K.blast_n++;
     if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: blown at for %d, %d left", d, K.hp);
 }
@@ -292,7 +297,7 @@ static Vec3 find_home(const World *w) {
     return best;
 }
 static void to_sea(Play *p) {
-    K.st = K_SEA, K.act = A_NONE, K.t = 0, K.go = 0, K.hunt = K.bored = 0, K.sink = 0, K.lane = K.prev = -1, K.lost = 0;
+    K.st = K_SEA, K.act = A_NONE, K.t = 0, K.go = 0, K.hunt = K.bored = 0, K.sink = 0, K.lane = K.prev = -1, K.wait = SEA_T, K.at_air = 0;
     K.pos = K.home;
     Vec3 d = v3_sub(v3(-1174.0f, 0, -280.0f), K.home);
     K.yaw = atan2f(-d.z, d.x) + 0.5f;
@@ -413,11 +418,12 @@ static void drop(Play *p) { /* whatever it holds */
     K.ped = K.car = -1;
 }
 static void act(Play *p, int k) {
-    K.act = k, K.t = 0, K.did = 0;
+    K.act = k, K.t = 0, K.did = 0, K.at_air = 0;
     if (k == A_ROAR) roar(p, 0, 1.0f);
     if (k == A_FIRE) roar(p, 1, 0.9f);
     if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: act %d at %.0f %.0f, %.0f from him (f%d)", k, K.pos.x, K.pos.z, v3_dist_xz(K.pos, p->me), p->frame);
 }
+static int flying(const Play *p) { return p->pl->in_car && p->pl->heli && !p->pl->car.on_ground; }
 /* those who attack it come first: the vehicle, then whoever shot at it. 1: it does something about them; at: where they are */
 static int foes(const Play *p, Vec3 *at, int *car, int *ped) {
     *car = kaijufoe_car(p->traffic), *ped = -1;
@@ -477,7 +483,7 @@ static void think(Play *p) {
     }
     Vec3 h = v3_sub(p->me, K.pos);
     f32 hd = sqrtf(h.x * h.x + h.z * h.z) + 1e-3f, hc = (h.x * f.x + h.z * f.z) / hd, r = play_rnd(0, 1);
-    int him = K.hunt > 0 && p->cmb->dead_t <= 0 && fabsf(h.y) < 30.0f;
+    int him = K.hunt > 0 && !flying(p) && p->cmb->dead_t <= 0 && fabsf(h.y) < 30.0f;
     if (only > 0 && only < NACTS) {
         if ((only == A_PED || only == A_SPIT) && ped < 0) return;
         if (only == A_CAR && car < 0) return;
@@ -508,7 +514,11 @@ static void act_update(Play *p, f32 dt) {
             Vec3 fa;
             int fc, fp;
             if (K.at_foe) { if (foes(p, &fa, &fc, &fp)) K.aim = v3_lerp(K.aim, fa, CLAMP(1.2f * dt, 0, 1)); }
-            else if (K.hunt > 0) K.aim = v3_lerp(K.aim, p->me, CLAMP(0.7f * dt, 0, 1)); /* (it follows him, slower than he runs) */
+            else if (K.at_air) { /* (slow and a poor shot: flying on, he is never hit) */
+                Vec3 to = v3_sub(p->me, K.aim);
+                f32 l = v3_len(to);
+                if (l > 0.1f) K.aim = v3_add(K.aim, v3_scale(to, MIN(1.0f, AIR_AIM * dt / l)));
+            } else if (K.hunt > 0) K.aim = v3_lerp(K.aim, p->me, CLAMP(0.7f * dt, 0, 1)); /* (it follows him, slower than he runs) */
             if (AT(1.05f) && p->sfx->burn) snd_play(p->sfx->burn, 1.2f * dist_near(p, 200.0f), 0.6f, play_pan_of(p, K.pos), 0);
             if ((K.sweep -= dt) <= 0) {
                 K.sweep = 0.25f;
@@ -587,7 +597,7 @@ static void act_update(Play *p, f32 dt) {
     if (K.t >= k_act_t[K.act]) {
         if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: act %d done, %d things", K.act, K.did);
         drop(p);
-        K.act = A_NONE, K.cool = play_rnd(1.5f, 4.0f);
+        K.act = A_NONE, K.cool = play_rnd(2.5f, 6.0f); /* (walks on for a bit) */
     }
 }
 
@@ -596,7 +606,7 @@ static void walk(Play *p, Vec3 to, f32 dt) {
     const World *w = p->w;
     Vec3 d = v3_sub(to, K.pos);
     f32 want = atan2f(-d.z, d.x), diff = wrap(want - K.yaw);
-    K.yaw = wrap(K.yaw + CLAMP(diff, -0.55f * dt, 0.55f * dt));
+    K.yaw = wrap(K.yaw + CLAMP(diff, -0.7f * dt, 0.7f * dt));
     f32 go = fabsf(diff) > 1.1f ? 0.35f : 1.0f; /* (turns on the spot, nearly) */
     K.go += CLAMP(go - K.go, -1.5f * dt, 1.5f * dt);
     f32 c0 = cosf(K.ph);
@@ -618,8 +628,21 @@ static void walk(Play *p, Vec3 to, f32 dt) {
     if (K.lane >= 0 && v3_dist_xz(K.pos, w->lane[K.lane]) < 22.0f) h = MAX(h, w->lane[K.lane].y); /* (a bridge) */
     K.pos.y += CLAMP(h - K.pos.y, -9.0f * dt, 9.0f * dt);
 }
+static int over_sea(const Play *p) { /* out over the water, in or on anything */
+    f32 h;
+    return fabsf(p->me.y - p->w->sea_level) < FLY_UP && (!world_terrain(p->w, p->me.x, p->me.z, &h, NULL) || h < p->w->sea_level - 1.0f);
+}
+/* he is up in the air within its fire's reach: it breathes at him (1) */
+static int fire_up(Play *p) {
+    if (!flying(p) || p->cmb->dead_t > 0 || v3_dist_xz(p->me, K.pos) > FLY_R || p->me.y - K.pos.y > FLY_UP) return 0;
+    f32 a = play_rnd(0, 6.2831853f);
+    K.at_foe = 0, K.aim = v3_add(p->me, v3(cosf(a) * AIR_OFF, play_rnd(-8.0f, 8.0f), sinf(a) * AIR_OFF));
+    act(p, A_FIRE);
+    K.at_air = 1;
+    return 1;
+}
 static int sees(const Play *p) {
-    if (p->cmb->dead_t > 0 || p->peds->hero_safe || peds_hero_inside() || fabsf(p->me.y - K.pos.y) > 45.0f || v3_dist_xz(p->me, K.pos) > SEE_R) return 0;
+    if (p->cmb->dead_t > 0 || p->peds->hero_safe || peds_hero_inside() || fabsf(p->me.y - K.pos.y) > (flying(p) ? FLY_UP : 45.0f) || v3_dist_xz(p->me, K.pos) > SEE_R) return 0;
     return world_raycast(p->w, v3_add(K.pos, v3(0, 34.0f * SC, 0)), v3_add(p->me, v3(0, 3.0f, 0))) > 0.95f;
 }
 static int free_way(const World *w, Vec3 to) { /* no house between: at the height of its hips, both sides */
@@ -734,7 +757,10 @@ void kaiju_update(Play *p, f32 dt) {
             thud(p, K.pos, 1.6f);
             smash(p, v3_add(K.pos, v3_scale(ahead(K.yaw), 34.0f)), 22.0f, 1, 30.0f);
             Vec3 g = d < 70.0f ? v3_lerp(p->me, K.pos, 0.3f) : K.pos;
-            combat_drop_gold(cb, v3_add(g, v3(0, MAX(0.0f, w->sea_level - g.y), 0)), KAIJU_GOLD);
+            GroundHit gh;
+            g.y = world_ground(w, g.x, g.z, K.pos.y + 12.0f, &gh) ? MAX(gh.y, w->sea_level) : w->sea_level; /* (on the ground, however high up he is) */
+            combat_drop_gold(cb, g, KAIJU_GOLD);
+            LOG("kaiju: its gold at %.0f %.1f %.0f", g.x, g.y, g.z);
         }
         if (K.t > 3.0f) K.sink = (K.t - 3.0f) * 9.0f;
         if (K.t > 6.0f) K.st = K_OFF;
@@ -745,21 +771,19 @@ void kaiju_update(Play *p, f32 dt) {
         K.pos = K.home, K.pos.y += 0.7f * sinf((f32)K.clock * 0.8f);
         K.yaw += 0.05f * sinf((f32)K.clock * 0.23f) * dt;
         if ((K.grumble -= dt) <= 0) { K.grumble = play_rnd(25.0f, 45.0f); if (d < 330.0f) roar(p, 1, 0.75f); }
-        int wake = K.hurt_t > 0;
-        if (p->pl->swimming && d < WAKE_R) wake = 1;
+        int wake = K.hurt_t > 0 || (K.wait -= dt) <= 0;
+        if (d < WAKE_R && (p->pl->swimming || flying(p) || over_sea(p))) wake = 1;
         if (wake) {
             K.st = K_WADE, K.lane = nearest(w, v3(-1174.0f, 0, -280.0f)), K.prev = -1, K.stuck = 0;
             act(p, A_ROAR);
             snprintf(cb->msg, sizeof cb->msg, "%s", T("[DRAGON][SKULL] THE BRICKOSAURUS IS COMING!"));
             cb->msg_t = 5.0f;
-            LOG("kaiju: awake, %.0f from him", d);
+            LOG("kaiju: awake, %.0f from him%s", d, flying(p) && d < WAKE_R ? " (he flies)" : K.wait <= 0 ? " (by itself)" : "");
         }
         pose();
         return;
     }
     /* awake */
-    K.lost = d > LOST_R ? K.lost + dt : 0;
-    if (K.lost > 90.0f) { drop(p); to_sea(p); LOG("kaiju: back in the sea"); return; }
     if ((K.fear_t -= dt) <= 0) { /* everybody runs */
         K.fear_t = 0.7f;
         for (int i = 0; i < MAX_STREET; i++) if (peds_calm_walker(p->peds, i) && v3_dist2_xz(p->peds->p[i].a.pos, K.pos) < 75.0f * 75.0f) p->peds->p[i].flee_t = play_rnd(5.0f, 8.0f);
@@ -806,7 +830,8 @@ void kaiju_update(Play *p, f32 dt) {
     }
     K.stuck = v3_dist2_xz(was, K.pos) < 1e-6f ? K.stuck + dt : 0;
     if (K.st == K_WADE && K.pos.y > w->sea_level - 3.0f) K.st = K_WALK, K.cool = 0.5f, LOG("kaiju: ashore at %.0f %.0f", K.pos.x, K.pos.z);
-    if (K.st == K_WALK && (K.cool -= dt) <= 0) { K.cool = 0.6f; think(p); }
+    if (K.st == K_WADE && (K.cool -= dt) <= 0) K.cool = 0.6f, fire_up(p); /* (still in the water) */
+    if (K.st == K_WALK && (K.cool -= dt) <= 0) { K.cool = 0.6f; if (K.hunt <= 0 || play_rnd(0, 1) > 0.7f || !fire_up(p)) think(p); }
     if (TESTENV("BRW_LOGKAIJU") && p->frame % 120 == 0) LOG("kaiju: at %.0f %.1f %.0f, state %d, lane %d, hunt %.1f, hp %d, %.0f from him", K.pos.x, K.pos.y, K.pos.z, K.st, K.lane, K.hunt, K.hp, d);
     pose();
 }
@@ -825,11 +850,12 @@ static Mat4 stand(f32 sink, f32 yaw) { /* where it stands, and its size */
 }
 static void pose(void) {
     f32 t = K.t, lean = -0.05f, spin = 0, neck = 0.06f * sinf((f32)K.clock * 0.9f), jaw_ = 0.12f + 0.05f * sinf((f32)K.clock * 1.7f), armr = 0.12f * sinf(K.ph), arml = -armr, turn = 0.25f * sinf((f32)K.clock * 0.5f), lift = 0, legs = K.go > 0.02f ? K.go : 0;
-    f32 fall = 0;
+    f32 fall = 0, dn_ = -0.62f; /* dn_: the head down while it breathes fire - or up at somebody in the air */
+    if (K.aim.y > K.pos.y + 30.0f) dn_ = CLAMP(atan2f(K.aim.y - K.pos.y - 38.0f * SC, v3_dist_xz(K.aim, K.pos) + 1.0f), -0.62f, 0.7f);
     if (K.st == K_DYING) fall = -1.45f * ease((t - 0.5f) / 1.1f) * ease((t - 0.5f) / 1.1f), jaw_ = 0.6f;
     switch (K.act) {
     case A_ROAR: { f32 k = ease(t / 0.5f) * ease((2.8f - t) / 0.5f); neck += 0.55f * k, jaw_ += 0.65f * k, lean += 0.12f * k, armr += 0.6f * k, arml += 0.6f * k, turn += 0.06f * k * sinf(t * 23.0f); break; }
-    case A_FIRE: { f32 k = ease((t - 0.7f) / 0.4f) * ease((4.0f - t) / 0.5f), b = ease(t / 0.6f) * (1 - ease((t - 0.7f) / 0.3f)); neck += 0.5f * b - 0.62f * k, jaw_ += 0.3f * b + 0.6f * k, lean += 0.1f * b - 0.12f * k, turn *= 1 - k; break; }
+    case A_FIRE: { f32 k = ease((t - 0.7f) / 0.4f) * ease((4.0f - t) / 0.5f), b = ease(t / 0.6f) * (1 - ease((t - 0.7f) / 0.3f)); neck += 0.5f * b + dn_ * k, jaw_ += 0.3f * b + 0.6f * k, lean += 0.1f * b - 0.12f * k, turn *= 1 - k; break; }
     case A_PED: case A_SPIT: case A_CAR: {
         f32 dn = ease(t / 0.8f) * (1 - ease((t - 0.8f) / 0.8f)), up = ease((t - 0.8f) / 0.8f), end = K.act == A_SPIT ? 2.2f : 2.05f, th = ease((t - end) / 0.15f), off = 1 - ease((t - end - 0.2f) / 0.4f);
         lean -= 0.75f * dn, neck -= 0.2f * dn, armr += (-0.5f * dn + 1.5f * up * (1 - th) - 0.3f * th) * (up > 0 ? off : 1.0f), arml += 0.4f * up * off, turn *= 0.3f;

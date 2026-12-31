@@ -312,6 +312,7 @@ int peds_bystander(const Peds *ps, int i); /* 22-12: a seller not in a fight: Re
 /* 20-12: an event boss (Shadow Redbeard, Basil-Brine, the chief, the mutant) or a knight of the army - Redbeard's side
  * (pirates at the base, mercs, converts, the cannons, the snipers) goes for them straight away, not only once they attack */
 #define BOSS_SPEED_K 1.1f /* 20-12: every event boss and the knights' army 10 % faster (Actor.boss_k, the far glides) */
+#define ARMY_K 1.1f /* the knights' army so much faster still, marching and charging */
 #define SLIME_BOSS_EVERY 3.0f
 #define PED_EVENT_FOE(o) (((o)->shadow || (o)->army) && (o)->hp > 0)
 int peds_blacktron(const Peds *ps, const World *w, int i); /* round 58: a Blacktron raider / rover / cave guard */

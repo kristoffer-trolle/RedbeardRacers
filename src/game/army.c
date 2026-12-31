@@ -90,7 +90,7 @@ void army_update(Play *p, f32 dt) {
         }
         R.c.y = play_ground_y(p->w, R.c);
         for (int k = 0; k < ARMY_N; k++) {
-            R.alive[k] = 1, R.hp[k] = k == ARMY_KING ? ARMY_KING_HP : ARMY_HP, R.slot[k] = -1, R.kind[k] = k == ARMY_KING ? -1 : (k * 7) % 5;
+            R.alive[k] = 1, R.hp[k] = ARMY_HP(k), R.slot[k] = -1, R.kind[k] = k == ARMY_KING ? -1 : (k * 7) % 5;
             R.pos[k] = rank_spot(k);
         }
         Combat *cb = p->cmb;

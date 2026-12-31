@@ -1588,7 +1588,9 @@ void combat_draw_pickups(Combat *c, f32 time) {
             Mat4 m = {{cs, 0, -sn, 0, 0, 1.8f, 0, 0, sn, 0, cs, 0, p.x, p.y + 0.3f, p.z, 1}};
             r_draw_model(g_laser_gun, &m);
         } else if (c->pick[i].gold && g_coin) {
-            f32 cs = cosf(yaw * 1.5f), sn = sinf(yaw * 1.5f), s = 1.0f + 0.25f * (c->pick[i].gold - 1);
+            f32 cs = cosf(yaw * 1.5f), sn = sinf(yaw * 1.5f), s = 1.0f + 0.25f * (c->pick[i].gold - 1), age = 120.0f - c->pick[i].life;
+            p.y += MAX(0.0f, 0.95f * s - 1.2f); /* (a big one stands on the ground, not in it) */
+            if (c->pick[i].gold >= 10) p.y += MAX(0.0f, 40.0f - 35.0f * age * age); /* and comes down from above */
             Mat4 m = {{cs * s, 0, -sn * s, 0, 0, s, 0, 0, sn * s, 0, cs * s, 0, p.x, p.y + 0.4f, p.z, 1}};
             r_draw_model(g_coin, &m);
         } else if (c->pick[i].wpn > WPN_FIST && c->pick[i].wpn != WPN_PISTOL && c->pick[i].wpn != WPN_PICK) {
