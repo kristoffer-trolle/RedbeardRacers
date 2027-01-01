@@ -2,6 +2,12 @@
 
 **A pirate island where you can do whatever you want.**
 
+<p align="center">
+  <a href="https://youtu.be/bd2od6TTY2A"><img src="https://gist.githubusercontent.com/kristoffer-trolle/d071328c0e3dc8797d5b7af7edbc05ea/raw/e7fe83139e7894cced26277f24d1ae90ae2f8d95/trailer.gif" width="640" alt="Watch the Redbeard Racers trailer on YouTube"></a>
+  <br>
+  <a href="https://youtu.be/bd2od6TTY2A"><b>▶ Watch the trailer</b></a>
+</p>
+
 Think GTA, but with toy bricks and pirates. You are LEGO's Captain Redbeard, loose on a big open island where nearly everything can be
 driven, flown, thrown or blown up. It is a pure sandbox built on the bricks, cars and characters of the 1999 PC classic LEGO Racers.
 There is no right way to play, you don't need to be able to read, and kids will love it. Made by a dad and his son.
