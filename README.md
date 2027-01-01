@@ -1,6 +1,6 @@
 # Redbeard Racers
 
-**A pirate island where you can do whatever you want.**
+**A free open-world LEGO pirate fan game, based on LEGO Racers (1999).**
 
 <p align="center">
   <a href="https://youtu.be/bd2od6TTY2A"><img src="https://gist.githubusercontent.com/kristoffer-trolle/d071328c0e3dc8797d5b7af7edbc05ea/raw/e7fe83139e7894cced26277f24d1ae90ae2f8d95/trailer.gif" width="640" alt="Watch the Redbeard Racers trailer on YouTube"></a>
