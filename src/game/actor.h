@@ -33,6 +33,7 @@ typedef struct {
     f32 hip_height;
     int feet_fixed; /* hip height corrected so the soles touch the ground */
     f32 aim;        /* 0..1: right arm raised straight forward (pistol) */
+    f32 arm_in;     /* eating: that arm turned in, so far (radians) - its hand before the mouth; the pose follows at once, not in steps */
     f32 punch;      /* 0..1: right arm thrust (fist) */
     f32 wave;       /* 0..1: the right arm up, waving to somebody */
     f32 cheer;      /* 0..1: both arms thrown up in the air (taunting) */
@@ -156,5 +157,6 @@ int actor_graft_legs(Actor *a, Arena *ar, const char *root, const char *model_re
 int actor_retexture_tex(Actor *a, Arena *ar, const char *match, u32 t);
 Vec3 actor_hand_s(const Actor *a, int s);             /* left (0) / right (1) hand in world space */
 Vec3 actor_hand(const Actor *a);                      /* right hand in world space */
+Vec3 actor_face_at(const Actor *a);                   /* the middle of the face in world space */
 
 #endif

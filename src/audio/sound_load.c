@@ -144,7 +144,17 @@ FILE *snd_fopen(const char *path, u32 *base, u32 *size) {
         FILE *f = arena_fopen(snd_lang_path(lp, sizeof lp, path), base, size);
         if (f) return f;
     }
-    return arena_fopen(path, base, size);
+    FILE *f = arena_fopen(path, base, size);
+    if (!f && g_snd_lang[0] && strstr(path, "/music/")) { /* a song that is not there in his language: better in another than silence */
+        static const char *const k_other[] = {"en", "da", "zh"};
+        const char *dot = strrchr(path, '.');
+        for (int i = 0; i < 3 && !f && dot; i++) {
+            char lp[300];
+            snprintf(lp, sizeof lp, "%.*s_%s%s", (int)(dot - path), path, k_other[i], dot);
+            f = arena_fopen(lp, base, size);
+        }
+    }
+    return f;
 }
 
 /* 21-12 (fix, the player's 3DS: Chinese chosen, Radio Bricks spoke Danish): for COUNTING clips/songs - only the chosen language's file.

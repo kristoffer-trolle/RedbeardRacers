@@ -200,6 +200,15 @@ void r_model_release(Model *m) {
     if (m) m->gpu = NULL;
 }
 
+void r_model_refresh(Model *m) {
+    GLModel *g = (GLModel *)m->gpu;
+    if (!g) return;
+    if (g->nruns == 1) g->runs[0].tex = m->tex[0];
+    glBindBuffer(GL_ARRAY_BUFFER, g->vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)m->h->nverts * sizeof(BrmVert), m->verts, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
 void r_model_upload(Model *m, Arena *a) {
     const BrmHeader *h = m->h;
     GLModel *g = (GLModel *)arena_alloc(a, sizeof *g + sizeof(Run) * (h->nparts ? h->nparts : 1), 4);

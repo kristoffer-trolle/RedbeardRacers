@@ -40,7 +40,6 @@ static const f32 k_act_t[NACTS] = {0, 2.8f, 4.0f, 2.6f, 4.4f, 2.8f, 2.0f, 2.2f, 
 #define WAKE_R 125.0f    /* he comes this near it: swimming, flying, over the water */
 #define FLY_UP 120.0f     /* the dragon, a helicopter: it sees and fights them so high over its feet */
 #define FLY_R 90.0f       /* its fire's reach up in the air */
-#define SEA_T 60.0f       /* left alone out there so long, it comes ashore by itself */
 #define AIR_AIM 9.0f      /* its fire after somebody in the air: so slowly (units a second) ... */
 #define AIR_OFF 26.0f     /* ... and so far beside him it starts */
 #define SQUAT 0.62f       /* its legs, down on its haunches */
@@ -77,6 +76,7 @@ static struct {
     double clock, next, came, relief; /* (relief: when it squats down next) */
     Vec3 home, pos, aim, thrown_at;
     f32 yaw, ph, t, go, hunt, bored, cool, hurt_t, sweep, sink, stuck, wait, fear_t, head, melee, flying_t, wave, scald, grumble, foe_t, foe_no, npc_dmg;
+    int by_him; /* Redbeard has hit it: that wakes it out at sea */
     int foe; /* the one who shot at it last (a figure), -1 */
     Mat4 m[NPARTS + 1]; /* (the second leg last) */
     int posed;
@@ -285,7 +285,7 @@ void kaiju_blast(Vec3 c, f32 r, f32 size) {
     if (!kaiju_inside(c, MIN(r * 0.4f, 8.0f))) return;
     int d = size > 3.0f ? ROCKET : size > 1.2f ? 25 : 12;
     K.hate += (f32)d; /* rockets; the tank, the dragon; the spaceship's little ones (it fires faster) */
-    hurt(d), K.blast_n++;
+    hurt(d), K.blast_n++, K.by_him = 1; /* (play_blast: always his own) */
     if (TESTENV("BRW_LOGKAIJU")) LOG("kaiju: blown at for %d, %d left", d, K.hp);
 }
 
@@ -323,7 +323,7 @@ static Vec3 find_home(const World *w) {
     return best;
 }
 static void to_sea(Play *p) {
-    K.st = K_SEA, K.act = A_NONE, K.t = 0, K.go = 0, K.hunt = K.bored = K.calm = 0, K.been = K.ramp = K.focus = K.goal_on = 0, K.hate = K.hate_n = K.focus_no = 0, K.sink = 0, K.lane = K.prev = -1, K.wait = SEA_T, K.at_air = 0;
+    K.st = K_SEA, K.act = A_NONE, K.t = 0, K.go = 0, K.hunt = K.bored = K.calm = 0, K.been = K.ramp = K.focus = K.goal_on = 0, K.hate = K.hate_n = K.focus_no = 0, K.sink = 0, K.lane = K.prev = -1, K.wait = TESTENV("BRW_KAIJU_WAKE") ? (f32)atof(TESTENV("BRW_KAIJU_WAKE")) : 1e9f, K.at_air = 0, K.by_him = 0;
     K.pos = K.home;
     Vec3 d = v3_sub(v3(-1174.0f, 0, -280.0f), K.home);
     K.yaw = atan2f(-d.z, d.x) + 0.5f;
@@ -519,7 +519,7 @@ static int strike_back(Play *p) {
     return 1;
 }
 void kaiju_punch(Play *p, int dmg) {
-    hurt(dmg), K.hate += (f32)dmg;
+    hurt(dmg), K.hate += (f32)dmg, K.by_him = 1;
     if (K.act != A_NONE && K.st == K_WALK) drop(p), K.act = A_NONE;
     K.cool = 1.2f;
     roar(p, K.hp & 1, 1.1f);
@@ -841,14 +841,14 @@ static void shots(Play *p) { /* his bullets and blows */
         if (c->weapon != WPN_BAZOOKA && c->weapon != WPN_SLIME)
             for (int k = 0; k <= 12; k++)
                 if (kaiju_inside(v3_lerp(c->shot_a, c->shot_b, k / 12.0f), 0.5f)) {
-                    hurt(!giga_active() ? 1 : c->weapon == WPN_MINIGUN ? 4 : 12), K.hate += 1.6f; /* (GIGA: bullets as big as he is) */
+                    hurt(!giga_active() ? 1 : c->weapon == WPN_MINIGUN ? 4 : 12), K.hate += 1.6f, K.by_him = 1; /* (GIGA: bullets as big as he is) */
                     if (TESTENV("BRW_LOGKAIJU") && (giga_active() || K.hp % 20 == 0)) LOG("kaiju: shot, %d left", K.hp);
                     break;
                 }
     }
     int melee = c->punch_t > 0 && !p->pl->in_car;
     if (melee && !K.melee && !giga_active() && kaiju_inside(v3_add(p->me, v3(0, 2.0f, 0)), 3.0f)) {
-        hurt(1);
+        hurt(1), K.by_him = 1;
         if (p->sfx->punch) snd_play(p->sfx->punch, 0.7f, 0.8f, 0, 0);
     }
     K.melee = (f32)melee;
@@ -956,7 +956,7 @@ void kaiju_update(Play *p, f32 dt) {
         K.pos = K.home, K.pos.y += 0.7f * sinf((f32)K.clock * 0.8f);
         K.yaw += 0.05f * sinf((f32)K.clock * 0.23f) * dt;
         if ((K.grumble -= dt) <= 0) { K.grumble = play_rnd(25.0f, 45.0f); if (d < 330.0f) roar(p, 1, 0.75f); }
-        int wake = K.hurt_t > 0 || (K.wait -= dt) <= 0;
+        int wake = K.by_him || (K.wait -= dt) <= 0; /* only he wakes it, never the others (the wait: a test) */
         if (d < WAKE_R && (p->pl->swimming || flying(p) || over_sea(p))) wake = 1;
         if (wake) {
             K.st = K_WADE, K.lane = nearest(w, v3(-1174.0f, 0, -280.0f)), K.prev = -1, K.stuck = 0;

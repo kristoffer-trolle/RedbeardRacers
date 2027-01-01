@@ -21,6 +21,9 @@ u32 r_texture_create(int w, int h, int fmt, const u8 *pixels); /* returns handle
 void r_model_upload(struct Model *m, Arena *a);
 /* round 70: the model's memory is about to be reused (a rebuilt car): frees what the backend holds outside the arena (GL lists) */
 void r_model_release(struct Model *m);
+/* its vertices' colours (and its one texture) were changed where they lie, same parts and indices: on to the graphics chip. Not while
+ * the chip may still be drawing it */
+void r_model_refresh(struct Model *m);
 
 void r_frame_begin(const Mat4 *proj, const Mat4 *view, u32 clear_rgb, f32 fog_start, f32 fog_end);
 void r_draw_model(const struct Model *m, const Mat4 *world);

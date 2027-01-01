@@ -56,9 +56,7 @@ void r_model_release(Model *m) {
     if (m) m->gpu = NULL;
 }
 
-void r_model_upload(Model *m, Arena *a) {
-    GLModel *g = (GLModel *)arena_alloc(a, sizeof *g, 4);
-    if (!g) return;
+static void model_list(Model *m, GLModel *g) {
     const BrmHeader *h = m->h;
     f32 ps = 1.0f / (f32)(1 << h->pos_frac), us = 1.0f / (f32)(1 << h->uv_frac);
     g->list = glGenLists(1);
@@ -102,6 +100,16 @@ void r_model_upload(Model *m, Arena *a) {
     glMatrixMode(GL_MODELVIEW);
     glEndList();
     m->gpu = g;
+}
+void r_model_upload(Model *m, Arena *a) {
+    GLModel *g = (GLModel *)arena_alloc(a, sizeof *g, 4);
+    if (g) model_list(m, g);
+}
+void r_model_refresh(Model *m) {
+    GLModel *g = (GLModel *)m->gpu;
+    if (!g) return;
+    r_model_release(m);
+    model_list(m, g);
 }
 
 static Mat4 g_view;

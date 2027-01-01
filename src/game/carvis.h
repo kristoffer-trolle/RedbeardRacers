@@ -75,7 +75,7 @@ void carvis_turret(f32 yaw); /* the same for the tank's turret (against the body
 void carvis_custom_turret(int slot, Model *turret, Vec3 at); /* no wheels of its own: the tracks are in the body */
 void carvis_custom_glass(int slot, Model *glass, const Vec3 *lamp, int nlamp);
 /* between these the windscreens are kept back and then drawn last (the figures behind them show through); else at once */
-void carvis_glass_begin(void);
+void carvis_glass_begin(void); /* once a frame, before the cars */
 void carvis_glass_draw(void);
 /* the car of cv with the driver of drv in its seat (Redbeard in a hijacked car) */
 void carvis_draw_as(const CarVis *cv, const CarVis *drv, const Mat4 *world);

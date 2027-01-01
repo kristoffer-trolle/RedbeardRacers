@@ -1,5 +1,5 @@
-/* The Brickosaurus: a giant sea monster. A minute into the game, and then every hour (1:01, 2:01 ...), it stands far out in the sea off the beach, half under
- * water. If Redbeard swims or flies out to it (or shoots at it, or leaves it alone for a minute) it roars, wades ashore and walks the island's roads and wrecks what it meets:
+/* The Brickosaurus: a giant sea monster. A quarter of an hour into the game, and then every hour (1:15, 2:15 ...), it stands far out in the sea off the beach, half under
+ * water. If Redbeard swims or flies out to it (or shoots at it) it roars, wades ashore and walks the island's roads and wrecks what it meets:
  * it treads on people and cars, throws them, spits fire, stamps, swings its tail. When it sees Redbeard it leaves the road for him, for a
  * while. It has very much health; rockets, the tank's gun, the dragon's bombs and the spaceship's missiles hurt it the most. One at a time. */
 #ifndef BRW_KAIJU_H
@@ -7,7 +7,7 @@
 
 #include "play.h"
 
-#define KAIJU_FIRST 60.0
+#define KAIJU_FIRST 900.0
 #define KAIJU_EVERY 3600.0
 #define KAIJU_HP 4680
 #define KAIJU_GOLD 25

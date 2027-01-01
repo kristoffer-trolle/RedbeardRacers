@@ -1460,6 +1460,11 @@ int drive_run(GameCtx *g) {
                 manned = dj_is_open();
             }
         }
+        if (TESTENV("BRW_HOVER") && !G.in_car && frame_no > 30) { /* test: he hangs so high over the ground */
+            f32 gy = 0;
+            world_terrain(w, G.hero.pos.x, G.hero.pos.z, &gy, NULL);
+            G.hero.pos.y = gy + (f32)atof(TESTENV("BRW_HOVER")), G.hero.vel.y = 0;
+        }
         if (TESTENV("BRW_TEST_DJ") && frame_no == 20 && have_hero && w->dj_on) { G.hero.pos = w->dj_front; dj_open(&ctx); } /* (test) */
         if (TESTENV("BRW_TEST_WC") && frame_no == 20 && have_hero && w->nwc && !G.in_car) { /* test: =0 sink, 1 toilet, 2 urinal */
             int k = atoi(TESTENV("BRW_TEST_WC")) % 4; /* (3: a grave) */
@@ -2330,6 +2335,11 @@ int drive_run(GameCtx *g) {
             int steps = (int)ceilf(dt / (1.0f / 120.0f)); /* fixed sub-steps keep collision stable */
             if (carvis_get(G.vis)) G.car.k_speed = carvis_get(G.vis)->k_speed, G.car.k_accel = carvis_get(G.vis)->k_accel;
             if (TESTENV("BRW_NITRO") && frame_no < 3) G.nitro = 1; /* test: the car has nitro */
+            if (TESTENV("BRW_PAINTALL") && frame_no >= 30 && frame_no < 30 + 8 * (CAR_PAINTS - 1 + CAR_ART_N)) { /* test: every colour on his car, one after the other, then the drawn pictures */
+                G.paint = 1 + (frame_no - 30) / 8;
+                if (G.paint >= CAR_PAINTS) G.paint = CAR_ART + G.paint - CAR_PAINTS;
+                if ((frame_no - 30) % 8 == 7) carvis_flash_body(G.vis), LOG("paintall %d: %s (%u KB)", G.paint, carvis_paint_body(G.vis, G.paint) == carvis_get(G.vis)->body ? "NOT PAINTED" : "painted", carvis_get(G.vis)->own ? (unsigned)(arena_mark(carvis_get(G.vis)->own) >> 10) : 0);
+            }
             if (TESTENV("BRW_TEST_PAINT") && frame_no < 3) G.paint = atoi(TESTENV("BRW_TEST_PAINT")); /* test: the car is painted */
             G.car.nitro = G.nitro && !G.heli; /* round 69 */
             G.car.pad_mul = G.heli ? 0.0f : boostpad_player_mul(); /* 19-12: a speed pad */
@@ -3633,6 +3643,7 @@ int drive_run(GameCtx *g) {
                     else if (X.ntaunt && dl < VOICE_R) snd_play(X.taunt[(r >> 16) % (u32)X.ntaunt], near, 0.85f + (f32)((r >> 4) & 15) / 60.0f, pan, 0);
                     break;
                 case PEV_STAB: /* a knife: hurts more than a fist */
+                    if (TESTENV("BRW_LOGBLOW")) LOG("blow: ped %d strikes him, %.1f over its feet", ev->ped, me.y - ev->from.y);
                     if (ev->hit == CHIEF_BOLT || ev->hit == CHIEF_BOLT_VIS) { /* 19-12: the chief's lightning */
                         chief_bolt(&ctx, ev->from, ev->to, ev->hit == CHIEF_BOLT);
                         if (ev->hit == CHIEF_BOLT) peds_hero_attacked(&peds, w, ev->ped, me);
@@ -3676,6 +3687,7 @@ int drive_run(GameCtx *g) {
                     cr_say = 1;
                     break;
                 case PEV_PUNCH:
+                    if (TESTENV("BRW_LOGBLOW")) LOG("blow: ped %d strikes him, %.1f over its feet", ev->ped, me.y - ev->from.y);
                     peds_hero_attacked(&peds, w, ev->ped, me);
                     if (G.in_car) { /* banging on the car: dents it a little */
                         { cmb.car_hp -= 0.25f; cmb.car_hurt_t = 0.2f; }

@@ -376,6 +376,7 @@ void actor_animate(Actor *a, f32 dt) {
     int plain = g_plain || !a->feet_fixed, busy = amt > 0 || !a->on_ground || a->cheer > 0.01f || a->wave > 0.01f || a->punch > 0.01f || a->swim > 0.01f || a->hold2 > 0.01f;
     f32 fps = amt > 1.05f ? ANIM_FPS_RUN : busy ? ANIM_FPS : ANIM_FPS_IDLE;
     int tick = (int)floorf(a->anim_time * fps + a->tick_off), now_ = a->punch > a->held_punch + 0.4f || fabsf(a->aim - a->held_aim) > 0.6f || (amt > 0 && a->held_amt <= 0);
+    if (a->arm_in > 0 && a->aim > 0.01f) now_ = 1; /* (eating: no steps) */
     if (now_) a->pk_flags = 0; /* (a blow, the pistol up, the first step: not at the next tick - now) */
     if (tick != a->tick || a->held_time == 0 || now_) { /* a new frame of the stop-motion: take the pose here */
         a->tick = tick;
@@ -452,6 +453,7 @@ void actor_animate(Actor *a, f32 dt) {
     if (a->b_shoulder[1] >= 0 && (a->held_aim > 0.01f || a->held_punch > 0.01f)) { /* right arm forward (aiming, punching) */
         f32 fw = MAX(a->held_aim, a->held_punch) * ARM_FWD;
         p[a->b_shoulder[1]].rot = q_mul(q_axis_angle(axis, fw), q_axis_angle(v3(1, 0, 0), 1.4f));
+        if (a->arm_in > 0) p[a->b_shoulder[1]].rot = q_mul(q_axis_angle(up, a->arm_in), p[a->b_shoulder[1]].rot);
     }
     if (a->hold2 > 0.01f) /* round 55h: both hands on the chainsaw's grips - both arms forward, raised with the swing */
         for (int s = 0; s < 2; s++)
@@ -1183,6 +1185,24 @@ Vec3 actor_hand(const Actor *a) {
     f32 sc = a->draw_scale > 0 ? a->draw_scale : 1.0f, sw = sc * (a->draw_wide > 0 ? a->draw_wide : 1.0f); /* (giants, big figs) */
     Vec3 p = fat_hand(a, 1, b, sw, sc);
     return m4_point(&m, p);
+}
+
+Vec3 actor_face_at(const Actor *a) { /* the middle of the head the face is on */
+    Vec3 c = v3(0, 3.6f, 0);
+    if (a->face_mat >= 0) {
+        f32 k = 1.0f / (f32)(1 << a->model->h->pos_frac), n = 0;
+        Vec3 s = v3(0, 0, 0);
+        for (int q = 0; q < a->model->h->nparts; q++) {
+            if (a->model->parts[q].mat != a->face_mat) continue;
+            for (u32 i = 0; i < a->model->parts[q].count; i++) {
+                const BrmVert *v = &a->model->verts[a->model->idx[a->model->parts[q].first + i]];
+                s = v3_add(s, m4_point(&a->bones[v->bone & 63], v3(v->pos[0] * k, v->pos[1] * k, v->pos[2] * k))), n += 1.0f;
+            }
+        }
+        if (n > 0) c = v3_scale(s, 1.0f / n);
+    }
+    Mat4 m = actor_matrix(a);
+    return m4_point(&m, c);
 }
 
 /* roll: tumble around the walking direction (pi/2 = lying on its side); lift: raise the pivot */

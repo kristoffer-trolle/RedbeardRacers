@@ -183,6 +183,11 @@ static const Model *g_last_model;
 static u32 g_bound_tex = 0xffffffffu;
 static void gx_dirty(void) { g_last_model = NULL, g_bound_tex = 0xffffffffu; }
 void r_model_release(Model *m) { if (m) m->gpu = NULL; gx_dirty(); sc_forget(m); } /* (display lists live in the model's arena; a rebuilt model may get the same address) */
+void r_model_refresh(Model *m) {
+    gx_dirty(), sc_forget(m);
+    DCFlushRange((void *)m->verts, m->h->nverts * sizeof(BrmVert)); /* (the lists hold only indices) */
+    GX_InvVtxCache();
+}
 
 void r_frame_begin(const Mat4 *proj, const Mat4 *view, u32 rgb, f32 fog_start, f32 fog_end) {
     gx_dirty();

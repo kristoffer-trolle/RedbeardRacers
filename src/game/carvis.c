@@ -33,17 +33,9 @@ static Arena *g_arena; /* (paint copies are made when first needed) */
 /* a copy of a model with new vertex colours and no textures: the shading (baked light) is kept as brightness.
  * RC_BURNT: charcoal with soot speckles, RC_SILVER: polished steel, RC_PAINT: the colour rgb (car paint) */
 enum { RC_BURNT, RC_SILVER, RC_PAINT };
-static Model *recolor(Arena *a, const Model *b, int mode, u32 rgb) {
-    if (!a || !b) return NULL;
-    Model *m = (Model *)arena_alloc(a, sizeof *m, 8);
-    BrmVert *v = (BrmVert *)arena_alloc(a, sizeof(BrmVert) * b->h->nverts, 32);
-    BrmMat *mats = (BrmMat *)arena_alloc(a, sizeof(BrmMat) * b->h->nmats, 4);
-    u32 *tex = (u32 *)arena_alloc(a, sizeof(u32) * b->h->nmats, 4);
-    if (!m || !v || !mats || !tex) return NULL;
-    *m = *b;
-    memcpy(v, b->verts, sizeof(BrmVert) * b->h->nverts);
+static void tint(BrmVert *v, u32 n, int mode, u32 rgb) {
     int pr = (int)(rgb >> 16 & 255), pg = (int)(rgb >> 8 & 255), pb = (int)(rgb & 255);
-    for (u32 i = 0; i < b->h->nverts; i++) {
+    for (u32 i = 0; i < n; i++) {
         u32 l = (v[i].rgba[0] + v[i].rgba[1] + v[i].rgba[2]) / 3, sp = (i * 2654435761u);
         if (mode == RC_BURNT) {
             u32 k = 18 + (sp >> 28); /* a little speckle of soot and ash */
@@ -58,6 +50,24 @@ static Model *recolor(Arena *a, const Model *b, int mode, u32 rgb) {
         }
         v[i].rgba[3] = 255;
     }
+}
+#ifdef GEKKO /* its display lists lie in the arena too: a copy without room for them would be invisible */
+#define LIST_ROOM(nidx, nparts) ((size_t)(nidx) * 6 + (size_t)(nparts) * 160 + 64)
+#else
+#define LIST_ROOM(nidx, nparts) ((size_t)64)
+#endif
+static Model *recolor(Arena *a, const Model *b, int mode, u32 rgb) {
+    if (!a || !b) return NULL;
+    size_t mark = arena_mark(a);
+    if (mark + sizeof(Model) + (sizeof(BrmVert) * b->h->nverts) + (sizeof(BrmMat) + 4) * b->h->nmats + 96 + LIST_ROOM(b->h->nidx, b->h->nparts) > a->size) return NULL;
+    Model *m = (Model *)arena_alloc(a, sizeof *m, 8);
+    BrmVert *v = (BrmVert *)arena_alloc(a, sizeof(BrmVert) * b->h->nverts, 32);
+    BrmMat *mats = (BrmMat *)arena_alloc(a, sizeof(BrmMat) * b->h->nmats, 4);
+    u32 *tex = (u32 *)arena_alloc(a, sizeof(u32) * b->h->nmats, 4);
+    if (!m || !v || !mats || !tex) { arena_reset_to(a, mark); return NULL; }
+    *m = *b;
+    memcpy(v, b->verts, sizeof(BrmVert) * b->h->nverts);
+    tint(v, b->h->nverts, mode, rgb);
     memcpy(mats, b->mats, sizeof(BrmMat) * b->h->nmats);
     for (int i = 0; i < b->h->nmats; i++) mats[i].flags &= ~MAT_TEXTURED;
     memset(tex, 0, sizeof(u32) * b->h->nmats);
@@ -102,7 +112,7 @@ static Model *art_copy(Arena *a, const Model *b, const Mat4 *pre, u32 tex) {
                 ix[t + k] = *e;
             }
         }
-    BrmVert *v = n < 0xffff ? (BrmVert *)arena_alloc(a, sizeof(BrmVert) * n, 32) : NULL;
+    BrmVert *v = n < 0xffff && arena_mark(a) + sizeof(BrmVert) * n + 32 + LIST_ROOM(t, 1) <= a->size ? (BrmVert *)arena_alloc(a, sizeof(BrmVert) * n, 32) : NULL;
     if (!v) goto fail;
     const int UF = 10;
     for (u32 i = 0; i < nv; i++)
@@ -137,21 +147,49 @@ fail:
 /* the paint shop's colours (index 1..); 0 = the car's own look */
 const u32 k_car_paint[CAR_PAINTS] = {0, 0x2a9a3a, 0xc8241c, 0x1f5fd0, 0xf2cd37, 0x262626, 0xf0f0f0,
                                      0xff78b8, 0xff7a14, 0x8a38d0, 0x14bcb4, 0x9ade1c, 0x74c8ff, 0x7c4822};
-static struct { int vis, paint; Model *m; } g_paint[16]; /* painted bodies made so far (bounded: ~20 KB each) */
+static struct { int vis, paint; Model *m; u32 seen; } g_paint[16]; /* painted bodies made so far (bounded: ~20 KB each); seen: the last frame that asked for it */
 static int g_npaint;
+static u32 g_frame;
+#if defined(GEKKO) || defined(__3DS__)
+#define OWN_COLOURS 2
+#define OWN_ARTS 1
+#else
+#define OWN_COLOURS 4
+#define OWN_ARTS 2
+#endif
+#define PAINT_REST 4 /* not asked for in so many frames: the graphics chip is done with it too */
+
+/* no room for one more: a painted copy of the same car that is not in sight gets the new colour (or picture) where it lies */
+static Model *repaint(const CarVis *cv, int vis, int paint) {
+    int b = -1;
+    for (int i = 0; i < g_npaint; i++)
+        if (g_paint[i].vis == vis && !CAR_IS_ART(g_paint[i].paint) == !CAR_IS_ART(paint) && g_frame - g_paint[i].seen >= PAINT_REST && (b < 0 || g_paint[i].seen < g_paint[b].seen)) b = i;
+    if (b < 0) return NULL;
+    Model *m = g_paint[b].m;
+    if (CAR_IS_ART(paint)) ((u32 *)m->tex)[0] = paintsign_car_tex(paint - CAR_ART);
+    else memcpy((BrmVert *)m->verts, cv->body->verts, sizeof(BrmVert) * m->h->nverts), tint((BrmVert *)m->verts, m->h->nverts, RC_PAINT, k_car_paint[paint]);
+    r_model_refresh(m);
+    g_paint[b].paint = paint, g_paint[b].seen = g_frame;
+    return m;
+}
 
 Model *carvis_paint_body(int vis, int paint) {
     CarVis *cv = carvis_get(vis);
     if (!cv) return NULL;
     if ((paint <= 0 || paint >= CAR_PAINTS) && !CAR_IS_ART(paint)) return cv->body;
     for (int i = 0; i < g_npaint; i++)
-        if (g_paint[i].vis == vis && g_paint[i].paint == paint) return g_paint[i].m;
-    if (g_npaint >= (int)(sizeof g_paint / sizeof *g_paint)) return cv->body; /* (full: unpainted) */
+        if (g_paint[i].vis == vis && g_paint[i].paint == paint) { g_paint[i].seen = g_frame; return g_paint[i].m; }
+    int same = 0; /* a car with an arena of its own: so many colours and pictures there at a time, so neither takes the other's room */
+    for (int i = 0; i < g_npaint; i++) same += g_paint[i].vis == vis && !CAR_IS_ART(g_paint[i].paint) == !CAR_IS_ART(paint);
+    int full = g_npaint >= (int)(sizeof g_paint / sizeof *g_paint) || (cv->own && same >= (CAR_IS_ART(paint) ? OWN_ARTS : OWN_COLOURS));
+    Model *again = full ? repaint(cv, vis, paint) : NULL;
+    if (full) return again ? again : cv->body; /* (all of them in sight: unpainted) */
     Arena *ar = cv->own ? cv->own : g_arena;
     Model *m = CAR_IS_ART(paint) ? art_copy(ar, cv->body, cv->has_pre ? &cv->pre : NULL, paintsign_car_tex(paint - CAR_ART)) : recolor(ar, cv->body, RC_PAINT, k_car_paint[paint]);
-    if (!m) return cv->body;
+    if (!m) m = again = repaint(cv, vis, paint);
+    if (!m || again) return m ? m : cv->body;
     if (CAR_IS_ART(paint)) LOG("carvis: own paint %d on %s: %u verts (its body %u)", paint - CAR_ART, cv->prefix, (unsigned)m->h->nverts, (unsigned)cv->body->h->nverts);
-    g_paint[g_npaint].vis = vis, g_paint[g_npaint].paint = paint, g_paint[g_npaint].m = m;
+    g_paint[g_npaint].vis = vis, g_paint[g_npaint].paint = paint, g_paint[g_npaint].m = m, g_paint[g_npaint].seen = g_frame;
     g_npaint++;
     return m;
 }
@@ -440,7 +478,7 @@ static void glass_one(const Model *m, const Mat4 *at) {
     r_draw_model(m, at);
     r_model_alpha(255);
 }
-void carvis_glass_begin(void) { g_glass_wait = 1, g_nglass = 0; }
+void carvis_glass_begin(void) { g_glass_wait = 1, g_nglass = 0, g_frame++; }
 void carvis_glass_draw(void) {
     for (int i = 0; i < g_nglass; i++) glass_one(g_glass[i].m, &g_glass[i].at);
     g_glass_wait = g_nglass = 0;

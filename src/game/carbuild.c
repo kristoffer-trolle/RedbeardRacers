@@ -692,7 +692,14 @@ static void ambulance_print(MeshBuilder *mb) {
         print_quad(mb, ART_GLASS, p, 0.7f);
     }
 }
-#define POLICE_MEM (160u << 10)
+/* the body, burnt and white (struck), and its paints (carvis.c OWN_COLOURS, OWN_ARTS) */
+#ifdef __3DS__
+#define POLICE_MEM (200u << 10)
+#elif defined(GEKKO) /* (display lists too) */
+#define POLICE_MEM (320u << 10)
+#else
+#define POLICE_MEM (400u << 10)
+#endif
 static int make_fixed(Arena *pa, u8 **mem, const char *label, const FixBrick *fb, int nb, PrintFn print, int slot, const char *prefix, u32 size) {
     if (!L.ok) return -1;
     if (!*mem) {
@@ -730,7 +737,7 @@ int carbuild_make_ambulance(void) {
 int carbuild_make_taxi(void) {
     static Arena pa;
     static u8 *mem;
-    int vis = make_fixed(&pa, &mem, "taxi", k_taxi, (int)(sizeof k_taxi / sizeof *k_taxi), taxi_print, CARVIS_TAXI_SLOT, "tx", 112u << 10);
+    int vis = make_fixed(&pa, &mem, "taxi", k_taxi, (int)(sizeof k_taxi / sizeof *k_taxi), taxi_print, CARVIS_TAXI_SLOT, "tx", POLICE_MEM);
     carvis_custom_seat(CARVIS_TAXI_SLOT, 1.2f); /* (up to the wheel: room for a passenger behind him) */
     return vis;
 }

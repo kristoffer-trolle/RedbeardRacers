@@ -4018,6 +4018,7 @@ static int keep_ring(Peds *ps, int i, const World *w, Vec3 target, f32 want, int
 #define ARMY_MARCH 0.6f   /* Actor.speed_mul in the ranks ... */
 #define ARMY_CHARGE 0.79f /* ... and at him: 13 a second (x BOSS_SPEED_K) - Redbeard walks 15 */
 #define MELEE_PACE 0.5f /* (19-12 (12): still far too fast - 0.72 -> 0.5: 13.5, under Redbeard's walk 15) */
+#define MELEE_UP 5.0f   /* nobody strikes higher (or lower) than this: not at one in the air or on a tower */
 #define MELEE_CD 2.0f   /* (19-12 (12): 1.4 -> 2.0 - longer between blows) */
 static int melee_armed(const Ped *pd) { return pd->armed == 3 || pd->armed == 6 || pd->armed == 13 || (pd->armed == 0 && pd->merc); } /* (13: the islanders' spear, 21-12) */
 #define MG_NPC_COOL 0.1125f /* the ultra soldier's minigun: 19-12 20 % slower than 0.09 */
@@ -4103,6 +4104,7 @@ static void fight(Peds *ps, int i, const World *w, Vec3 target_pos, int target_p
         }
         actor_update(a, w, 0, 0, 0, 0, dt);
         face(a, atan2f(-dz, dx), dt);
+        if (fabsf(target_pos.y - a->pos.y) > MELEE_UP) return; /* (he waits under him, and gives up in the end) */
         pd->chase_t = MAX(0.0f, pd->chase_t - dt * 2);
         if (pd->shoot_t <= 0) {
             pd->shoot_t = frnd(1.6f, 2.4f) * (peds_loyal(ps, i) ? 1.0f : MELEE_CD); /* strike - then back off again */
@@ -4273,13 +4275,13 @@ static void rampage(Peds *ps, int i, const World *w, Vec3 hero, Car *car, f32 dt
     } else {
         actor_update(a, w, 0, 0, 0, 0, dt);
         f32 keep = tgt < 0 && car ? 3.8f : 2.8f;
-        if (dl < keep) { /* don't stand inside him / the car */
+        if (dl < keep && fabsf(tp.y - a->pos.y) <= MELEE_UP) { /* don't stand inside him / the car */
             a->pos.x = tp.x - dx / dl * keep;
             a->pos.z = tp.z - dz / dl * keep;
             a->vel.x = a->vel.z = 0;
         }
         face(a, atan2f(-dz, dx), dt);
-        if (pd->shoot_t <= 0) { /* punch */
+        if (pd->shoot_t <= 0 && fabsf(tp.y - a->pos.y) <= MELEE_UP) { /* punch */
             pd->shoot_t = (pd->berserk ? 1.8f : pd->demo ? frnd(2.4f, 3.4f) : frnd(1.4f, 2.2f)) * (pd->demo ? 1.0f : MELEE_CD); /* punch, then back off */
             if (pd->berserk && tgt >= 0 && (rnd() % 6) == 0 && !TESTENV("BRW_BERSERK")) pd->berserk = 0; /* calms down */
             a->punch = 1.0f;

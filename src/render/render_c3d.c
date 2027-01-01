@@ -329,6 +329,10 @@ static void sc_forget(const Model *m) {
     if (g_maxb[maxb_key(m)].m == m) g_maxb[maxb_key(m)].m = NULL; /* (22-12: a model rebuilt at the same address kept its old highest bone) */
 }
 void r_model_release(Model *m) { if (m) m->gpu = NULL; sc_forget(m); }
+void r_model_refresh(Model *m) {
+    sc_forget(m);
+    GSPGPU_FlushDataCache(m->verts, m->h->nverts * sizeof(BrmVert)); /* (cars have no bones: no copy of the vertices) */
+}
 
 /* 18-12, GPU skinning: a model whose vertices use bone 28 or higher (the figures' bodies: up to 31 bones, but only ~20 of them carry
  * vertices) gets a copy of its vertices with the bones numbered over the ones used - the shader has room for 28. */
